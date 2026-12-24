@@ -34,7 +34,7 @@
 
 ## 二、表单与输入控件家族（Form Controls）
 
-- **[MUST] 复用平台共享控件**：平台表单一律复用 `SelectMenu`、`DatePicker`、`ToggleSwitch`、`OtpCodeInput`，禁用浏览器原生 `<select>` 下拉面板。
+- **[MUST] 全站禁用原生 `<select>` 下拉面板（平台与汇报统一）**：平台表单复用 `SelectMenu`、`DatePicker`、`ToggleSwitch`、`OtpCodeInput`；HTML 汇报（`workshop/**`）中的所有下拉筛选同样**严禁直接暴露浏览器原生 `<select>` 弹出菜单**，须封装为自定义 `.select-control`（隐藏原生 `<select class="select-source">`）+ 白底无边框浅灰胶囊触发器 `.select-trigger`（`36px`、`role="combobox"`、左对齐文案 + 右侧 SVG 箭头）+ 独立圆角浮层 `.select-popup`（`role="listbox"`、`16px` 圆角、白底 `1px` 浅边轻阴影、选项 `8px` 圆角带勾选图标，支持键盘上下键、`Enter`、`Esc` 与点击外部关闭）。
 - **[MUST] 常驻预留错误槽**：所有输入框、上传区与密码门必须在初始渲染时预留固定高度错误槽（单行 `20px` / 双行 `40px`），选填配对字段同样占位，报错显隐**零布局位移**。
 - **[SHOULD] 输入框外观与高度**：统一白底 `--surface` + `1px solid var(--border-control)` + `--radius-md`（`12px`），聚焦仅边框变 `--accent`、报错变 `--danger`（无发光）；常规表单 `40px`，登录/OTP/单卡聚焦 `44px`；首页搜索框保留 Spotlight 胶囊。
 
@@ -52,15 +52,17 @@
   - 顶边 `1px` 浅灰行界线（平台 `var(--border-subtle)` / 汇报 `var(--line)`），全宽摘要行上下内边距 `18px`；
   - 左侧标题（`flex: 1`，严禁紧跟文字放 `>` 箭头），右侧固定辅助色状态文字（闭合 `展开` / 展开 `收起`）+ **`24×24px` 浅灰圆形 `＋ / －` 图标**；
   - 严禁单页自造盒式折叠卡或旋转尖括号折叠；双击防文字误选，键盘 `:focus-visible` 保留 `2px` 焦点环。
-- **[SHOULD] 轻量非遮挡术语悬浮卡（汇报 `.term-popover`）**：仅用于行内专业名词即时释义，与来源弹窗 `<dialog>` 区分——不设毛玻璃黑幕、不锁页面滚动，锚定触发词附近并随视口自动翻转；`16px` 圆角、`1px solid var(--line)` 描边与轻阴影，右上角配浅灰圆形关闭钮；支持点击外部与 `Esc` 关闭，关闭后焦点返回原触发词。
+  - **零跳动原位展开红线**：点击任意折叠行或列表详情项展开/收起时，**点击行及其上方所有内容的位置必须保持不动**，仅点击行下方内容自然展开或收回。严禁在 `toggle` 事件中调用 `scrollIntoView()` 将点击行强行拉至视口顶部，也严禁为展开当前行而自动折叠位于其上方的已展开条目（导致页面高度骤缩与上窜）。当多个可展开条目共享单个 WebGL 3D 上下文时，切换活跃条目须将先前已展开条目的 3D 区域原位切换为等高静态快照，保持上方高度零变化。
+- **[MUST] 非遮挡锚定浮卡与下拉浮层随页面滚动（汇报 `.term-popover` / `.excl-popover` / `.select-popup`）**：所有锚定在正文、图表或表格触发器旁的非遮挡弹出说明卡及自定义下拉面板，必须使用文档流绝对定位（`position: absolute` + `window.scrollX` / `window.scrollY` 页面坐标），**随页面滚动同步自然移动，严禁使用 `position: fixed` 固定钉死在屏幕视口**；仅带全屏毛玻璃遮罩的居中模态 `<dialog>`（如来源弹窗）允许固定居中。浮卡默认宽 `520–560px`（`max-width: calc(100vw - 32px)`）、`16px` 圆角、`1px solid var(--line)` 描边与轻阴影，右上角配浅灰圆形关闭钮；支持点击其他触发器直接切换、再点同项收起、点击外部与 `Esc` 关闭，关闭后焦点返回原触发元素。
+- **[MUST] 表格/图表行内说明入口须用无边框紧凑微标签（统一三态）**：置于表格单元格或图表类目旁的解释/说明触发器严禁放 `36px` 大号外部按钮，须使用**无边框、无阴影**的紧凑微胶囊（高度 `20px`、`padding: 0 8px`、字号 `11px`、`border-radius: 999px`），并统一三态纯色阶反馈：**默认 `#eef3fb` 底 + `#204c8d` 字 → 悬停 `#dfeaf9` 底 → 弹窗打开激活 `#204c8d` 实心蓝底 + 白字**。HTML 行内按钮显式标记 `data-kind="inline-info"` 且以 `.card button.excl-inline` 确保不被 `.card button[data-ui-kind="control"]` 覆盖；ECharts 柱图 Y 轴同类微标签通过 `mouseover` / `mouseout` 及弹窗开关回调同步切换 `rich` 三态，保证图表与表格内外观、交互完全一致。若行内图标含圆点，圆点元素须显式设 `stroke="none"` 防止继承父级描边变形。
 
 ---
 
 ## 四、数据展示家族（Data Display）
 
-- **[MUST] 表格（汇报）**：外框 `1px solid var(--line)` + `12px` 圆角 + `overflow: clip`；默认 `table-layout: fixed`；单元格顶部对齐、末行去底边、行悬停仅变 `--soft`；分组表用 `data-grouped-rows` 仅合并共享身份格（浅底 `#f9f9fb` 垂直居中、悬停不变底色）。
-- **[MUST] 图表（汇报）**：交互图使用自包含 ECharts（`./assets/echarts.min.js`，随汇报打包，不用 CDN 或 `/platform/`）；默认关闭入场动画；Tooltip 白底浅边 **`8px`** 圆角、数值 `400` 字重；柱图 `axisPointer` 极淡底 `rgba(96,124,170,.025)`；失败展示明确错误态；容器变化后调用 `resize()`。
-- **[SHOULD] 徽标与信息卡**：平台状态徽标使用 `type-badge` + 语义 `*-soft` / `*-text`（如 `.badge-success`）；同类并列小卡使用 CSS Grid 等宽等高（圆角 `16px`、内边距 `20px`），底部引用贴底对齐。
+- **[MUST] 表格（汇报）**：外框 `1px solid var(--line)` + `12px` 圆角 + `overflow: clip`；默认 `table-layout: fixed`；单元格顶部对齐、末行去底边、行悬停仅变 `--soft`；分组表用 `data-grouped-rows` 仅合并共享身份格（浅底 `#f9f9fb` 垂直居中、悬停不变底色）。带底部分页的可变行高数据表须在单元格内全部使用整数 `px` 行高与间距（如 `line-height: 20px` / `18px`、`padding: 12px 14px`），并配合底部分页栏的锁定目标坐标滚动补偿，保证连续翻页按钮 `0 px` 位移（细则见 [ui-interaction-and-copy.md](./ui-interaction-and-copy.md)）。
+- **[MUST] 图表（汇报）**：交互图使用自包含 ECharts（`./assets/echarts.min.js`，随汇报打包，不用 CDN 或 `/platform/`）；默认关闭入场动画；Tooltip 白底浅边 **`8px`** 圆角、数值 `400` 字重；柱图 `axisPointer` 极淡底 `rgba(96,124,170,.025)`；水平堆叠柱图按行动态给最右侧非零分段加右端圆角（`[0, 4, 4, 0]`）；失败展示明确错误态；容器变化后调用 `resize()`。
+- **[SHOULD] 徽标与信息卡对比度**：平台状态徽标使用 `type-badge` + 语义 `*-soft` / `*-text`（如 `.badge-success`）；同类并列小卡使用 CSS Grid 等宽等高（圆角 `16px`、内边距 `20px`），底部引用贴底对齐。当状态胶囊/标签置于**带浅底色的子卡片**（如 `#f3f7fd`、`#eff9f6`、`#f5f5f7`）之上时，严禁再套用与底卡接近的浅色胶囊导致融色，必须使用深色实心底白字（如 `#204c8d`、`#036557`、`#6e6e73`）或显著拉开的色阶确保清晰可读。
 
 ---
 

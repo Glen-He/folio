@@ -30,7 +30,7 @@
 | 修改汇报中的文献、PDB 结构、数据库、文档、说明书等来源引用与弹窗 | [docs/standards/report-sources.md](./docs/standards/report-sources.md) |
 | 修改汇报中的 3Dmol 结构视图、相机视角或 3D 交互 | [docs/standards/report-3d-viewer.md](./docs/standards/report-3d-viewer.md) |
 | 同步汇报或打包 `report.zip` | [docs/standards/report-publishing.md](./docs/standards/report-publishing.md) |
-| 通过 POST/PATCH 发布线上汇报 | [docs/standards/report-publishing.md](./docs/standards/report-publishing.md) · Mac 本地上传台账 `workshop/upload.md` |
+| 通过 POST/PATCH 发布线上汇报 | [docs/standards/report-publishing.md](./docs/standards/report-publishing.md) · Mac 本地上传台账 `workshop/upload.sqlite` |
 | **C 带 · 工程与代码规范** | |
 | 修改 `src/**` 后端、路由、重构目录、依赖边界或注释/日志/异常/文案 | [docs/standards/architecture.md](./docs/standards/architecture.md) · [docs/standards/code-and-i18n.md](./docs/standards/code-and-i18n.md) |
 | 推送 GitHub、更新 zjpt 代码或部署 Orion | [docs/deployment.md](./docs/deployment.md) |
@@ -55,4 +55,4 @@
 
 ### 4. 平台与汇报边界
 - **[MUST] 两套体系各司其职、共有设计系统统一**：基础原子、组件、交互状态与微文案（`ui-*.md`）在平台与汇报间强制统一；页面与业务模式各守边界（`platform-patterns.md` 管平台，`report-*.md` 管汇报），不把单份汇报的定制选择写回平台规则。
-- **[MUST] 汇报同步与发布底线**。Mac 修改完汇报后由 Mac 发起同步到 zjpt。zjpt 修改完留在 zjpt，用户明确要求时再由 Mac 拉取。两端只同步汇报文件，各自重建并校验 `report.zip`。Orion 的线上汇报只通过平台 API 发布，上传前核对 Mac 本地 `workshop/upload.md` 的 slug 归属（新建 POST、更新 PATCH），六字段一次填全且 `title` 与 HTML `<title>` 字面完全一致。
+- **[MUST] 汇报同步与发布底线**。Mac 修改完汇报后由 Mac 发起同步到 zjpt。zjpt 修改完留在 zjpt，用户明确要求时再由 Mac 拉取。两端只同步汇报文件，各自重建并校验 `report.zip`。Orion 的线上汇报只通过平台 API 发布，上传前核对 Mac 本地台账 `workshop/upload.sqlite` 的 slug 归属（新建 POST、更新 PATCH），六字段一次填全且 `title` 与 HTML `<title>` 字面完全一致。
