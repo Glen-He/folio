@@ -47,6 +47,7 @@ import { REMOVE_GUEST_PAYLOAD } from "./031-remove-guest-payload";
 import { SHARE_DISABLED_AT } from "./032-share-disabled-at";
 import { USER_AVATAR } from "./033-user-avatar";
 import { REPORT_SNAPSHOT } from "./034-report-snapshot";
+import { TAG_COLOR_BROWN } from "./035-tag-color-brown";
 
 // 按版本全序执行，不能为主题分组而重排。API 令牌终态见 v26，
 // 分享来源隔离见 v29，OTP 预留状态见 v30；新增迁移保持单一变更主题。
@@ -83,6 +84,7 @@ const MIGRATIONS: Migration[] = [
   SHARE_DISABLED_AT,
   USER_AVATAR,
   REPORT_SNAPSHOT,
+  TAG_COLOR_BROWN,
 ];
 
 // 迁移列表必须在模块加载时保持严格递增：版本重复或乱序会让已发布的

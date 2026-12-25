@@ -7,7 +7,7 @@ export const TAG_PALETTE = [
   { name: "Green", bg: "#DCFCE7", text: "#166534", swatch: "#4ADE80" },
   { name: "Blue", bg: "#DBEAFE", text: "#1D4ED8", swatch: "#60A5FA" },
   { name: "Purple", bg: "#F3E8FF", text: "#7E22CE", swatch: "#C084FC" },
-  { name: "Gray", bg: "#F1F5F9", text: "#475569", swatch: "#94A3B8" },
+  { name: "Brown", bg: "#F3E8DD", text: "#7C4A21", swatch: "#B88154" },
 ] as const;
 
 export type TagColor = (typeof TAG_PALETTE)[number]["bg"];

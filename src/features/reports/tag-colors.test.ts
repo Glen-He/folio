@@ -38,5 +38,12 @@ describe("标签色板", () => {
     const blue = TAG_PALETTE.find((c) => c.name === "Blue")!;
     expect(tagTextColor(blue.bg)).toBe(blue.text);
     expect(tagSwatchColor(blue.bg)).toBe(blue.swatch);
+
+    const brown = TAG_PALETTE.find((c) => c.name === "Brown")!;
+    expect(brown.bg).toBe("#F3E8DD");
+    expect(isTagColor("#F3E8DD")).toBe(true);
+    expect(isTagColor("#F1F5F9")).toBe(false);
+    expect(tagTextColor(brown.bg)).toBe("#7C4A21");
+    expect(tagSwatchColor(brown.bg)).toBe("#B88154");
   });
 });
