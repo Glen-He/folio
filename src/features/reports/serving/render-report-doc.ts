@@ -103,7 +103,7 @@ export function renderReportDoc(html: string, bridgeToken: string, displayMode: 
   //   若放在 </body> 前，首帧会按「有滚动条槽」布局、样式生效后槽释放，
   //   居中内容会向右滑约 7px（打开报告瞬间卡片从左向右移动一下的根因）
   const injectStyle =
-    '<style>*{scrollbar-width:none}*::-webkit-scrollbar{display:none}</style>';
+    '<style>*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}</style>';
   if (/<head[^>]*>/i.test(html)) {
     // 桥接脚本放在 head 首位，确保报告自己的点击处理器设置 PDF iframe.src
     // 时观察器已经就绪。

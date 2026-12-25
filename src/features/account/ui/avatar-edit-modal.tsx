@@ -219,6 +219,7 @@ export function AvatarEditModal({
             {currentImage ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
+                draggable={false}
                 src={currentImage}
                 alt=""
                 className="h-full w-full object-cover"
@@ -241,7 +242,7 @@ export function AvatarEditModal({
 
       <p
         role="alert"
-        className="mt-3 min-h-[var(--line-height-caption)] text-center type-caption text-[var(--danger-text)]"
+        className="mt-3 text-center field-message"
       >
         {error || null}
       </p>

@@ -367,7 +367,7 @@ export function AuthPageClient({
                           邮箱
                         </label>
                     </div>
-                    <p className="auth-error-slot">{emailError}</p>
+                    <p role="alert" className="auth-error-slot">{emailError}</p>
                   </div>
 
                   {/* 密码（登录和注册都需要，注册用于保存） */}
@@ -414,7 +414,7 @@ export function AuthPageClient({
                           )}
                         </button>
                     </div>
-                    <p className="auth-error-slot">{visibleError}</p>
+                    <p role="alert" className="auth-error-slot">{visibleError}</p>
                   </div>
 
                   {/* 第三行始终等高：登录显示辅助入口，注册显示邀请码。 */}
@@ -462,7 +462,7 @@ export function AuthPageClient({
                                   : "邀请码（选填）"}
                             </label>
                         </div>
-                        <p className="auth-error-slot">{inviteError}</p>
+                        <p role="alert" className="auth-error-slot">{inviteError}</p>
                       </div>
                     ) : (
                       <div className="auth-field auth-login-field">
@@ -544,7 +544,7 @@ export function AuthPageClient({
                 <p className="mt-2 type-caption text-[var(--text-secondary)]">
                   验证码 6 位数字，输入后自动验证，5 分钟内有效
                 </p>
-                <p className="field-error">{error}</p>
+                <p role="alert" className="field-error">{error}</p>
                 <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--text-secondary)]">
                   {loading ? "验证中…" : ""}
                 </p>

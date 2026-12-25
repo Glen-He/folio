@@ -356,7 +356,7 @@ function ShareDialog({
                 labelClassName="mb-1 block type-label text-[var(--text-secondary)]"
               />
             </div>
-            <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]">{boardError}</p>
+            <p role="alert" className="mt-2 field-message">{boardError}</p>
             <div className="mt-3 flex justify-end">
               <button
                 type="button"
@@ -464,7 +464,7 @@ function ShareDialog({
               labelClassName="mb-1 block type-label text-[var(--text-secondary)]"
             />
           </div>
-          {/* 提示行固定占位 18px：错误（红）/ 达到上限说明（灰）都不改变弹窗高度 */}
+          {/* 提示行固定占位一行：错误（红）/ 达到上限说明（灰）都不改变弹窗高度 */}
           <p
             className={`mt-2 h-[var(--line-height-caption)] type-caption ${
               limitReached && !error ? "text-[var(--text-secondary)]" : "text-[var(--danger-text)]"

@@ -369,7 +369,7 @@ export function ShareBoardsManager({
             </div>
           </div>
         </div>
-        <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]">{newError}</p>
+        <p role="alert" className="mt-2 field-message">{newError}</p>
         <div className="mt-4 flex justify-end gap-2.5">
           <button type="button" onClick={() => setNewOpen(false)} className="btn-secondary">取消</button>
           <button type="button" onClick={createBoard} disabled={!newTitle.trim() || creating} className="btn-primary">{creating ? "创建中…" : "创建面板"}</button>
@@ -428,7 +428,7 @@ export function ShareBoardsManager({
                 <button type="button" onClick={() => { setEditing(null); setDeleteError(""); setDeleting(editing); }} className="rounded-[var(--radius-sm)] px-2.5 py-1 type-control-sm text-[var(--danger-text)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger-hover)]">删除面板</button>
               </div>
             </div>
-            <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]">{editError}</p>
+            <p role="alert" className="mt-2 field-message">{editError}</p>
             <div className="mt-4 flex justify-end gap-2.5">
               <button type="button" onClick={() => setEditing(null)} className="btn-secondary">取消</button>
               <button type="button" onClick={saveSettings} disabled={!editTitle.trim() || saving} className="btn-primary">{saving ? "保存中…" : "保存设置"}</button>
@@ -440,7 +440,7 @@ export function ShareBoardsManager({
       <Modal open={!!deleting} onClose={() => { setDeleting(null); setDeleteError(""); }} title="删除分享面板" busy={!!deleting && busyId === deleting.id}>
         <p className="type-body">删除后，面板链接及已打开的面板汇报会立即失效；原有分享链接不受影响。</p>
         <p className="mt-2 h-[var(--line-height-caption)] truncate type-caption text-[var(--text-secondary)]">{deleting ? `即将删除：${deleting.title}` : ""}</p>
-        <p className="mt-1 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]">{deleteError}</p>
+        <p role="alert" className="mt-1 field-message">{deleteError}</p>
         <div className="mt-4 flex justify-end gap-2.5">
           <button type="button" onClick={() => { setDeleting(null); setDeleteError(""); }} className="btn-secondary">取消</button>
           <button type="button" onClick={deleteBoard} disabled={!deleting || busyId === deleting?.id} className="btn-danger">{busyId === deleting?.id ? "删除中…" : "确认删除"}</button>

@@ -206,7 +206,7 @@ function DeleteIcon({ r }: { r: Report }) {
           className="mt-2 h-[40px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3 type-input tabular-nums tracking-[0.2em] text-[var(--text-primary)] outline-none transition-colors placeholder:tracking-normal focus:border-[var(--accent)]"
         />
         {/* 错误行固定占位，避免出现时布局跳动 */}
-        <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]">{error}</p>
+        <p role="alert" className="mt-2 field-message">{error}</p>
         <div className="mt-3 flex justify-end gap-2.5">
           <button
             type="button"

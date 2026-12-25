@@ -300,7 +300,7 @@ export function StorageManager({
             />
             <p
               role="alert"
-              className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]"
+              className="mt-2 field-message"
             >
               {error}
             </p>

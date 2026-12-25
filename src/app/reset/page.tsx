@@ -123,7 +123,7 @@ function ResetPasswordForm() {
             />
           </div>
 
-          <p role="alert" className="-mt-1 h-[var(--line-height-caption)] overflow-hidden text-center type-caption text-[var(--danger-text)]">
+          <p role="alert" className="-mt-1 text-center field-message">
             {error}
           </p>
 

@@ -226,7 +226,7 @@ export function AccountForm({
                   >
                     {avatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={avatarUrl} alt="" />
+                      <img draggable={false} src={avatarUrl} alt="" />
                     ) : (
                       <span>{initial}</span>
                     )}

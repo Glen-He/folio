@@ -112,7 +112,7 @@ function DeleteAccountDialog({
         className="mt-4"
       />
 
-      <p className="min-h-[20px] mt-2 type-caption text-[var(--danger-text)]">
+      <p role="alert" className="mt-2 field-message">
         {error}
       </p>
 

@@ -111,7 +111,7 @@ export default function ForgotPasswordPage() {
             />
           </div>
 
-          <p role="alert" className="mt-2 h-[var(--line-height-caption)] overflow-hidden type-caption text-[var(--danger-text)]">
+          <p role="alert" className="mt-2 field-message">
             {error}
           </p>
 

@@ -95,21 +95,11 @@ textarea.project-input {
   border-radius: var(--radius-lg);
 }
 
-/* 报错槽位常驻：单行 20px + 2px 上距，紧凑不占位；报错出现/消失零位移 */
-.project-error {
-  height: var(--line-height-caption);
-  overflow: hidden;
-  margin-top: 2px;
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  font-weight: var(--font-weight-regular);
-  color: var(--danger-text);
-}
-
-/* 报告文件卡错误槽与其余字段统一，报错出现时零位移 */
+/* 字段和上传卡常驻一行，异常长文案允许换行。 */
+.project-error,
 .upload-error-slot {
-  height: var(--line-height-caption);
-  overflow: hidden;
+  min-height: var(--line-height-caption);
+  overflow-wrap: anywhere;
   margin-top: 2px;
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -431,6 +421,12 @@ textarea.project-input {
 }
 
 @media (max-width: 480px) {
+  .project-error,
+  .upload-error-slot,
+  .page-actions-error {
+    min-height: calc(2 * var(--line-height-caption));
+  }
+
   .page-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;

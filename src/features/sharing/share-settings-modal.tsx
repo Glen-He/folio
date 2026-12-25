@@ -183,7 +183,7 @@ export function ShareSettingsModal({
         </div>
       </div>
 
-      <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--danger-text)]">
+      <p role="alert" className="mt-2 field-message">
         {error}
       </p>
       <div className="mt-4 flex justify-end gap-2.5">
