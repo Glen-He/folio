@@ -25,7 +25,7 @@ export class AccountProfileError extends Error {
   }
 }
 
-/** 更新正式账号显示名称（用户名），含限流与安全审计。 */
+/** 更新正式账号昵称，含限流与安全审计。 */
 export async function updateAccountDisplayName(input: {
   userId: string;
   email: string;
@@ -35,7 +35,7 @@ export async function updateAccountDisplayName(input: {
   if (isGuestEmail(input.email)) {
     throw new AccountProfileError(
       "GUEST_UNSUPPORTED",
-      "游客账号不支持修改用户名",
+      "游客账号不支持修改昵称",
       403,
     );
   }
@@ -58,7 +58,7 @@ export async function updateAccountDisplayName(input: {
     });
     throw new AccountProfileError(
       "RATE_LIMITED",
-      "用户名修改过于频繁，请稍后再试",
+      "昵称修改过于频繁，请稍后再试",
       429,
     );
   }
@@ -76,7 +76,7 @@ export async function updateAccountDisplayName(input: {
     });
     throw new AccountProfileError(
       "UPDATE_FAILED",
-      "用户名保存失败，请重试",
+      "昵称保存失败，请重试",
       500,
     );
   }

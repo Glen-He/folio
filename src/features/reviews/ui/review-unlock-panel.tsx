@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { IconChevronLeft, IconClose, IconLock } from "@/shared/ui/icons";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { postUnlockReview } from "@/features/reviews/review-client";
 import type {
   ReviewDetailView,
@@ -86,7 +87,7 @@ export function ReviewUnlockPanel({
             placeholder="4 位密码"
             maxLength={4}
             autoCapitalize="characters"
-            autoComplete="off"
+            {...NO_AUTOFILL_INPUT_PROPS}
             aria-label="审阅记录 4 位密码"
             className="input mt-5 text-center tabular-nums tracking-[0.24em] placeholder:tracking-normal"
           />

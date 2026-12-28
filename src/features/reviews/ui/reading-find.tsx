@@ -5,6 +5,7 @@ import {
   IconChevronRight,
   IconClose,
 } from "@/shared/ui/icons";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import type { ReviewParentCommand } from "@/features/reports/viewer/report-review-protocol";
 
 export function ReadingFind({
@@ -54,6 +55,7 @@ export function ReadingFind({
     <div className="reading-pill reading-find" role="search">
       <input
         ref={input}
+        {...NO_AUTOFILL_INPUT_PROPS}
         maxLength={120}
         aria-label="在汇报中查找"
         placeholder="查找"

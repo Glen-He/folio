@@ -7,6 +7,7 @@ import { availability, expiryLabel } from "./share-expiry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { SharePasscodeControl } from "@/features/sharing/share-passcode-control";
 import { ShareListPlaceholder } from "@/features/sharing/share-list-placeholder";
@@ -415,6 +416,7 @@ function ShareDialog({
                   <input
                     id="new-share-board-name"
                     type="text"
+                    {...NO_AUTOFILL_INPUT_PROPS}
                     value={boardName}
                     onChange={(event) => {
                       setBoardName(event.target.value);

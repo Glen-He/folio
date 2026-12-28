@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import type { ReviewDetailView } from "@/features/reviews/review-types";
 import {
@@ -114,6 +115,7 @@ export function ReviewSettingsModal({
           <input
             id="review-set-title"
             type="text"
+            {...NO_AUTOFILL_INPUT_PROPS}
             maxLength={40}
             value={title}
             disabled={busy}

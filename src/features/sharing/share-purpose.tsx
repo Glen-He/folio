@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { IconCheck, IconClose } from "@/shared/ui/icons";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 export function SharePurpose({
   id,
   note,
@@ -94,6 +95,7 @@ export function SharePurpose({
         <span className="flex min-w-0 items-center gap-1">
           <input
             className="input w-full min-w-0"
+            {...NO_AUTOFILL_INPUT_PROPS}
             maxLength={40}
             ref={input}
             disabled={busy}

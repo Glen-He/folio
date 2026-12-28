@@ -12,6 +12,7 @@ import {
   CopyPillButton,
   writeClipboardText,
 } from "@/shared/ui/copy-feedback-button";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
   IconClock,
   IconCheck,
@@ -1021,6 +1022,7 @@ export function ReviewDetailPanel({
                   />
                 </div>
                 <input
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   aria-label="搜索批注"
                   placeholder="搜索批注、原文或回复"
                   className="review-search type-caption"

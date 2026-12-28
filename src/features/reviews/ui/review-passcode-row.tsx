@@ -1,6 +1,7 @@
 "use client";
 
 import { normalizePasscodeInput } from "./review-format-time";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 
 const PASSCODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -49,7 +50,7 @@ export function ReviewPasscodeRow({
           aria-label="审阅密码"
           className="review-passcode type-code"
           type="text"
-          autoComplete="off"
+          {...NO_AUTOFILL_INPUT_PROPS}
           spellCheck={false}
           autoCapitalize="characters"
           maxLength={4}

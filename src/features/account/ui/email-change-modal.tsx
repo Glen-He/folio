@@ -287,6 +287,7 @@ function EmailChangeDialog({
             </label>
             <input
               type="email"
+              autoComplete="email"
               placeholder="name@example.com"
               value={newEmail}
               onChange={(e) => {

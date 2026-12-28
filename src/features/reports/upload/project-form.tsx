@@ -3,6 +3,7 @@
 import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CardHead } from "@/shared/ui/card-head";
@@ -365,6 +366,7 @@ export function ProjectForm({
                 <input
                   id="np-title"
                   type="text"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   placeholder={`${LIMITS.title} 字内`}
                   value={title}
                   onChange={(e) => {
@@ -429,6 +431,7 @@ export function ProjectForm({
                   <input
                     id="np-tag"
                     type="text"
+                    {...NO_AUTOFILL_INPUT_PROPS}
                     placeholder={`${LIMITS.tag} 字内`}
                     value={tag}
                     onChange={(e) => {
@@ -492,6 +495,7 @@ export function ProjectForm({
                 <input
                   id="np-keywords"
                   type="text"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   placeholder={`用逗号分隔，${LIMITS.keywords} 字内`}
                   value={keywords}
                   onChange={(e) => {

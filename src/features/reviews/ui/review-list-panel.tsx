@@ -12,6 +12,7 @@ import {
   IconPlus,
 } from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import { REVIEW_CLIENT_FALLBACK_COPY } from "@/features/reviews/review-errors";
 import {
@@ -328,6 +329,7 @@ export function ReviewListPanel({
             <input
               id="review-create-title"
               type="text"
+              {...NO_AUTOFILL_INPUT_PROPS}
               maxLength={40}
               value={title}
               onChange={(e) => {

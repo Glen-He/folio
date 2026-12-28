@@ -207,7 +207,7 @@ export function AccountForm({
           </section>
         )}
 
-        {/* ── 板块 1：个人资料（可点击更换头像 + 用户名设置）── */}
+        {/* ── 板块 1：个人资料（可点击更换头像 + 昵称设置）── */}
         <section>
           <h2 className="settings-group-title">个人资料</h2>
           <div className="settings-card">
@@ -277,7 +277,7 @@ export function AccountForm({
             {!isGuest && (
               <div className="settings-row">
                 <div className="settings-row-copy">
-                  <h3 className="settings-row-title">用户名</h3>
+                  <h3 className="settings-row-title">昵称</h3>
                   <p className="settings-row-desc">
                     <span className="truncate">{displayName ?? "未设置"}</span>
                   </p>
@@ -427,7 +427,7 @@ export function AccountForm({
         </section>
       </div>
 
-      {/* 弹窗：头像裁剪、用户名、邮箱、密码、退出、删除 */}
+      {/* 弹窗：头像裁剪、昵称、邮箱、密码、退出、删除 */}
       {!isGuest && (
         <>
           <AvatarEditModal

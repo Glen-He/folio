@@ -4,6 +4,7 @@ import { IconSearch } from "@/shared/ui/icons";
 import { reviewLabel } from "./review-label";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevronLeft, IconClose } from "@/shared/ui/icons";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { describeItemAnchor } from "../review-export";
 import type { ReviewDetailView, ReviewItemView } from "../review-types";
@@ -107,6 +108,7 @@ export function ReviewQueue({
         {(searching || search) && (
           <input
             ref={searchField}
+            {...NO_AUTOFILL_INPUT_PROPS}
             className="input w-full mb-3"
             aria-label="搜索待处理"
             placeholder="搜索批注、回复或审阅人"

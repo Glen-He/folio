@@ -19,7 +19,7 @@ export async function PATCH(request: Request) {
     | null;
   if (!body || typeof body.name !== "string") {
     return Response.json(
-      { error: "请输入有效的用户名" },
+      { error: "请输入有效的昵称" },
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }

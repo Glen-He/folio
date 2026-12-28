@@ -2,13 +2,14 @@
 
 import { useId, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
   MAX_DISPLAY_NAME_LENGTH,
   countDisplayNameChars,
   validateDisplayName,
 } from "@/features/account/profile-display";
 
-// 用户名编辑弹窗：带中文输入法组合态保护、实时字数统计与脏表单提示。
+// 昵称编辑弹窗：带中文输入法组合态保护、实时字数统计与脏表单提示。
 export function DisplayNameModal({
   open,
   onClose,
@@ -25,6 +26,7 @@ export function DisplayNameModal({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const composing = useRef(false);
+  const inputId = useId();
   const feedbackId = useId();
 
   function closeModal() {
@@ -67,7 +69,7 @@ export function DisplayNameModal({
         | { name?: string; error?: string }
         | null;
       if (!response.ok || !data?.name) {
-        setError(data?.error ?? "用户名保存失败，请重试");
+        setError(data?.error ?? "昵称保存失败，请重试");
         return;
       }
       onSaved(data.name);
@@ -85,7 +87,7 @@ export function DisplayNameModal({
     <Modal
       open={open}
       onClose={closeModal}
-      title="修改用户名"
+      title="修改昵称"
       busy={saving}
       dirty={dirty}
     >
@@ -116,15 +118,15 @@ export function DisplayNameModal({
         }}
       >
         <label
-          htmlFor="account-display-name"
+          htmlFor={inputId}
           className="mb-2 block type-label text-[var(--text-primary)]"
         >
-          用户名
+          昵称
         </label>
         <input
-          id="account-display-name"
+          id={inputId}
           type="text"
-          autoComplete="nickname"
+          {...NO_AUTOFILL_INPUT_PROPS}
           spellCheck={false}
           maxLength={64}
           placeholder="输入你的昵称或姓名"

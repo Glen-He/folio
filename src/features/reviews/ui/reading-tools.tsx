@@ -19,6 +19,7 @@ import {
   IconUndo,
 } from "@/shared/ui/icons";
 import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
   useCallback,
   useEffect,
@@ -734,6 +735,7 @@ export function ReadingTools({
                             </button>
                             <input
                               className="input min-w-0 flex-1"
+                              {...NO_AUTOFILL_INPUT_PROPS}
                               aria-label={"标记名称 " + (i + 1)}
                               maxLength={40}
                               placeholder={

@@ -15,7 +15,7 @@ const ACTION_META: Record<
   string,
   { label: string; tone: SecurityEventTone }
 > = {
-  PROFILE_NAME_UPDATED: { label: "修改用户名", tone: "neutral" },
+  PROFILE_NAME_UPDATED: { label: "修改昵称", tone: "neutral" },
   AVATAR_UPDATED: { label: "更换头像", tone: "neutral" },
   AVATAR_REMOVED: { label: "移除头像", tone: "neutral" },
   EMAIL_CHANGE_OLD_VERIFIED: { label: "验证原登录邮箱", tone: "accent" },

@@ -6,6 +6,7 @@ import {
   useRef,
   type InputHTMLAttributes,
 } from "react";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
   isOtpCode,
   normalizeOtpCode,
@@ -52,6 +53,7 @@ export const OtpCodeInput = forwardRef<HTMLInputElement, OtpCodeInputProps>(
     return (
       <input
         {...props}
+        {...(autoComplete === "off" ? NO_AUTOFILL_INPUT_PROPS : {})}
         ref={ref}
         type="text"
         inputMode="numeric"

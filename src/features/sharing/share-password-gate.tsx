@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useAutoSharePasscode } from "@/features/sharing/use-auto-share-passcode";
 import { IconLock } from "@/shared/ui/icons";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 
 const TARGETS = {
   report: {
@@ -89,7 +90,7 @@ export function SharePasswordGate({
           placeholder="4 位提取码"
           maxLength={4}
           autoCapitalize="characters"
-          autoComplete="off"
+          {...NO_AUTOFILL_INPUT_PROPS}
           className="mt-5 h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-4 text-center type-input tabular-nums tracking-[0.24em] placeholder:tracking-normal text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
         />
         {/* 错误行固定占位：避免密码错误提示出现时卡片高度跳变 */}

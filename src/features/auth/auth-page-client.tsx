@@ -23,6 +23,7 @@ import {
   IconLock,
   IconMail,
 } from "@/shared/ui/icons";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { isOtpCode } from "@/features/auth/otp-code";
 import {
   GUEST_WELCOME_KEY,
@@ -443,7 +444,7 @@ export function AuthPageClient({
                                 setInviteError("");
                                 setError("");
                               }}
-                              autoComplete="off"
+                              {...NO_AUTOFILL_INPUT_PROPS}
                               autoCapitalize="characters"
                               spellCheck={false}
                               readOnly={inviteLocked}

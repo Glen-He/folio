@@ -18,10 +18,10 @@ describe("profile-display", () => {
     expect(resolveCustomDisplayName("  何晨光  ")).toBe("何晨光");
   });
 
-  it("按字素准确校验用户名长度与非法控制字符", () => {
+  it("按字素准确校验昵称长度与非法控制字符", () => {
     expect(validateDisplayName("   ")).toEqual({
       ok: false,
-      error: "请输入用户名",
+      error: "请输入昵称",
       count: 0,
     });
     expect(validateDisplayName("a\nb")).toMatchObject({ ok: false });
@@ -37,7 +37,7 @@ describe("profile-display", () => {
     expect(countDisplayNameChars("👨‍👩‍👧‍👦")).toBe(1);
   });
 
-  it("首字兜底优先自定义用户名，未设置时回落邮箱首字母", () => {
+  it("首字兜底优先自定义昵称，未设置时回落邮箱首字母", () => {
     expect(accountInitial("何晨光", "glen@example.com")).toBe("何");
     expect(
       accountInitial(

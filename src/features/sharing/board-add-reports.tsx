@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { IconCheck } from "@/shared/ui/icons";
 import { ShareListViewport } from "./share-list-viewport";
 import type { ManagedBoard } from "./managed-board";
@@ -63,6 +64,7 @@ export function BoardAddReports({
     >
       <input
         className="input w-full"
+        {...NO_AUTOFILL_INPUT_PROPS}
         placeholder="搜索汇报、标签或日期"
         aria-label="搜索可添加汇报"
         value={query}

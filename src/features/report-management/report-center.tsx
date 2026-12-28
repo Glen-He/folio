@@ -19,6 +19,7 @@ import {
   IconTrash,
 } from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { ShareModal } from "@/features/sharing/share-modal";
 import { ReportCardLink } from "@/features/reports/report-card-link";
 import {
@@ -121,7 +122,7 @@ export function Toolbar({
                 submit();
               }
             }}
-            autoComplete="off"
+            {...NO_AUTOFILL_INPUT_PROPS}
             className="h-[50px] w-full rounded-full border border-[var(--border)] bg-[var(--surface)] pl-10 pr-10 type-input text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
           />
           {draft !== "" && (

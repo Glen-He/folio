@@ -10,6 +10,7 @@ import type { ManagedBoard } from "./managed-board";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { IconClose, IconExternalLink, IconPlus } from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { ShareManagementEmptyState } from "@/features/sharing/share-management-empty-state";
 import { SharePasscodeControl } from "@/features/sharing/share-passcode-control";
@@ -457,6 +458,7 @@ export function ShareBoardsManager({
             </label>
             <input
               id="new-board-title"
+              {...NO_AUTOFILL_INPUT_PROPS}
               value={newTitle}
               onChange={(event) => {
                 setNewTitle(event.target.value);
@@ -556,6 +558,7 @@ export function ShareBoardsManager({
                 </label>
                 <input
                   id="edit-board-title"
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   value={editTitle}
                   onChange={(event) => {
                     setEditTitle(event.target.value);
