@@ -7,6 +7,7 @@ import { logger } from "@/infrastructure/logging/logger";
 import { boardUnlockCookieName, findPublicShareBoard, incrementBoardView, shouldCountBoardView, verifyBoardUnlockProof } from "@/features/sharing/public-share-board";
 import { SharePasswordGate } from "@/features/sharing/share-password-gate";
 import { ShareBoardPublic } from "@/features/sharing/share-board-public";
+import { getOpenReviewCountsForReports } from "@/features/reviews/review-store";
 import { getOptionalSession } from "@/features/session/session";
 import { IconClose } from "@/shared/ui/icons";
 
@@ -50,5 +51,21 @@ export default async function ShareBoardPage({ params }: { params: Promise<{ tok
       });
     });
   }
-  return <ShareBoardPublic title={board.title} token={token} items={board.items} />;
+  const openReviewCounts = await getOpenReviewCountsForReports(
+    Object.values(board.itemReportIds),
+    { includeOwnerOnly: isOwner },
+  );
+  const itemsWithReviews = board.items.map((item) => {
+    const reportId = board.itemReportIds[item.id];
+    const count = reportId ? (openReviewCounts.get(reportId) ?? 0) : 0;
+    return count > 0 ? { ...item, openReviewCount: count } : item;
+  });
+
+  return (
+    <ShareBoardPublic
+      title={board.title}
+      token={token}
+      items={itemsWithReviews}
+    />
+  );
 }

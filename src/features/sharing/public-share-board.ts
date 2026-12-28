@@ -18,6 +18,8 @@ export type PublicShareBoard = {
   accessEpoch: number;
   expiresAt: Date | null;
   items: ShareBoardItemView[];
+  /** 仅服务端内部使用：面板条目短码到 report_id 的映射，用于按权限查询待处理审阅数。 */
+  itemReportIds: Record<string, string>;
 };
 
 export type PublicBoardReport = {
@@ -91,6 +93,7 @@ export async function findPublicShareBoard(token: string): Promise<PublicShareBo
   const items = await db.query<{
     display_mode: DisplayMode;
     item_id: string;
+    report_id: string;
     slug: string;
     date: string;
     tag: string;
@@ -99,7 +102,7 @@ export async function findPublicShareBoard(token: string): Promise<PublicShareBo
     description: string;
     keywords: string;
   }>(
-    `SELECT i.id AS item_id, r.slug, r.date, r.tag, r.tag_color,
+    `SELECT i.id AS item_id, i.report_id, r.slug, r.date, r.tag, r.tag_color,
             r.title, r.description, r.keywords, r.display_mode
        FROM share_board_items i
        JOIN reports r ON r.id = i.report_id
@@ -107,6 +110,10 @@ export async function findPublicShareBoard(token: string): Promise<PublicShareBo
       ORDER BY r.date DESC, r.sort_order ASC NULLS LAST, r.created_at DESC`,
     [row.id],
   );
+  const itemReportIds: Record<string, string> = {};
+  for (const item of items.rows) {
+    itemReportIds[item.item_id] = item.report_id;
+  }
   return {
     id: row.id,
     ownerId: row.user_id,
@@ -116,6 +123,7 @@ export async function findPublicShareBoard(token: string): Promise<PublicShareBo
     accessEpoch: row.access_epoch,
     expiresAt: row.expires_at,
     items: items.rows.map(itemFromRow),
+    itemReportIds,
   };
 }
 

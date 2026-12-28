@@ -55,6 +55,7 @@ export type ShareBoardItemView = {
   title: string;
   desc: string;
   keywords: string[];
+  openReviewCount?: number;
 };
 
 export type ShareBoardManageView = ShareBoardSummary & {

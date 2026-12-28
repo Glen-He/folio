@@ -337,6 +337,26 @@ export async function getOpenReviewCountsByUser(
   return new Map(res.rows.map((row) => [row.slug, Number(row.open_count)]));
 }
 
+/** 供分享面板公开页批量统计每份汇报可见审阅的待处理批注数（非作者自动排除仅自己可见记录）。 */
+export async function getOpenReviewCountsForReports(
+  reportIds: readonly string[],
+  options: { includeOwnerOnly: boolean },
+): Promise<Map<string, number>> {
+  const uniqueIds = Array.from(new Set(reportIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return new Map();
+  const res = await db.query<{ report_id: string; open_count: string }>(
+    `SELECT rev.report_id, COUNT(i.id)::text AS open_count
+       FROM report_reviews rev
+       JOIN report_review_items i ON i.review_id = rev.id
+      WHERE rev.report_id = ANY($1::text[])
+        AND ($2::boolean OR rev.owner_only = FALSE)
+        AND i.resolution = 'open'
+      GROUP BY rev.report_id`,
+    [uniqueIds, options.includeOwnerOnly],
+  );
+  return new Map(res.rows.map((row) => [row.report_id, Number(row.open_count)]));
+}
+
 async function findReviewRowByCode(
   ctx: AuthorizedReviewContext,
   code: string,

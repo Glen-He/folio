@@ -46,15 +46,17 @@ export default async function SharePage({
     item?: string | string[];
     r?: string | string[];
     ri?: string | string[];
+    reviews?: string | string[];
   }>;
 }) {
   const { token } = await params;
-  const { item, r, ri, preview } = await searchParams;
+  const { item, r, ri, preview, reviews } = await searchParams;
   const rawCode = typeof r === "string" ? r.trim() : "";
   const initialReviewCode = isValidReviewCode(rawCode) ? rawCode : null;
   const rawItem = typeof ri === "string" ? ri.trim() : "";
   const initialItemId =
     rawItem.length > 0 && rawItem.length <= 64 ? rawItem : null;
+  const initialOpenDrawer = reviews === "1";
 
   if (item !== undefined) {
     return (
@@ -91,6 +93,7 @@ export default async function SharePage({
               isOwner={props.isOwner}
               initialReviewCode={initialReviewCode}
               initialItemId={initialItemId}
+              initialOpenDrawer={initialOpenDrawer}
             />
           );
         }}
@@ -199,6 +202,7 @@ export default async function SharePage({
       }
       initialReviewCode={initialReviewCode}
       initialItemId={initialItemId}
+      initialOpenDrawer={initialOpenDrawer}
       headerSlot={
         found.displayMode === "frame" ? (
           <header className="rpt-sys-head">

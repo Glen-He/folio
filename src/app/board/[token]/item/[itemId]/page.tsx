@@ -13,15 +13,20 @@ export default async function ShareBoardReportPage({
   searchParams,
 }: {
   params: Promise<{ token: string; itemId: string }>;
-  searchParams: Promise<{ r?: string | string[]; ri?: string | string[] }>;
+  searchParams: Promise<{
+    r?: string | string[];
+    ri?: string | string[];
+    reviews?: string | string[];
+  }>;
 }) {
   const { token, itemId } = await params;
-  const { r, ri } = await searchParams;
+  const { r, ri, reviews } = await searchParams;
   const rawCode = typeof r === "string" ? r.trim() : "";
   const initialReviewCode = isValidReviewCode(rawCode) ? rawCode : null;
   const rawItem = typeof ri === "string" ? ri.trim() : "";
   const initialItemId =
     rawItem.length > 0 && rawItem.length <= 64 ? rawItem : null;
+  const initialOpenDrawer = reviews === "1";
 
   return (
     <BoardReportView
@@ -56,6 +61,7 @@ export default async function ShareBoardReportPage({
             isOwner={props.isOwner}
             initialReviewCode={initialReviewCode}
             initialItemId={initialItemId}
+            initialOpenDrawer={initialOpenDrawer}
           />
         );
       }}
