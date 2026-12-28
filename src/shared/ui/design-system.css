@@ -1,6 +1,10 @@
 /* 平台视觉令牌按用途分层；报告正文与项目分类色板不继承此约定。 */
 :root {
   /* 页面选用 type-* 角色，字号、行高与字重在这里成组维护。 */
+  --font-size-pin: 11px;
+  --line-height-pin: 16px;
+  --font-size-compact: 12px;
+  --line-height-compact: 16px;
   --font-size-caption: 13px;
   --line-height-caption: 20px;
   --font-size-body: 14px;
@@ -41,6 +45,12 @@
   --control-height: 36px;
   --control-height-row: 32px;
   --control-height-compact: 28px;
+  --option-height: var(--control-height-row);
+  --option-height-compact: var(--control-height-compact);
+  --option-gap: 2px;
+  --reading-scrim: rgb(0 0 0 / 42%);
+  --control-width-paired: 104px;
+  --control-width-short: 48px;
   --field-height: 44px;
   --field-height-row: 40px;
   --close-size: 34px;
@@ -69,7 +79,8 @@
   --control-off: #d1d1d6;
 
   /* 信息文字只用主色或辅助色；浅灰仅用于图标与不可用内容。 */
-  --text-primary: #1d1d1f;
+  --text-primary: #303034;
+  --text-body: #48484a;
   --text-secondary: #6e6e73;
   --icon-muted: #86868b;
   --text-disabled: #a1a1a6;
@@ -91,29 +102,37 @@
   --accent-soft-hover: #dfeeff;
   --accent-border: rgba(0, 113, 227, 0.3);
 
-  /* 状态色：实色用于图标和填充，深色用于文字，浅色用于背景。 */
+  /* 状态色按填充、文字和浅底分工。 */
   --success: #34c759;
-  /* 文字绿：白底 5.02:1、浅绿底 --success-soft 4.61:1，均满足 AA 小字
-     （填充绿 #34c759 白底仅 2.22:1，不可用于文字）。 */
-  --success-text: #15803d;
+  --success-text: #198047;
   --success-soft: #eaf9ee;
   --warning: #ff9500;
-  --warning-text: #9a5700;
+  --warning-text: #a45600;
   --warning-soft: #fff2e0;
   --danger: #ff3b30;
-  /* 朱红系：填充红与其悬停色偏向暖橙红，与项目分类标签的砖红 #B91C1C 拉开距离 */
   --danger-hover: #e3321f;
-  /* 文字红（白底 5.64:1、浅红底 #fde8e6 上 4.80:1，均满足 AA 小字），
-     使无边框柔和危险胶囊既有清晰轮廓又保留足够文字对比度。 */
-  --danger-text: #c92214;
-  --danger-soft: #fde8e6;
-  --danger-soft-hover: #fbdad7;
+  /* 白底文字操作用鲜红，浅底与灰画布上的文字用对比更高的一档。 */
+  --danger-action: #e3261a;
+  --danger-text: #d91a10;
+  --danger-soft: #fff1ef;
+  --danger-soft-hover: #ffeeec;
   --danger-border: rgba(255, 59, 48, 0.35);
 
   /* 交互禁用态统一透明度（描边/行内/图标/下拉）；实心按钮改用实色浅灰底。 */
   --disabled-opacity: 0.45;
 
-  /* 阴影四层：静止卡片 → 悬停抬起 → 浮层弹板 → 居中弹窗。 */
+  /* 轮廓与两层短投影会在边缘叠色，轮廓只补足浅底上的分界。 */
+  --shadow-floating:
+    0 0 0 1px rgba(0, 0, 0, 0.03),
+    0 1px 3px rgba(0, 0, 0, 0.07),
+    0 3px 10px rgba(0, 0, 0, 0.08);
+  --report-content-width: 1280px;
+  --review-composer-min-width: 248px;
+  --review-composer-width: 320px;
+  --review-composer-max-width: 560px;
+  --review-panel-width: 360px;
+  --review-gutter: var(--space-6);
+  --review-min-edge: var(--space-4);
   --shadow-card:
     0 1px 2px rgba(0, 0, 0, 0.015),
     0 10px 30px rgba(0, 0, 0, 0.018);
@@ -133,6 +152,30 @@
   --z-toast: 120;
 }
 
+@media (pointer: coarse) {
+  :root {
+    --option-height: var(--field-height-row);
+    --option-height-compact: var(--field-height-row);
+  }
+}
+
+/* 选项间距由列表提供。长标题随内容增高，滚动时不压扁各行。 */
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--option-gap);
+}
+.option-list > :is(button, a) {
+  flex: none;
+  min-height: var(--option-height);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-inline);
+  overflow-wrap: anywhere;
+}
+.option-list[data-density="compact"] > :is(button, a) {
+  min-height: var(--option-height-compact);
+}
+
 /* ============ 基础 ============ */
 html,
 body {
@@ -144,6 +187,20 @@ body {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
+.type-compact,
+.btn-action.type-compact {
+  font-size: var(--font-size-compact);
+  line-height: var(--line-height-compact);
+  font-weight: var(--font-weight-medium);
+}
+
+.type-pin {
+  font-size: var(--font-size-pin);
+  line-height: var(--line-height-pin);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
 .type-caption,
 .type-code {
   font-size: var(--font-size-caption);
@@ -152,10 +209,15 @@ body {
 }
 
 .type-badge,
-.type-control-sm {
+.type-control-sm,
+:is(.btn-action, .btn-action-danger).type-control-sm {
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
   font-weight: var(--font-weight-medium);
+}
+
+:where(p.type-body, li.type-body) {
+  color: var(--text-body);
 }
 
 .type-body {
@@ -389,22 +451,11 @@ textarea:is(:autofill, :-webkit-autofill) {
   background: var(--control-hover);
 }
 
-/* 浅色语义条（如删除冷却红底条）上的无边框白底胶囊 */
-.btn-pill-surface {
-  background: var(--surface);
-  color: var(--text-primary);
-}
-
-.btn-pill-surface:hover:not(:disabled) {
-  background: var(--control-bg);
-}
-
-@media (max-width: 639px) {
-  .btn-pill-mobile-fluid {
-    width: auto;
-    min-width: 0;
-    flex: 1 1 0%;
-  }
+/* 按所在行的实际余量等比收窄，双列视图也保持两端对齐。 */
+.btn-pill-fluid {
+  flex-shrink: 1;
+  min-width: 0;
+  padding-inline: 0;
 }
 
 .btn-primary,
@@ -465,7 +516,6 @@ textarea:is(:autofill, :-webkit-autofill) {
 
 /* 极紧凑列表项胶囊（28px，无边框）：用于分享弹窗已有列表行内操作 */
 .btn-pill-sm,
-.btn-pill-sm-accent,
 .btn-pill-sm-danger {
   display: inline-flex;
   align-items: center;
@@ -495,15 +545,6 @@ textarea:is(:autofill, :-webkit-autofill) {
   background: var(--control-hover);
 }
 
-.btn-pill-sm-accent {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-
-.btn-pill-sm-accent:hover:not(:disabled) {
-  background: var(--accent-soft-hover);
-}
-
 .btn-pill-sm-danger {
   background: var(--danger-soft);
   color: var(--danger-text);
@@ -514,7 +555,6 @@ textarea:is(:autofill, :-webkit-autofill) {
 }
 
 .btn-pill-sm:disabled,
-.btn-pill-sm-accent:disabled,
 .btn-pill-sm-danger:disabled {
   background: var(--control-bg);
   color: var(--text-secondary);
@@ -522,23 +562,74 @@ textarea:is(:autofill, :-webkit-autofill) {
   cursor: not-allowed;
 }
 
-/* 轻量文字 Action（主页卡片里的「修改邮箱 / 修改密码」），悬停柔和浮现浅底 */
-.btn-action {
+/* 语义提示条内使用无框白底，紧凑操作按字数选宽度。 */
+.btn-pill-surface {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.btn-pill-surface:hover:not(:disabled) {
+  background: var(--control-bg);
+}
+.btn-pill-fit {
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+.btn-pill-short {
+  height: var(--control-height-compact);
+  width: var(--control-width-short);
+  min-width: var(--control-width-short);
+  padding-inline: 0;
+  font-size: var(--font-size-compact);
+  line-height: var(--line-height-compact);
+}
+
+/* 面板的返回与关闭共用圆形背景，默认态和悬停态均以外沿对齐。 */
+.btn-panel-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--close-size);
+  height: var(--close-size);
+  border: none;
+  border-radius: var(--radius-circle);
+  background: var(--control-bg);
+  color: var(--text-secondary);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.btn-panel-nav:hover:not(:disabled) {
+  background: var(--control-hover);
+  color: var(--text-primary);
+}
+
+.btn-panel-nav:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+/* 文字操作按悬停背景外沿排版，默认态保留相同内距。 */
+.btn-action,
+.btn-action-danger {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   background: transparent;
   border: none;
-  padding: 4px 8px;
-  margin-inline: -8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-inline);
-  color: var(--accent-text);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
   font-weight: var(--font-weight-medium);
   transition:
     color 0.15s ease,
     background-color 0.15s ease;
+}
+
+.btn-action {
+  color: var(--accent-text);
 }
 
 .btn-action:hover:not(:disabled) {
@@ -546,29 +637,19 @@ textarea:is(:autofill, :-webkit-autofill) {
   color: var(--accent-hover);
 }
 
-/* 同格式的危险文字 Action（删除账号），红仅危险 */
 .btn-action-danger {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: transparent;
-  border: none;
-  padding: 4px 8px;
-  margin-inline: -8px;
-  border-radius: var(--radius-inline);
-  color: var(--danger-text);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
+  color: var(--danger-action);
 }
 
 .btn-action-danger:hover:not(:disabled) {
   background: var(--danger-soft);
-  color: var(--danger-hover);
+  color: var(--danger-text);
+}
+
+.btn-action:disabled,
+.btn-action-danger:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
 }
 
 /* 独立聚焦单卡（找回/重置密码、密码门、失效/限流/404/错误页统一载体） */
@@ -582,14 +663,15 @@ textarea:is(:autofill, :-webkit-autofill) {
   box-shadow: var(--shadow-card);
 }
 
-/* 灰画布页头导航胶囊（返回 / 用户中心 / 分享管理 / 制作指南）：纯白底 + 轻描边，统一 L 档 36px */
+/* 灰画布上的页级导航与次操作共用白底轻描边。 */
 .btn-light {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: var(--space-1);
   height: var(--control-height);
   white-space: nowrap;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--surface);
@@ -602,9 +684,20 @@ textarea:is(:autofill, :-webkit-autofill) {
     color 0.15s ease;
 }
 
-.btn-light:hover {
+.btn-light:is(:hover, :active):not(:disabled, [aria-disabled="true"]) {
   background: var(--control-hover);
   color: var(--text-primary);
+}
+
+.btn-light:is(:disabled, [aria-disabled="true"]) {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  :is(.btn-primary, .btn-secondary, .btn-light, .btn-danger, .btn-danger-soft, .btn-pill-fluid) {
+    min-height: var(--field-height-row);
+  }
 }
 
 /* Modal 底部操作行：右对齐、次按钮 + 主按钮（标准操作高度） */
@@ -822,4 +915,66 @@ textarea:is(:autofill, :-webkit-autofill) {
   .animate-step {
     animation: none;
   }
+}
+
+/* ============ 操作菜单 ============ */
+.action-menu {
+  position: fixed;
+  overflow: auto;
+  overscroll-behavior: none;
+  max-width: calc(100vw - var(--space-4));
+  z-index: var(--z-popover);
+  min-width: 212px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.action-menu[data-density="compact"] {
+  width: 320px;
+}
+.action-menu-item[aria-current="true"] {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.action-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-inline: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.action-menu-item > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.action-menu-item:not([data-tone="danger"], [data-copied="true"]) > svg {
+  color: var(--icon-muted);
+}
+.action-menu-item[data-tone="danger"] {
+  color: var(--danger-text);
+}
+.action-menu-item:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+.action-menu-item:hover:not(:disabled, [aria-current="true"]) {
+  background: var(--control-bg);
+}
+
+.action-menu-item[data-copied="true"] {
+  color: var(--success-text);
 }

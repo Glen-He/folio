@@ -101,15 +101,15 @@ const COPY: UploadCopyTable = {
   UPLOAD_BUSY: () => "当前上传任务较多，请稍后重试",
   STORAGE_CAPACITY: () => "服务器可用存储空间不足，上传暂停，请联系管理员",
   SITE_CAP_REACHED: () => "服务器存储已达上限，上传暂停，请联系管理员",
-  GUEST_UPLOAD_LIMIT: () => "游客模式最多上传 1 个项目，删除后可再次上传",
+  GUEST_UPLOAD_LIMIT: () => "游客模式最多上传 1 份汇报，删除后可再次上传",
   GUEST_STORAGE_LIMIT: () => "游客体验存储空间已满，请登录后上传",
   USER_QUOTA_EXCEEDED: (p) =>
-    `个人存储上限 ${p.max}MB（已用 ${p.used}MB），请先删除一些报告再上传`,
+    `个人存储上限 ${p.max}MB（已用 ${p.used}MB），请先清理汇报再上传`,
   USER_QUOTA_REPLACE_EXCEEDED: (p) =>
-    `个人存储上限 ${p.max}MB，请先删除一些报告再上传`,
-  REPORT_NOT_FOUND: () => "项目不存在",
+    `个人存储上限 ${p.max}MB，请先清理汇报再上传`,
+  REPORT_NOT_FOUND: () => "汇报不存在",
   SAVE_FAILED: () => "保存失败，请重试",
-  REPLACE_FAILED: () => "替换报告文件失败，请重试",
+  REPLACE_FAILED: () => "替换汇报文件失败，请重试",
   DELETE_FAILED: () => "删除失败，请重试",
 };
 

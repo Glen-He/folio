@@ -1,6 +1,12 @@
+html:has(.security-modal),
+.security-modal textarea {
+  overscroll-behavior: none;
+}
+
 /* ============ 安全操作 Modal ============ */
 /* 宽度与圆角对齐全站卡片体系（528px / 22px） */
 .security-modal {
+  --modal-inset: var(--space-6);
   width: min(528px, calc(100vw - 32px));
   /* 相对弹窗容器（= 可见视口，键盘弹出时被 visualViewport 缩小），
      而非 100dvh（iOS 上 dvh 不响应键盘），保证键盘弹出时内容可完整滚读 */
@@ -30,7 +36,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 20px 0 24px;
+  padding: var(--space-5) var(--modal-inset) 0;
   flex-shrink: 0;
 }
 
@@ -42,36 +48,10 @@
   letter-spacing: -0.015em;
 }
 
-/* 关闭按钮：34×34 无边框浅灰正圆，与汇报来源弹窗同源 */
-.security-modal-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 50%;
-  background: var(--control-bg);
-  color: var(--text-secondary);
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.security-modal-close:hover:not(:disabled) {
-  background: var(--control-hover);
-  color: var(--text-primary);
-}
-
-.security-modal-close:disabled {
-  opacity: var(--disabled-opacity);
-  cursor: not-allowed;
-}
-
 .security-modal-body {
-  padding: 18px 24px 24px;
+  padding: 18px var(--modal-inset) var(--space-6);
   overflow-y: auto;
+  overscroll-behavior: none;
   flex: 1;
   min-height: 0;
 }
@@ -279,32 +259,9 @@
   }
 }
 
-/* 返回链接（‹ 选择其他验证方式）：悬停浮现 8px 柔和浅蓝底，与 .btn-action 一致 */
-.modal-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: transparent;
-  border: none;
-  padding: 5px 10px;
-  margin-inline: -10px;
-  border-radius: var(--radius-sm);
-  color: var(--accent-text);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-medium);
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.modal-back:hover {
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-}
-
 @media (max-width: 640px) {
   .security-modal {
+    --modal-inset: var(--space-5);
     width: calc(100vw - 24px);
     /* 同桌面：相对容器（= 可见视口），iOS 键盘弹出时 dvh 不收缩 */
     max-height: calc(100% - 24px);
@@ -316,11 +273,11 @@
   }
 
   .security-modal-header {
-    padding: 18px 18px 0 20px;
+    padding-top: 18px;
   }
 
   .security-modal-body {
-    padding: 16px 20px 22px;
+    padding-block: var(--space-4) 22px;
   }
 
   .security-modal-body-step {

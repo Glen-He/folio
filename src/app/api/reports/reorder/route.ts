@@ -34,12 +34,12 @@ export async function POST(req: Request) {
   }
 
   const result = await reorderReports(session.user.id, items, baseItems);
-  if (result === "mismatch") return Response.json({ error: "排序与项目列表不匹配" }, { status: 400 });
+  if (result === "mismatch") return Response.json({ error: "排序与汇报列表不匹配" }, { status: 400 });
   if (result === "stale") {
     const current = await getReportsByUser(session.user.id);
     return Response.json(
       {
-        error: "项目列表已发生变化，请刷新后重试",
+        error: "汇报列表已发生变化，请刷新后重试",
         items: current.map((report) => ({
           slug: report.slug,
           date: report.date.slice(0, 10),

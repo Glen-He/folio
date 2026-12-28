@@ -161,7 +161,7 @@ export function StorageManager({
             <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 type-caption tabular-nums text-[var(--text-secondary)]">
               <span>共 {items.length} 份汇报</span>
               <span>
-                单项目上限 {formatStorageSize(maxProjectBytes)} · 单次压缩包上限{" "}
+                单份汇报上限 {formatStorageSize(maxProjectBytes)} · 单次压缩包上限{" "}
                 {formatStorageSize(maxZipBytes)}
               </span>
             </div>
@@ -208,11 +208,11 @@ export function StorageManager({
                 暂无已发布的汇报
               </p>
               <p className="mt-1 type-caption text-[var(--text-secondary)]">
-                当前存储空间完全空闲，可随时新建并上传汇报项目
+                暂无汇报
               </p>
               <div className="mt-5">
                 <Link href="/new-report" className="btn-pill-primary">
-                  新建项目
+                  新建汇报
                 </Link>
               </div>
             </div>
@@ -256,23 +256,23 @@ export function StorageManager({
         </section>
       </div>
 
-      {/* 高危删除项目强确认弹窗：与工作台卡片删除保持同一 6 位验证码契约 */}
+      {/* 高危删除汇报强确认弹窗：与工作台卡片删除保持同一 6 位验证码契约 */}
       <Modal
         open={pending !== null}
         onClose={closeDelete}
-        title="删除项目"
+        title="删除汇报"
         busy={deleting}
       >
         {pending && (
           <>
-            <p className="type-body text-[var(--text-primary)]">
+            <p className="type-body text-[var(--text-body)]">
               即将删除{" "}
               <span className="font-semibold">「{pending.title}」</span>
               （释放{" "}
               <span className="tabular-nums">
                 {formatStorageSize(pending.sizeBytes)}
               </span>
-              ），全部报告文件、面板入口和分享链接将同时失效。此操作不可恢复。
+              ），全部汇报文件、面板入口和分享链接将同时失效。此操作不可恢复。
             </p>
             <p className="mt-4 type-caption text-[var(--text-secondary)]">
               请输入验证码{" "}
@@ -295,7 +295,7 @@ export function StorageManager({
               }}
               placeholder="输入上方 6 位验证码"
               autoComplete="off"
-              aria-label="删除项目验证码"
+              aria-label="删除汇报验证码"
               className="mt-2 h-[40px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3 type-input tabular-nums tracking-[0.2em] text-[var(--text-primary)] outline-none transition-colors placeholder:tracking-normal focus:border-[var(--accent)]"
             />
             <p

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { REPORT_HEADER_ROLES } from "./report-header-theme";
 import { Modal } from "@/shared/ui/modal/modal";
 import {
   REPORT_PDF_MESSAGE_KEY,
@@ -10,8 +11,20 @@ import {
   resolveReportPdfUrl,
   type PdfLoadState,
 } from "@/features/reports/viewer/report-pdf";
+import {
+  REPORT_REVIEW_CMD_KEY,
+  REVIEW_THEME_ROLES,
+  REPORT_REVIEW_EVENT_KEY,
+  isReviewIframeMessage,
+  type ReviewIframeEvent,
+  type ReviewParentCommand,
+} from "@/features/reports/viewer/report-review-protocol";
 import type { DisplayMode } from "@/features/reports/display-mode";
 import { REPORT_SANDBOX_TOKENS } from "@/features/reports/serving/report-security";
+
+export type ReportReviewChannel = {
+  send: (cmd: ReviewParentCommand) => void;
+};
 
 // 系统头「分享」按钮与父页分享弹窗之间的请求事件名
 // （原独立文件 report-header.ts 仅含此常量，按内聚原则并入其主要消费方）
@@ -33,12 +46,22 @@ function FramedReport({
   bridgeToken,
   downloadUrl,
   downloadTitle,
+  reviewEnabled = false,
+  reviewOpen = false,
+  onToggleReview,
+  onReviewEvent,
+  reviewChannelRef,
 }: {
   src: string;
   title: string;
   bridgeToken: string;
   downloadUrl?: string;
   downloadTitle?: string;
+  reviewEnabled?: boolean;
+  reviewOpen?: boolean;
+  onToggleReview?: () => void;
+  onReviewEvent?: (event: ReviewIframeEvent) => void;
+  reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {
   const [pdfPreview, setPdfPreview] = useState<PdfPreview | null>(null);
   const [pdfLoadState, setPdfLoadState] =
@@ -68,19 +91,21 @@ function FramedReport({
     if (!header || !el.contentWindow) return;
     const share = header.querySelector("[data-report-share-trigger]") !== null;
     const back = header.querySelector<HTMLAnchorElement>("a.rpt-sys-back");
-    // 内容域无法继承父页 CSS 变量，只把系统头需要的颜色传入其 Shadow DOM。
+    // 沙箱不继承父页样式，系统头仅接收白名单中的颜色和尺寸角色。
     const styles = getComputedStyle(header);
-    const colors = Object.fromEntries(
-      ["surface", "control-hover", "text-primary", "text-secondary", "accent", "border-subtle"].map(
-        (name) => [name, styles.getPropertyValue(`--${name}`).trim()],
-      ),
+    const theme = Object.fromEntries(
+      Object.keys(REPORT_HEADER_ROLES).map((name) => [
+        name, styles.getPropertyValue(`--${name}`).trim(),
+      ]),
     );
     el.contentWindow.postMessage(
       {
         __surgeReportHeaderConfig: {
-          colors,
+          theme,
           title: header.querySelector(".rpt-sys-title")?.textContent?.trim() || title,
           share,
+          review: reviewEnabled,
+          reviewOpen,
           download: Boolean(downloadUrl),
           downloadTitle: downloadTitle || "",
           backLabel: back?.textContent?.trim() || "",
@@ -88,7 +113,33 @@ function FramedReport({
       },
       "*",
     );
-  }, [downloadTitle, downloadUrl, title]);
+  }, [downloadTitle, downloadUrl, reviewEnabled, reviewOpen, title]);
+
+  // 审阅面板展开状态变化时，同步更新 iframe 顶栏按钮外观。
+  useEffect(() => {
+    const el = iframeRef.current;
+    if (el) sendReportHeaderConfig(el);
+  }, [sendReportHeaderConfig]);
+
+  // 向父级审阅工作区暴露安全的下行指令发送器。
+  useEffect(() => {
+    if (!reviewChannelRef) return;
+    const styles = getComputedStyle(document.documentElement);
+    const theme = Object.fromEntries(REVIEW_THEME_ROLES.map((key) => [
+      key, styles.getPropertyValue("--" + key).trim(),
+    ]));
+    reviewChannelRef.current = {
+      send(cmd: ReviewParentCommand) {
+        const win = iframeRef.current?.contentWindow;
+        if (!win) return;
+        const message = cmd.type === "sync-state" ? { ...cmd, theme } : cmd;
+        win.postMessage({ [REPORT_REVIEW_CMD_KEY]: message }, "*");
+      },
+    };
+    return () => {
+      reviewChannelRef.current = null;
+    };
+  }, [reviewChannelRef]);
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {
@@ -98,6 +149,7 @@ function FramedReport({
       const data = e.data as
         | {
             [REPORT_PDF_MESSAGE_KEY]?: unknown;
+            [REPORT_REVIEW_EVENT_KEY]?: unknown;
             __surgeReportHeaderReady?: unknown;
             __surgeReportHeaderAction?: unknown;
           }
@@ -106,6 +158,11 @@ function FramedReport({
       const readyToken = data?.__surgeReportHeaderReady;
       if (readyToken === bridgeToken) {
         sendReportHeaderConfig(el);
+      }
+
+      const reviewEvent = data?.[REPORT_REVIEW_EVENT_KEY];
+      if (onReviewEvent && isReviewIframeMessage(reviewEvent, bridgeToken)) {
+        onReviewEvent(reviewEvent);
       }
 
       const headerAction = data?.__surgeReportHeaderAction;
@@ -118,6 +175,8 @@ function FramedReport({
       ) {
         if (headerAction.action === "share") {
           window.dispatchEvent(new Event(REPORT_SHARE_REQUEST_EVENT));
+        } else if (headerAction.action === "review") {
+          onToggleReview?.();
         } else if (headerAction.action === "download" && downloadUrl) {
           const link = document.createElement("a");
           link.href = downloadUrl;
@@ -160,7 +219,15 @@ function FramedReport({
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [bridgeToken, clearPdfReadyTimer, downloadUrl, sendReportHeaderConfig, src]);
+  }, [
+    bridgeToken,
+    clearPdfReadyTimer,
+    downloadUrl,
+    onReviewEvent,
+    onToggleReview,
+    sendReportHeaderConfig,
+    src,
+  ]);
 
   useEffect(() => {
     if (!pdfPreview) return;
@@ -272,6 +339,11 @@ export function ReportFrame(props: {
   displayMode: DisplayMode;
   downloadUrl?: string;
   downloadTitle?: string;
+  reviewEnabled?: boolean;
+  reviewOpen?: boolean;
+  onToggleReview?: () => void;
+  onReviewEvent?: (event: ReviewIframeEvent) => void;
+  reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {
   if (props.displayMode === "bare") {
     return (

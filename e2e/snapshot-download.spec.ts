@@ -256,7 +256,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   });
   expect(patchMetaRes.status()).toBe(200);
 
-  // 5. 作者工作台 /view/[slug]：只有「分享」「返回」，绝不显示「下载」，owner cap 调 /download 404
+  // 5. 作者工作台 /view/[slug]：显示「审阅」「分享」「返回」，绝不显示「下载」，owner cap 调 /download 404
   await page.goto(`/view/${v1.slug}`);
   const ownerFrame = page.frameLocator("iframe.report-frame");
   await expect(ownerFrame.locator("#marker")).toHaveText("snapshot-v2");
@@ -274,6 +274,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
       }));
     });
   expect(ownerActions).toEqual([
+    { action: "review", text: "审阅", height: 36 },
     { action: "share", text: "分享", height: 36 },
     { action: "back", text: "返回", height: 36 },
   ]);
@@ -312,7 +313,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
     board: { id: string; token: string };
   };
 
-  // 7. 公开访客打开 /share/[token] → 顶栏只有 36px「下载」按钮，下载真实 ZIP 并以 file:// 验收
+  // 7. 公开访客打开 /share/[token] → 顶栏显示 36 px「审阅」「下载」按钮，下载真实 ZIP 并以 file:// 验收
   const visitorContext = await browser.newContext({ acceptDownloads: true });
   const visitorPage = await visitorContext.newPage();
   await visitorPage.goto(`/share/${createdShare.token}`);
@@ -335,14 +336,15 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
         height: Math.round(b.getBoundingClientRect().height),
       }));
     });
-  expect(shareActions).toHaveLength(1);
-  expect(shareActions[0]).toMatchObject({
+  expect(shareActions).toHaveLength(2);
+  expect(shareActions[0]).toMatchObject({ action: "review", text: "审阅", height: 36 });
+  expect(shareActions[1]).toMatchObject({
     action: "download",
     text: "下载",
     height: 36,
   });
-  expect(shareActions[0].title).toBe("");
-  expect(shareActions[0].label).toContain(`v2 · ${v2.snapshotId}`);
+  expect(shareActions[1].title).toBe("");
+  expect(shareActions[1].label).toContain(`v2 · ${v2.snapshotId}`);
   if (SCREENSHOT_DIR) {
     await visitorPage.screenshot({ path: path.join(SCREENSHOT_DIR, "share-single.png") });
   }
@@ -404,7 +406,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
     await fs.rm(extractDir, { recursive: true, force: true });
   }
 
-  // 8. 公开访客打开分享面板并进入汇报 → 顶栏依次显示 36px「下载」「返回」，下载在返回左侧
+  // 8. 公开访客打开分享面板并进入汇报 → 顶栏依次显示 36 px「审阅」「下载」「返回」，下载在返回左侧
   await visitorPage.goto(`/board/${createdBoard.token}`);
   await visitorPage.getByText(finalTitle).click();
   await visitorPage.waitForURL(`**/board/${createdBoard.token}/item/**`);
@@ -428,10 +430,11 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
         };
       });
     });
-  expect(boardActions).toHaveLength(2);
-  expect(boardActions[0]).toMatchObject({ action: "download", text: "下载", height: 36 });
-  expect(boardActions[1]).toMatchObject({ action: "back", text: "返回", height: 36 });
-  expect(boardActions[0].x).toBeLessThan(boardActions[1].x);
+  expect(boardActions).toHaveLength(3);
+  expect(boardActions[0]).toMatchObject({ action: "review", text: "审阅", height: 36 });
+  expect(boardActions[1]).toMatchObject({ action: "download", text: "下载", height: 36 });
+  expect(boardActions[2]).toMatchObject({ action: "back", text: "返回", height: 36 });
+  expect(boardActions[1].x).toBeLessThan(boardActions[2].x);
   if (SCREENSHOT_DIR) {
     await visitorPage.screenshot({ path: path.join(SCREENSHOT_DIR, "share-board-item.png") });
   }

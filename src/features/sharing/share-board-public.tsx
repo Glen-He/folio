@@ -26,13 +26,12 @@ export function ShareBoardPublic({ title, token, items }: {
       <div className="account-shell">
         <div className="mb-[42px]">
           <h1 className="type-page-title tracking-[-0.02em]">{title}</h1>
-          <p className="mt-2 type-body tabular-nums text-[var(--text-secondary)]">{items.length > 0 ? `共 ${items.length} 份汇报` : "暂时没有可查看的汇报"}</p>
+          <p className="mt-2 type-body tabular-nums text-[var(--text-secondary)]">{items.length > 0 && `共 ${items.length} 份汇报`}</p>
         </div>
 
         {items.length === 0 ? (
           <ShareManagementEmptyState
             title="分享者暂未添加内容"
-            hint="稍后刷新此页面即可查看新增汇报"
             size="page"
           />
         ) : (

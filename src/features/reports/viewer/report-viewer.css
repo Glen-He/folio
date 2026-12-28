@@ -55,38 +55,6 @@
   letter-spacing: -0.02em;
   color: var(--text-primary);
 }
-/* 与 .btn-light 同款视觉（灰画布白底轻描边页级导航胶囊）：字号/字重必须显式设置，
-   按钮元素不继承页面字号，缺失时落回浏览器默认 13.33px */
-.rpt-sys-head .rpt-sys-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-.rpt-sys-head .rpt-sys-back:hover {
-  background: var(--control-hover);
-  color: var(--text-primary);
-}
-.rpt-sys-head .rpt-sys-back svg {
-  width: 15px;
-  height: 15px;
-}
-
 @theme inline {
   --color-background: var(--page-bg);
   --color-foreground: var(--text-primary);

@@ -10,6 +10,6 @@ const shanghaiDate = new Intl.DateTimeFormat("en-CA", {
 
 export default async function NewReportPage() {
   // 新建页只在登录态可用；未登录直接回登录页，避免先填表再在提交时 401。
-  await requireSession();
-  return <NewReportClient defaultDate={shanghaiDate.format(new Date())} />;
+  const session=await requireSession();
+  return <NewReportClient account={session.user.id} defaultDate={shanghaiDate.format(new Date())} />;
 }

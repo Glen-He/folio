@@ -41,7 +41,7 @@ export default function GlobalError({
               boxShadow: "0 1px 2px rgba(0,0,0,0.015), 0 10px 30px rgba(0,0,0,0.018)",
             }}
           >
-            <h1 style={{ margin: 0, color: "#1d1d1f", fontSize: "var(--font-size-section-title, 20px)", lineHeight: "var(--line-height-section-title, 28px)", fontWeight: "var(--font-weight-semibold, 600)" }}>
+            <h1 style={{ margin: 0, color: "var(--text-primary, #303034)", fontSize: "var(--font-size-section-title, 20px)", lineHeight: "var(--line-height-section-title, 28px)", fontWeight: "var(--font-weight-semibold, 600)" }}>
               系统暂时不可用
             </h1>
             <p style={{ margin: "10px 0 0", color: "#6e6e73", fontSize: "var(--font-size-body, 14px)", lineHeight: "var(--line-height-body, 22px)", fontWeight: "var(--font-weight-regular, 400)" }}>

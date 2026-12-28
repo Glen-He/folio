@@ -19,7 +19,7 @@ const ICON_MAIL = <IconMail className="h-[18px] w-[18px]" />;
 
 function BackLink({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="modal-back mb-4">
+    <button type="button" onClick={onClick} className="btn-action self-start mb-4">
       <IconChevronLeft className="h-4 w-4" />
       返回上一步
     </button>

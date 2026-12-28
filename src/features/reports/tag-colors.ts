@@ -1,13 +1,13 @@
 // 标签色板（浅色系）：低饱和浅底 + 同色系深字，与卡片整体浅色风格一致
 // swatch 为选择器展示用的中间色（介于 bg 与 text 之间，太浅难分辨、太深显浓重）
 export const TAG_PALETTE = [
-  { name: "Red", bg: "#FEE2E2", text: "#B91C1C", swatch: "#F87171" },
+  { name: "Red", bg: "#FEE2E2", text: "#CC211B", swatch: "#F87171" },
   { name: "Orange", bg: "#FFEDD5", text: "#C2410C", swatch: "#FB923C" },
-  { name: "Yellow", bg: "#FEF3C7", text: "#92400E", swatch: "#FBBF24" },
-  { name: "Green", bg: "#DCFCE7", text: "#166534", swatch: "#4ADE80" },
-  { name: "Blue", bg: "#DBEAFE", text: "#1D4ED8", swatch: "#60A5FA" },
-  { name: "Purple", bg: "#F3E8FF", text: "#7E22CE", swatch: "#C084FC" },
-  { name: "Brown", bg: "#F3E8DD", text: "#7C4A21", swatch: "#B88154" },
+  { name: "Yellow", bg: "#FEF3C7", text: "#9E6007", swatch: "#FBBF24" },
+  { name: "Green", bg: "#DCFCE7", text: "#177B45", swatch: "#4ADE80" },
+  { name: "Blue", bg: "#DBEAFE", text: "#2065CA", swatch: "#60A5FA" },
+  { name: "Purple", bg: "#F3E8FF", text: "#9034C8", swatch: "#C084FC" },
+  { name: "Brown", bg: "#F3E8DD", text: "#91592D", swatch: "#B88154" },
 ] as const;
 
 export type TagColor = (typeof TAG_PALETTE)[number]["bg"];

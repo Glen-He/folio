@@ -34,25 +34,40 @@ export function shareExpiryDate(
   return days > 0 ? new Date(now + days * DAY_MS) : null;
 }
 
-/**
- * 由已有到期时刻反推最接近的档位，用于编辑弹窗回显：
- * 未设置（永久）返回 0；已过期按 0 处理；其余取剩余天数最接近的档位，等距时取较大档。
- */
-export function nearestShareExpiryDays(
-  expiresAt: Date | null,
+// 编辑态独立保留原到期时刻。只有主动选择期限才从提交时重新计时。
+export type ExpiryEdit = ShareExpiryDays | "keep";
+export function expiryLabel(value: string | null, withStatus = false) {
+  if (!value) return "永久有效";
+  const date = new Date(value);
+  const time = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+  return date.getTime() <= Date.now()
+    ? (withStatus ? "已过期 · " : "") + time
+    : time + " 到期";
+}
+export function expiryOptions(
+  value: string | null,
+): { value: ExpiryEdit; label: string }[] {
+  return value
+    ? [
+        { value: "keep", label: expiryLabel(value, true) },
+        ...SHARE_EXPIRY_OPTIONS,
+      ]
+    : SHARE_EXPIRY_OPTIONS;
+}
+export function availability(
+  value: { disabled: boolean; expiresAt: string | null },
   now = Date.now(),
-): ShareExpiryDays {
-  if (!expiresAt) return 0;
-  const remainingDays = (expiresAt.getTime() - now) / DAY_MS;
-  if (remainingDays <= 0) return 0;
-  let best: ShareExpiryDays = SHARE_EXPIRY_DAYS[0];
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (const days of SHARE_EXPIRY_DAYS) {
-    const distance = Math.abs(remainingDays - days);
-    if (distance < bestDistance || (distance === bestDistance && days > best)) {
-      best = days;
-      bestDistance = distance;
-    }
-  }
-  return best;
+) {
+  return value.disabled
+    ? "已暂停"
+    : value.expiresAt && Date.parse(value.expiresAt) <= now
+      ? "已过期"
+      : "生效中";
 }

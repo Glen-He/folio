@@ -1,6 +1,7 @@
 import { getApiSession } from "@/features/session/api-session";
 import {
   revokeReportShare,
+  saveShareNote,
   updateReportShareSettings,
 } from "@/features/sharing/report-share";
 import {
@@ -16,8 +17,15 @@ export async function PATCH(
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
 
   const { id } = await params;
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await request.json().catch(() => ({}))) as Record<
+    string,
+    unknown
+  >;
   try {
+    if (body && typeof body === "object" && "note" in body) {
+      await saveShareNote(session.user.id, id, body.note);
+      return Response.json({ ok: true });
+    }
     const result = await updateReportShareSettings({
       userId: session.user.id,
       shareId: id,

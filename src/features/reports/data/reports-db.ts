@@ -61,6 +61,16 @@ export async function getReportsByUser(userId: string): Promise<DbReport[]> {
   return r.rows;
 }
 
+/** 只读取同一属主、同一项目的导航字段，沿用工作台顺序。 */
+export async function listProjectReports(userId: string, tag: string) {
+  const result = await db.query<Pick<DbReport, "slug" | "title" | "date">>(
+    `SELECT slug, title, date::text FROM reports WHERE user_id = $1 AND tag = $2
+     ORDER BY reports.date DESC, sort_order ASC NULLS LAST, created_at DESC`,
+    [userId, tag],
+  );
+  return result.rows;
+}
+
 export type ReportOrderItem = { slug: string; date: string };
 export type ReorderReportsResult = "updated" | "stale" | "mismatch";
 

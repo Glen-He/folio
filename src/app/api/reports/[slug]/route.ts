@@ -21,7 +21,7 @@ export async function PATCH(
   const { slug } = await ctx.params;
   const report = await getReportBySlug(session.user.id, slug);
   if (!report) {
-    return Response.json({ error: "项目不存在" }, { status: 404 });
+    return Response.json({ error: "汇报不存在" }, { status: 404 });
   }
 
   const parsed = await readUploadForm(req);
@@ -73,7 +73,7 @@ export async function DELETE(
   const { slug } = await ctx.params;
   const report = await getReportBySlug(session.user.id, slug);
   if (!report) {
-    return Response.json({ error: "项目不存在" }, { status: 404 });
+    return Response.json({ error: "汇报不存在" }, { status: 404 });
   }
 
   const result = await deleteReport(session.user.id, slug);

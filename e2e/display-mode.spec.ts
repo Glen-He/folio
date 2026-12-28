@@ -61,7 +61,7 @@ async function expectBasicFieldsLayout(page: Page) {
     await row.scrollIntoViewIfNeeded();
     const date = await row.getByRole("button", { name: "日期", exact: true }).boundingBox();
     const mode = await row.getByRole("combobox").boundingBox();
-    const title = await card.getByLabel("项目名称").boundingBox();
+    const title = await card.getByLabel("汇报名称").boundingBox();
     expect(date!.height).toBe(40);
     expect(mode!.height).toBe(date!.height);
     const labels = await row.locator(".project-label").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
@@ -75,7 +75,8 @@ async function expectBasicFieldsLayout(page: Page) {
       expect(mode!.y).toBeGreaterThan(date!.y + date!.height);
     }
     const slots = row.locator(".project-error");
-    expect(await slots.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))).toEqual([20, 20]);
+    const reserved = width <= 480 ? 40 : 20;
+    expect(await slots.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))).toEqual([reserved, reserved]);
     const before = { row: await row.boundingBox(), card: await card.boundingBox() };
     // 日期选择器不会主动产生空值；在常驻槽填入真实错误文案，验证报错布局契约。
     await slots.first().evaluate((node) => { node.textContent = "请选择日期"; });
@@ -114,10 +115,10 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   expect(await page.locator(".project-grid").boundingBox()).toEqual(gridBefore);
   const cardHeights = await page.locator(".project-card").evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().height));
   expect(new Set(cardHeights).size).toBe(1);
-  await page.getByLabel("项目名称").fill("网页发布验收");
+  await page.getByLabel("汇报名称").fill("网页发布验收");
   await page.locator('input[type="file"]').setInputFiles({ name: "website.html", mimeType: "text/html", buffer: Buffer.from(websiteHtml) });
   const upload = page.waitForResponse((response) => response.url().endsWith("/api/reports") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "创建项目" }).click();
+  await page.getByRole("button", { name: "创建汇报" }).click();
   const response = await upload;
   expect(response.status()).toBe(200);
   const { slug } = await response.json() as { slug: string };
@@ -179,10 +180,10 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
     await expect(visitor.getByPlaceholder("4 位提取码")).toBeVisible();
     await expect(visitor.locator("iframe")).toHaveCount(0);
     await visitor.getByPlaceholder("4 位提取码").fill("ZZZZ");
-    await visitor.getByRole("button", { name: "查看报告" }).click();
+    await visitor.getByRole("button", { name: "查看汇报" }).click();
     await expect(visitor.getByText("提取码不正确", { exact: true })).toBeVisible();
     await visitor.getByPlaceholder("4 位提取码").fill("A7B2");
-    await visitor.getByRole("button", { name: "查看报告" }).click();
+    await visitor.getByRole("button", { name: "查看汇报" }).click();
     const standaloneCap = await expectBareWebsite(visitor);
     await revokeReportShare(fixture.userId, share.id);
     expect((await visitor.request.get(standaloneCap)).status()).toBe(404);
@@ -234,4 +235,54 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   } finally {
     await visitorContext.close();
   }
+});
+
+test("新建页日期、色板和模式菜单只响应本层滚轮", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("邮箱", { exact: true }).fill(fixture.email);
+  await page.getByLabel("密码", { exact: true }).fill(fixture.password);
+  await page.getByTestId("auth-form").getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.setViewportSize({width: 1280, height: 510});
+  await page.goto("/new-report");
+  const pos = () => page.evaluate(() => window.scrollY);
+  for (const [trigger, pop] of [
+    [page.getByRole("button", { name: "选择标签颜色" }), page.getByRole("dialog", { name: "标签色板" })],
+    [page.getByLabel("展示模式"), page.getByRole("listbox")],
+    [page.getByRole("button", { name: "日期", exact: true }), page.getByRole("dialog", { name: "选择日期" })],
+  ]) {
+    await trigger.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await trigger.click();
+    await expect(pop).toBeVisible();
+    const before = await pos();
+    if (await pop.locator(".date-grid").count()) {
+      await expect(pop.locator(".date-grid")).toHaveCSS("gap", "2px");
+      await expect(pop.locator(".date-day").first()).toHaveCSS("height", "32px");
+      for (const cells of [".date-day", ".date-year"]) {
+        const offsets = await pop.evaluate((root, selector) => {
+          const [prev, next] = [...root.querySelectorAll(".date-nav")].map(el => el.getBoundingClientRect());
+          const boxes = [...root.querySelectorAll(selector)].map(el => el.getBoundingClientRect());
+          return [prev.left - Math.min(...boxes.map(r => r.left)), next.right - Math.max(...boxes.map(r => r.right))];
+        }, cells);
+        expect(offsets).toEqual([0, 0]);
+        await pop.locator(".date-pop-title").click();
+      }
+    }
+    await pop.hover();
+    await page.mouse.wheel(0, 650);
+    if (await pop.evaluate(el => el.scrollHeight > el.clientHeight)) {
+      await expect.poll(() => pop.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    }
+    await trigger.hover();
+    await page.mouse.wheel(0, 500);
+    await page.mouse.wheel(0, -500);
+    await expect.poll(() => pop.evaluate(el => el.scrollTop)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(pop).toBeHidden();
+    expect(await pos()).toBe(before);
+  }
+  const top = await pos();
+  await page.mouse.move(20, 210);
+  await page.mouse.wheel(0, 220);
+  await expect.poll(pos).toBeGreaterThan(top);
 });

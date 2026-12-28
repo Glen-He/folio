@@ -198,24 +198,14 @@ textarea.project-input {
   color: var(--text-secondary);
 }
 
-.file-check {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 4px;
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  font-weight: var(--font-weight-regular);
-  color: var(--success-text);
-}
-
 .file-swap {
   margin-top: 2px;
+  gap: var(--space-2);
   display: flex;
   justify-content: flex-end;
 }
 
-/* 页面级操作行：裸按钮，右对齐与卡片同轴 */
+/* 两个按钮保留等宽位置，错误单独占位。 */
 .page-actions {
   margin-top: 28px;
   display: flex;
@@ -226,6 +216,8 @@ textarea.project-input {
 
 .page-actions-error {
   margin-right: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: var(--line-height-caption);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -233,57 +225,10 @@ textarea.project-input {
   color: var(--danger-text);
 }
 
-/* 页面级成对按钮（位于灰画布）：严格统一 L 档 36px 高度，与全站按钮体系一致 */
-.btn-create {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 104px;
-  height: 36px;
-  background: var(--accent);
-  color: var(--text-on-fill);
-  border: 0;
-  border-radius: 999px;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-medium);
-  transition:
-    background-color 0.15s ease,
-    opacity 0.15s ease;
-}
-
-.btn-create:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.btn-create:disabled {
-  background: var(--control-bg);
-  color: var(--text-disabled);
-  cursor: not-allowed;
-}
-
-.btn-cancel-page {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 104px;
-  height: 36px;
-  background: var(--surface);
-  border: 1px solid var(--border-control);
-  border-radius: 999px;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  font-weight: var(--font-weight-medium);
-  color: var(--text-primary);
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.btn-cancel-page:hover {
-  background: var(--control-hover);
-  border-color: var(--border-hover);
+.page-actions > :is(.btn-light, .btn-primary) {
+  width: var(--control-width-paired);
+  padding-inline: var(--space-3);
+  flex-shrink: 0;
 }
 
 /* 输入框错误态：只改边框颜色，不产生红色外发光 */
@@ -432,8 +377,11 @@ textarea.project-input {
     grid-template-columns: 1fr 1fr;
   }
 
-  .page-actions button,
-  .page-actions a {
+  .page-actions-error {
+    grid-column: 1 / -1;
+  }
+
+  .page-actions > :is(.btn-light, .btn-primary) {
     width: 100%;
   }
 }

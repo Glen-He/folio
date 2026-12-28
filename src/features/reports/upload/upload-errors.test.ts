@@ -45,7 +45,7 @@ describe("上传错误契约", () => {
       params: undefined,
     });
     await expect(uploadFailureResponse(failure).json()).resolves.toEqual({
-      error: "项目不存在",
+      error: "汇报不存在",
     });
   });
 

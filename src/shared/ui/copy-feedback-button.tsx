@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconCheck, IconCopy } from "@/shared/ui/icons";
 
-const COPY_FEEDBACK_MS = 2_000;
+export const COPY_FEEDBACK_MS = 2_000;
 const CLIPBOARD_TIMEOUT_MS = 800;
 
 type CopySource = string | (() => string);
@@ -17,7 +17,7 @@ type CopyFeedbackProps = {
   onCopyError?: () => void;
 };
 
-async function writeClipboardText(value: string): Promise<void> {
+export async function writeClipboardText(value: string): Promise<void> {
   try {
     if (!navigator.clipboard || !window.isSecureContext) {
       throw new Error("clipboard API unavailable");

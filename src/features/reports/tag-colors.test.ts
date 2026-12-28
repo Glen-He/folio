@@ -17,6 +17,23 @@ describe("标签色板", () => {
     }
   });
 
+  it("所有浅底标签的文字对比度不低于 4.5", () => {
+    function luminance(hex: string) {
+      const weights = [0.2126, 0.7152, 0.0722];
+      return weights.reduce((sum, weight, i) => {
+        const c = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+        const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        return sum + weight * linear;
+      }, 0);
+    }
+    for (const { name, bg, text } of TAG_PALETTE) {
+      expect(
+        (luminance(bg) + 0.05) / (luminance(text) + 0.05),
+        name,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("默认色在色板内", () => {
     expect(isTagColor(DEFAULT_TAG_COLOR)).toBe(true);
   });
@@ -43,7 +60,7 @@ describe("标签色板", () => {
     expect(brown.bg).toBe("#F3E8DD");
     expect(isTagColor("#F3E8DD")).toBe(true);
     expect(isTagColor("#F1F5F9")).toBe(false);
-    expect(tagTextColor(brown.bg)).toBe("#7C4A21");
+    expect(tagTextColor(brown.bg)).toBe(brown.text);
     expect(tagSwatchColor(brown.bg)).toBe("#B88154");
   });
 });

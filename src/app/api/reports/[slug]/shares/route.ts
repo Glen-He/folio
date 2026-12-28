@@ -21,6 +21,7 @@ export async function GET(
     {
       shares: shares.map((share) => ({
         id: share.id,
+        note: share.note,
         token: share.token,
         hasPassword: share.password_hash !== null,
         passcode: share.passcode,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
 import { createPortal } from "react-dom";
 import {
   IconCalendar,
@@ -126,11 +127,18 @@ export function DatePicker({
 
   useEffect(() => {
     if (!open) return;
+    const panel = popRef.current;
+    const trigger = triggerRef.current;
+    if (!panel || !trigger) return;
+    const releasePanel = bindScrollBoundary(panel);
+    const releaseTrigger = bindScrollBoundary(trigger, panel);
     updatePosition();
     // Modal body / 页面滚动（capture 捕获子元素滚动）与视口变化时跟随触发器
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     return () => {
+      releasePanel();
+      releaseTrigger();
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };

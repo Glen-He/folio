@@ -18,7 +18,10 @@ import {
   shareTokenHash,
 } from "./share-credentials";
 import { ShareBoardError } from "@/features/sharing/share-board-errors";
-import { shareExpiryDate, parseShareExpiryDays } from "@/features/sharing/share-expiry";
+import {
+  shareExpiryDate,
+  parseShareExpiryDays,
+} from "@/features/sharing/share-expiry";
 import type { ShareExpiryDays } from "@/features/sharing/share-expiry";
 
 // ── 分享面板（管理端）：面板 CRUD、条目成员、令牌轮换 ──
@@ -154,7 +157,9 @@ export function toSummary(row: BoardRow): ShareBoardSummary {
   };
 }
 
-export async function listShareBoards(userId: string): Promise<ShareBoardSummary[]> {
+export async function listShareBoards(
+  userId: string,
+): Promise<ShareBoardSummary[]> {
   const result = await db.query<BoardRow>(
     `SELECT b.*, count(i.id)::text AS item_count
        FROM share_boards b
@@ -167,7 +172,9 @@ export async function listShareBoards(userId: string): Promise<ShareBoardSummary
   return result.rows.map(toSummary);
 }
 
-export async function listShareBoardsWithItems(userId: string): Promise<ShareBoardManageView[]> {
+export async function listShareBoardsWithItems(
+  userId: string,
+): Promise<ShareBoardManageView[]> {
   const boards = await listShareBoards(userId);
   if (boards.length === 0) return [];
   const result = await db.query<{
@@ -196,7 +203,10 @@ export async function listShareBoardsWithItems(userId: string): Promise<ShareBoa
     });
     byBoard.set(row.board_id, items);
   }
-  return boards.map((board) => ({ ...board, items: byBoard.get(board.id) ?? [] }));
+  return boards.map((board) => ({
+    ...board,
+    items: byBoard.get(board.id) ?? [],
+  }));
 }
 
 export async function listShareBoardsForReport(
@@ -221,7 +231,10 @@ export async function listShareBoardsForReport(
       ORDER BY b.created_at DESC`,
     [userId, reportId],
   );
-  return result.rows.map((row) => ({ ...toSummary(row), included: row.included }));
+  return result.rows.map((row) => ({
+    ...toSummary(row),
+    included: row.included,
+  }));
 }
 
 export async function createShareBoard(
@@ -238,7 +251,9 @@ export async function createShareBoard(
   let token = "";
   try {
     await client.query("BEGIN");
-    await client.query(`SELECT id FROM "user" WHERE id = $1 FOR UPDATE`, [userId]);
+    await client.query(`SELECT id FROM "user" WHERE id = $1 FOR UPDATE`, [
+      userId,
+    ]);
     const count = await client.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM share_boards WHERE user_id = $1`,
       [userId],
@@ -257,25 +272,29 @@ export async function createShareBoard(
       reportId = report.rows[0]?.id ?? null;
       if (!reportId) throw new ShareBoardError("BOARD_REPORT_NOT_FOUND");
     }
-    await withShareTokenRetry(client, "share_boards_token_hash_unique", async () => {
-      token = generateShareToken();
-      await client.query(
-        `INSERT INTO share_boards
+    await withShareTokenRetry(
+      client,
+      "share_boards_token_hash_unique",
+      async () => {
+        token = generateShareToken();
+        await client.query(
+          `INSERT INTO share_boards
            (id, user_id, token_hash, token_enc, title, password_hash, password_enc, expires_at, disabled_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          id,
-          userId,
-          shareTokenHash(token),
-          encryptShareToken(token),
-          title,
-          passwordHash,
-          passwordEnc,
-          expiresAt,
-          disabled ? new Date() : null,
-        ],
-      );
-    });
+          [
+            id,
+            userId,
+            shareTokenHash(token),
+            encryptShareToken(token),
+            title,
+            passwordHash,
+            passwordEnc,
+            expiresAt,
+            disabled ? new Date() : null,
+          ],
+        );
+      },
+    );
     if (reportId) {
       await insertBoardItem(client, id, reportId);
     }
@@ -303,7 +322,11 @@ export async function createShareBoard(
 }
 
 // 调用方已锁定面板或刚创建面板；同一报告重复加入时保留原短码。
-async function insertBoardItem(client: PoolClient, boardId: string, reportId: string) {
+async function insertBoardItem(
+  client: PoolClient,
+  boardId: string,
+  reportId: string,
+) {
   const existing = await client.query(
     `SELECT id FROM share_board_items WHERE board_id = $1 AND report_id = $2`,
     [boardId, reportId],
@@ -321,7 +344,11 @@ async function insertBoardItem(client: PoolClient, boardId: string, reportId: st
   }
 }
 
-async function lockOwnedBoard(client: PoolClient, userId: string, boardId: string) {
+async function lockOwnedBoard(
+  client: PoolClient,
+  userId: string,
+  boardId: string,
+) {
   const result = await client.query<BoardRow>(
     `SELECT * FROM share_boards WHERE id = $1 AND user_id = $2 FOR UPDATE`,
     [boardId, userId],
@@ -331,12 +358,63 @@ async function lockOwnedBoard(client: PoolClient, userId: string, boardId: strin
   return row;
 }
 
+// 批量添加和单条添加共用面板锁。先锁定本人汇报并核对容量，再写入整批。
+export async function addBoardReports(
+  userId: string,
+  boardId: string,
+  slugs: string[],
+) {
+  const unique = [...new Set(slugs)];
+  const limit = () =>
+    new ShareBoardError("BOARD_ITEM_LIMIT_REACHED", { max: MAX_BOARD_ITEMS });
+  if (unique.length > MAX_BOARD_ITEMS) throw limit();
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await lockOwnedBoard(client, userId, boardId);
+    const owned = await client.query<{ id: string }>(
+      "SELECT id FROM reports WHERE user_id=$1 AND slug=ANY($2::text[]) ORDER BY id FOR UPDATE",
+      [userId, unique],
+    );
+    if (!unique.length || owned.rows.length !== unique.length)
+      throw new ShareBoardError("BOARD_REPORT_NOT_FOUND");
+    const current = await client.query<{ report_id: string }>(
+      "SELECT report_id FROM share_board_items WHERE board_id=$1",
+      [boardId],
+    );
+    const membership = new Set(current.rows.map((row) => row.report_id));
+    const missing = owned.rows.filter((r) => !membership.has(r.id));
+    if (missing.length + membership.size > MAX_BOARD_ITEMS) throw limit();
+    for (const row of missing) await insertBoardItem(client, boardId, row.id);
+    await client.query("UPDATE share_boards SET updated_at=NOW() WHERE id=$1", [
+      boardId,
+    ]);
+    const items = await client.query<ShareBoardManageView["items"][number]>(
+      `SELECT r.slug,r.title,r.display_mode AS "displayMode",i.created_at AS "sharedAt"
+    FROM share_board_items i JOIN reports r ON r.id=i.report_id
+    WHERE i.board_id=$1 AND r.user_id=$2 ORDER BY r.date DESC,r.sort_order ASC NULLS LAST,r.created_at DESC`,
+      [boardId, userId],
+    );
+    await client.query("COMMIT");
+    return items.rows;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function setBoardMembership(
   userId: string,
   boardId: string,
   slug: string,
   included: boolean,
 ): Promise<void> {
+  if (included) {
+    await addBoardReports(userId, boardId, [slug]);
+    return;
+  }
   const client = await db.connect();
   try {
     await client.query("BEGIN");
@@ -347,25 +425,14 @@ export async function setBoardMembership(
     );
     const reportId = report.rows[0]?.id;
     if (!reportId) throw new ShareBoardError("BOARD_REPORT_NOT_FOUND");
-    if (included) {
-      const count = await client.query<{ n: string; already_member: boolean }>(
-        `SELECT count(*)::text AS n, bool_or(report_id = $2) AS already_member
-         FROM share_board_items WHERE board_id = $1`,
-        [boardId, reportId],
-      );
-      if (!count.rows[0]?.already_member && Number(count.rows[0]?.n ?? 0) >= MAX_BOARD_ITEMS) {
-        throw new ShareBoardError("BOARD_ITEM_LIMIT_REACHED", {
-          max: MAX_BOARD_ITEMS,
-        });
-      }
-      await insertBoardItem(client, boardId, reportId);
-    } else {
-      await client.query(
-        `DELETE FROM share_board_items WHERE board_id = $1 AND report_id = $2`,
-        [boardId, reportId],
-      );
-    }
-    await client.query(`UPDATE share_boards SET updated_at = NOW() WHERE id = $1`, [boardId]);
+    await client.query(
+      `DELETE FROM share_board_items WHERE board_id = $1 AND report_id = $2`,
+      [boardId, reportId],
+    );
+    await client.query(
+      `UPDATE share_boards SET updated_at = NOW() WHERE id = $1`,
+      [boardId],
+    );
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -427,22 +494,31 @@ export async function updateShareBoard(
   }
 }
 
-export async function rotateShareBoardToken(userId: string, boardId: string): Promise<string> {
+export async function rotateShareBoardToken(
+  userId: string,
+  boardId: string,
+): Promise<string> {
   const client = await db.connect();
   let token = "";
   try {
     await client.query("BEGIN");
     const current = await lockOwnedBoard(client, userId, boardId);
-    await withShareTokenRetry(client, "share_boards_token_hash_unique", async () => {
-      do { token = generateShareToken(); } while (token === decryptShareToken(current.token_enc));
-      await client.query(
-        `UPDATE share_boards
+    await withShareTokenRetry(
+      client,
+      "share_boards_token_hash_unique",
+      async () => {
+        do {
+          token = generateShareToken();
+        } while (token === decryptShareToken(current.token_enc));
+        await client.query(
+          `UPDATE share_boards
          SET token_hash = $3, token_enc = $4,
              access_epoch = access_epoch + 1, updated_at = NOW()
          WHERE id = $1 AND user_id = $2`,
-        [boardId, userId, shareTokenHash(token), encryptShareToken(token)],
-      );
-    });
+          [boardId, userId, shareTokenHash(token), encryptShareToken(token)],
+        );
+      },
+    );
     await client.query("COMMIT");
     return token;
   } catch (error) {
@@ -453,12 +529,18 @@ export async function rotateShareBoardToken(userId: string, boardId: string): Pr
   }
 }
 
-export async function deleteShareBoard(userId: string, boardId: string): Promise<void> {
+export async function deleteShareBoard(
+  userId: string,
+  boardId: string,
+): Promise<void> {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
     await lockOwnedBoard(client, userId, boardId);
-    await client.query(`DELETE FROM share_boards WHERE id = $1 AND user_id = $2`, [boardId, userId]);
+    await client.query(
+      `DELETE FROM share_boards WHERE id = $1 AND user_id = $2`,
+      [boardId, userId],
+    );
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});

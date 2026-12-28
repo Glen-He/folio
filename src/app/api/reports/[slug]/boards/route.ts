@@ -9,6 +9,6 @@ export async function GET(
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
   const { slug } = await params;
   const boards = await listShareBoardsForReport(session.user.id, slug);
-  if (!boards) return Response.json({ error: "报告不存在" }, { status: 404 });
+  if (!boards) return Response.json({ error: "汇报不存在" }, { status: 404 });
   return Response.json({ boards });
 }

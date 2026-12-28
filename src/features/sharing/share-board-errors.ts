@@ -36,7 +36,7 @@ const DEFINITIONS: ShareBoardErrorDefinitionTable = {
   },
   BOARD_REPORT_NOT_FOUND: {
     status: 404,
-    copy: () => "报告不存在",
+    copy: () => "汇报不存在",
   },
   BOARD_NOT_FOUND: {
     status: 404,

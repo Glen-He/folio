@@ -15,11 +15,19 @@ import {
   sharePasscodeFromHash,
   shareUrlWithPasscode,
 } from "@/features/sharing/share-copy";
-import { boardUnlockCookieName, boardUnlockProof, verifyBoardUnlockProof } from "@/features/sharing/public-share-board";
-import { boardExpiryFromDays, normalizeBoardTitle } from "@/features/sharing/share-board";
+import {
+  boardUnlockCookieName,
+  boardUnlockProof,
+  verifyBoardUnlockProof,
+} from "@/features/sharing/public-share-board";
+import {
+  boardExpiryFromDays,
+  normalizeBoardTitle,
+} from "@/features/sharing/share-board";
 import {
   SHARE_EXPIRY_OPTIONS,
-  nearestShareExpiryDays,
+  expiryOptions,
+  availability,
   parseShareExpiryDays,
   shareExpiryDate,
 } from "@/features/sharing/share-expiry";
@@ -44,7 +52,9 @@ describe("generateShareToken", () => {
   });
 
   it("大量生成不重复", () => {
-    const set = new Set(Array.from({ length: 2000 }, () => generateShareToken()));
+    const set = new Set(
+      Array.from({ length: 2000 }, () => generateShareToken()),
+    );
     expect(set.size).toBe(2000);
   });
 
@@ -89,9 +99,9 @@ describe("4 位分享提取码", () => {
   });
 
   it("提取码使用不会发送到服务端的 URL fragment，并能严格解析", () => {
-    expect(shareUrlWithPasscode("https://example.test/board/token", "A7B2")).toBe(
-      "https://example.test/board/token#pwd=A7B2",
-    );
+    expect(
+      shareUrlWithPasscode("https://example.test/board/token", "A7B2"),
+    ).toBe("https://example.test/board/token#pwd=A7B2");
     expect(sharePasscodeFromHash("#pwd=a7b2")).toBe("A7B2");
     expect(sharePasscodeFromHash("#pwd=TOO-LONG")).toBeNull();
     expect(sharePasscodeFromHash("#other=A7B2")).toBeNull();
@@ -122,7 +132,9 @@ describe("分享密码 scrypt 哈希", () => {
   it("畸形存储值返回 false 而非抛错", async () => {
     await expect(verifySharePassword("abc", "")).resolves.toBe(false);
     await expect(verifySharePassword("abc", "plain")).resolves.toBe(false);
-    await expect(verifySharePassword("abc", "scrypt$only")).resolves.toBe(false);
+    await expect(verifySharePassword("abc", "scrypt$only")).resolves.toBe(
+      false,
+    );
   });
 });
 
@@ -146,9 +158,9 @@ describe("分享面板边界", () => {
     expect(
       shareStatus({ expires_at: new Date(now - 1000), disabled_at: null }),
     ).toBe("expired");
-    expect(
-      shareStatus({ expires_at: null, disabled_at: new Date(now) }),
-    ).toBe("paused");
+    expect(shareStatus({ expires_at: null, disabled_at: new Date(now) })).toBe(
+      "paused",
+    );
     expect(
       shareStatus({
         expires_at: new Date(now - 1000),
@@ -183,15 +195,14 @@ describe("分享面板边界", () => {
     ]);
   });
 
-  it("已设置到期时间反推最接近档位，永久与已过期按永久处理", () => {
-    const day = 24 * 60 * 60 * 1000;
-    const now = Date.UTC(2026, 8, 27);
-    expect(nearestShareExpiryDays(null, now)).toBe(0);
-    expect(nearestShareExpiryDays(new Date(now - 1), now)).toBe(0);
-    expect(nearestShareExpiryDays(new Date(now + 7 * day), now)).toBe(7);
-    expect(nearestShareExpiryDays(new Date(now + 6 * day), now)).toBe(7);
-    expect(nearestShareExpiryDays(new Date(now + 25 * day), now)).toBe(30);
-    expect(nearestShareExpiryDays(new Date(now + 200 * day), now)).toBe(90);
+  it("到期时间与续期选项分开，已过期不能当成永久有效", () => {
+    const expiresAt = "2025-01-01T00:00:00Z";
+    expect(expiryOptions(expiresAt)[0]?.value).toBe("keep");
+    expect(expiryOptions(null)[0]?.value).toBe(0);
+    expect(
+      availability({ expiresAt, disabled: false }, Date.parse(expiresAt)),
+    ).toBe("已过期");
+    expect(availability({ expiresAt: null, disabled: true })).toBe("已暂停");
   });
 
   it("面板档位换算到期时刻，非法档位抛业务错误", () => {

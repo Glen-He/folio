@@ -131,7 +131,7 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
     )
     .toBe(fixture.title);
   // 系统头从父页取得主题色，报告正文继续使用自己的配色。
-  await expect(reportHeader.getByRole("heading")).toHaveCSS("color", "rgb(29, 29, 31)");
+  await expect(reportHeader.getByRole("heading")).toHaveCSS("color", "rgb(48, 48, 52)");
   await expect(report.locator("body")).toHaveCSS("color", "rgb(91, 33, 182)");
   const initialHeaderBox = await reportHeader.boundingBox();
   await report.locator("body").evaluate(() => window.scrollTo(0, 140));

@@ -217,6 +217,8 @@ test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, tes
       expect(loginSubmit?.width).toBe(loginGuest?.width);
       expect(loginSubmit!.x).toBeLessThan(loginGuest!.x);
       expect(forgotPassword).not.toBeNull();
+      // 窄屏为校验信息多预留一行，切换模式时共用同一高度。
+      const extraErrorLine = viewport.width <= 480 ? 20 : 0;
       expect(
         loginLayout["#auth-email"]!.y -
           (loginLayout[".auth-tabs"]!.y + loginLayout[".auth-tabs"]!.height),
@@ -225,7 +227,7 @@ test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, tes
         forgotPassword!.y -
           (loginLayout["#auth-password"]!.y +
             loginLayout["#auth-password"]!.height),
-      ).toBe(24);
+      ).toBe(24 + extraErrorLine);
       await page.getByRole("button", { name: "注册", exact: true }).click();
       await expect(page.getByRole("heading", { name: "创建账号" })).toBeVisible();
       await page.waitForTimeout(350);
@@ -246,7 +248,7 @@ test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, tes
       expect(inputBeforeFocus?.height).toBe(44);
       expect(
         signupActions!.y - (inputBeforeFocus!.y + inputBeforeFocus!.height),
-      ).toBe(34);
+      ).toBe(34 + extraErrorLine);
       expect(labelBeforeFocus).not.toBeNull();
       expect(labelBeforeFocus!.y).toBeGreaterThan(inputBeforeFocus!.y);
 
@@ -582,7 +584,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
     expect(finalCorrection).toBeLessThanOrEqual(2);
     if (verifyHoverSuppression) {
       const cardGroup = source.locator(":scope > div").first();
-      const reportAction = source.getByText("查看报告", { exact: true });
+      const reportAction = source.getByText("查看汇报", { exact: true });
       const editAction = source.locator('a[aria-label^="编辑 "]');
       await expect(source).toHaveAttribute(
         "data-report-hover-suppressed",
@@ -719,7 +721,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
   await page.reload();
   const saveErrorNotice = page.locator("[data-sonner-toast]");
   await expect(saveErrorNotice).toContainText(
-    "排序保存失败，已重新同步项目顺序",
+    "排序保存失败，已重新同步汇报顺序",
   );
   await expect(saveErrorNotice).toHaveCSS("min-height", "56px");
   await expect(saveErrorNotice).toHaveCSS("border-radius", "16px");
@@ -1314,7 +1316,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     "background-color",
     "rgb(52, 199, 89)",
   );
-  await page.getByRole("button", { name: "新建面板" }).click();
+  await page.getByRole("button", { name: "新建并加入" }).click();
   const createdBoardRow = modal.getByRole("listitem").filter({ hasText: "带密码的测试面板" });
   await expect(createdBoardRow).toBeVisible();
   const protectedBoard = await db.query<{
@@ -1427,30 +1429,14 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const copyShareLink = managedShareItem.locator(
     '[data-copy-variant="icon"]',
   );
-  const settingsShareLink = managedShareItem.getByRole("button", { name: "分享设置" });
-  const revokeShareLink = managedShareItem.getByRole("button", {
-    name: "撤销分享链接",
-  });
-  const [copyShareBox, revokeShareBox, settingsBox] = await Promise.all([
-    copyShareLink.boundingBox(),
-    revokeShareLink.boundingBox(),
-    settingsShareLink.boundingBox(),
-  ]);
-  expect(copyShareBox).not.toBeNull();
-  expect(revokeShareBox).not.toBeNull();
-  expect(settingsBox).not.toBeNull();
-  expect(copyShareBox!.width).toBeCloseTo(revokeShareBox!.width, 0);
-  expect(copyShareBox!.height).toBe(revokeShareBox!.height);
-  expect(settingsBox!.width).toBeCloseTo(copyShareBox!.width, 0);
-  expect(Math.abs(settingsBox!.y - copyShareBox!.y)).toBeLessThan(1);
-  // 单条链接图标顺序：设置 → 复制 → 撤销；同组间距统一为 6px。
-  expect(copyShareBox!.x - (settingsBox!.x + settingsBox!.width)).toBeCloseTo(6, 0);
-  expect(revokeShareBox!.x - (copyShareBox!.x + copyShareBox!.width)).toBeCloseTo(6, 0);
+  const more = managedShareItem.getByRole("button", { name: "更多链接操作" });
+  const [copyShareBox, moreBox] = await Promise.all([copyShareLink.boundingBox(), more.boundingBox()]);
+  expect(copyShareBox!.width).toBeCloseTo(moreBox!.width, 0);
+  expect(copyShareBox!.height).toBe(moreBox!.height);
+  expect(moreBox!.x - (copyShareBox!.x + copyShareBox!.width)).toBeCloseTo(6, 0);
   await expect(managedShareLink).toHaveCSS("border-radius", "22px");
-
-  // 更换链接已移入设置弹窗：打开弹窗 → 外壳尺寸锁定 → 更换链接 → 关窗
-  await settingsShareLink.scrollIntoViewIfNeeded();
-  await settingsShareLink.click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "分享设置" }).click();
   const shareSettingsModal = page.locator(".security-modal");
   await expect(shareSettingsModal).toBeVisible();
   const shareSettingsSize = await shareSettingsModal.evaluate((element) => ({
@@ -1461,6 +1447,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(rotateShareLink).toBeVisible();
   const rotatedResponse = page.waitForResponse((response) => response.url().includes("/api/shares/") && response.url().endsWith("/rotate-token"));
   await rotateShareLink.click();
+  await page.getByRole('button',{name:'确认更换'}).click();
   const rotated = await rotatedResponse;
   expect(rotated.status()).toBe(200);
   const newToken = (await rotated.json()).token as string;

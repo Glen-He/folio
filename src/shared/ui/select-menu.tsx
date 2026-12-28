@@ -1,5 +1,6 @@
 "use client";
 
+import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCheck, IconChevronDown } from "@/shared/ui/icons";
@@ -57,6 +58,7 @@ export function SelectMenu<T extends string | number>({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(selectedIndex);
   const [pos, setPos] = useState<PanelPosition | null>(null);
+  const revealActive = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +81,7 @@ export function SelectMenu<T extends string | number>({
     const panel = panelRef.current;
     if (!trigger || !panel) return;
     const rect = trigger.getBoundingClientRect();
-    const panelHeight = panel.offsetHeight;
+    const panelHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
     const width = Math.max(MIN_WIDTH, rect.width);
     const spaceTop = rect.top - EDGE;
     const spaceBottom = window.innerHeight - rect.bottom - EDGE;
@@ -108,17 +110,38 @@ export function SelectMenu<T extends string | number>({
 
   useEffect(() => {
     if (!open) return;
+    const panel = panelRef.current;
+    const trigger = triggerRef.current;
+    if (!panel || !trigger) return;
+    const releasePanel = bindScrollBoundary(panel);
+    const releaseTrigger = bindScrollBoundary(trigger, panel);
     updatePosition();
     // Modal body / 页面滚动（capture 捕获子元素滚动）与视口变化时跟随触发器
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     return () => {
+      releasePanel();
+      releaseTrigger();
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
   }, [open, updatePosition]);
 
+  useEffect(() => {
+    const panel = panelRef.current;
+    const option = panel?.children[activeIndex];
+    if (!pos || !panel || !option || !revealActive.current) return;
+    revealActive.current = false;
+    const row = option.getBoundingClientRect();
+    const list = panel.getBoundingClientRect();
+    if (row.top < list.top) panel.scrollTop += row.top - list.top;
+    if (row.bottom > list.bottom) panel.scrollTop += row.bottom - list.bottom;
+  }, [activeIndex, pos]);
+
   function openMenu(index = selectedIndex) {
+    // Safari 点击按钮默认不聚焦，展开时确保方向键和 Esc 交给当前菜单。
+    triggerRef.current?.focus({ preventScroll: true });
+    revealActive.current = true;
     setActiveIndex(index);
     setPos(null); // 丢弃上次定位，量完尺寸再显示，避免闪现在旧位置
     setOpen(true);
@@ -137,6 +160,7 @@ export function SelectMenu<T extends string | number>({
   }
 
   function moveActive(delta: number) {
+    revealActive.current = true;
     setActiveIndex((current) => {
       const next = current + delta;
       if (next < 0) return options.length - 1;
@@ -166,6 +190,7 @@ export function SelectMenu<T extends string | number>({
     }
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
+      revealActive.current = true;
       if (!open) openMenu(event.key === "Home" ? 0 : options.length - 1);
       else setActiveIndex(event.key === "Home" ? 0 : options.length - 1);
       return;
@@ -183,6 +208,7 @@ export function SelectMenu<T extends string | number>({
       );
       if (match >= 0) {
         event.preventDefault();
+        revealActive.current = true;
         if (open) setActiveIndex(match);
         else commit(match);
       }
@@ -224,7 +250,7 @@ export function SelectMenu<T extends string | number>({
             id={listboxId}
             role="listbox"
             aria-labelledby={controlId}
-            className="animate-fade-in z-[var(--z-popover)] overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
+            className="option-list animate-fade-in z-[var(--z-popover)] overflow-y-auto overscroll-none rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
             style={{ position: "fixed", ...(pos ?? { visibility: "hidden" }) }}
           >
             {options.map((option, index) => {
@@ -238,10 +264,13 @@ export function SelectMenu<T extends string | number>({
                   role="option"
                   aria-selected={isSelected}
                   tabIndex={-1}
-                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseEnter={() => {
+                    revealActive.current = false;
+                    setActiveIndex(index);
+                  }}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => commit(index)}
-                  className={`flex h-[36px] w-full items-center justify-between rounded-[var(--radius-sm)] px-2.5 text-left type-control transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2 px-2.5 text-left type-control transition-colors ${
                     isSelected
                       ? "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]"
                       : isActive
@@ -249,8 +278,8 @@ export function SelectMenu<T extends string | number>({
                         : "text-[var(--text-primary)]"
                   }`}
                 >
-                  <span>{option.label}</span>
-                  {isSelected && <IconCheck className="h-[14px] w-[14px]" />}
+                  <span className="min-w-0">{option.label}</span>
+                  <IconCheck className={`h-[14px] w-[14px] shrink-0${isSelected ? "" : " invisible"}`} />
                 </button>
               );
             })}

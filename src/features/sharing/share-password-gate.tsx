@@ -7,7 +7,7 @@ import { IconLock } from "@/shared/ui/icons";
 const TARGETS = {
   report: {
     endpoint: "share",
-    action: "查看报告",
+    action: "查看汇报",
   },
   board: {
     endpoint: "share-board",

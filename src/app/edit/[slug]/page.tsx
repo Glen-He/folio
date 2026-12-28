@@ -21,7 +21,7 @@ export default async function EditReportPage({
   }
 
   return (
-    <EditReportForm
+    <EditReportForm account={session.user.id}
       slug={report.slug}
       initial={{
         title: report.title,

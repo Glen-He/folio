@@ -233,9 +233,7 @@ export function AvatarEditModal({
           </button>
 
           <p className="mt-4 text-center type-caption text-[var(--text-secondary)]">
-            选择一张图片作为头像，随后可拖动与缩放调整显示区域。
-            <br />
-            支持 PNG、JPEG 或 WebP，8 MB 以内。
+            PNG、JPEG 或 WebP，最大 8 MB
           </p>
         </div>
       )}

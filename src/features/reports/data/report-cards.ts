@@ -13,6 +13,7 @@ export type ReportCardView = {
   title: string;
   desc: string;
   keywords: string[];
+  openReviewCount?: number;
 };
 
 export async function getReportCards(

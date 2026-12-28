@@ -15,11 +15,22 @@ export function ReportShareButton({
 }) {
   const [open, setOpen] = useState(false);
 
+  const [position, setPosition] = useState<string>();
   useEffect(() => {
-    const openFromReportHeader = () => setOpen(true);
+    const openFromReportHeader = (event: Event) => {
+      setPosition(
+        event instanceof CustomEvent && typeof event.detail === "string"
+          ? event.detail
+          : undefined,
+      );
+      setOpen(true);
+    };
     window.addEventListener(REPORT_SHARE_REQUEST_EVENT, openFromReportHeader);
     return () =>
-      window.removeEventListener(REPORT_SHARE_REQUEST_EVENT, openFromReportHeader);
+      window.removeEventListener(
+        REPORT_SHARE_REQUEST_EVENT,
+        openFromReportHeader,
+      );
   }, []);
 
   return (
@@ -33,7 +44,16 @@ export function ReportShareButton({
         <IconShare />
         分享
       </button>
-      <ShareModal open={open} onClose={() => setOpen(false)} slug={slug} title={title} />
+      <ShareModal
+        open={open}
+        position={position}
+        onClose={() => {
+          setOpen(false);
+          setPosition(undefined);
+        }}
+        slug={slug}
+        title={title}
+      />
     </>
   );
 }

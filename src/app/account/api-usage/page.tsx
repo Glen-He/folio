@@ -61,7 +61,7 @@ export default async function ApiUsagePage() {
               "把要上传的文件准备好：单个 report.html，或自包含全部依赖脚本与数据的 zip 压缩包（下载后可直接离线双击打开）。",
               "用下面的命令上传，成功后返回 {\"ok\":true,\"slug\":\"r_xxxxxxxx\",\"versionNumber\":1,\"snapshotId\":\"a3f9c21d\",\"contentSha256\":\"...\"}。",
             ].map((t, i) => (
-              <li key={i} className="flex items-start gap-3 type-body text-[var(--text-primary)]">
+              <li key={i} className="flex items-start gap-3 type-body text-[var(--text-body)]">
                 <span className="mt-[2px] flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full bg-[var(--control-bg)] type-badge tabular-nums text-[var(--text-secondary)]">
                   {i + 1}
                 </span>

@@ -253,6 +253,12 @@ describe("renderReportDoc", () => {
     expect(out).toContain("document.currentScript");
     expect(out).toContain("bridgeToken:bridgeToken");
     expect(out).toContain('action("download","下载",downloadTitle)');
+
+    const reviewScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
+      .find((body) => body.includes("__surgeReportReviewEvent"));
+    expect(reviewScript).toBeDefined();
+    expect(() => new Script(reviewScript!)).not.toThrow();
+    expect(out).toContain("data-surge-review-layer");
   });
 
   it("在报告脚本之前注入 PDF 桥接，拦截下载链接与 iframe 预览", () => {

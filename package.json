@@ -24,6 +24,7 @@
     "@dnd-kit/react": "0.5.3",
     "better-auth": "^1.7.29",
     "busboy": "^1.6.0",
+    "htmlparser2": "^12.0.0",
     "next": "16.5.0",
     "nodemailer": "^10.6.3",
     "pg": "^8.23.1",

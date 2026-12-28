@@ -1,5 +1,6 @@
 "use client";
 
+import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
 import {
   useEffect,
   useId,
@@ -50,6 +51,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
   // 键盘避让：手机软键盘弹出时 layout viewport 不缩小（iOS 行为），
@@ -130,7 +132,7 @@ export function Modal({
 
   // 焦点管理：trap + Esc + 关闭后恢复焦点
   useEffect(() => {
-    if (!open) return;
+    if (!mounted || !open) return;
     const previous = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -143,9 +145,19 @@ export function Modal({
     // 初始焦点落在非交互的弹窗容器：读屏与 Tab 焦点不会留在
     // 被遮住的背景页面，同时不会让关闭按钮或输入框在打开时默认高亮。
     const root = rootRef.current;
+    const previousModal = Array.from(
+      document.querySelectorAll<HTMLElement>(".security-modal:not([inert])"),
+    ).find((node) => node !== root);
+    if (previousModal) previousModal.inert = true;
+    const body = root?.querySelector<HTMLElement>(".security-modal-body");
+    const backdrop = backdropRef.current;
+    const releaseBackdrop = backdrop ? bindScrollBoundary(backdrop) : undefined;
+    const release = root && body ? bindScrollBoundary(root, body) : undefined;
     root?.focus({ preventScroll: true });
 
     function onKey(e: KeyboardEvent) {
+      // 门户菜单与内层确认优先处理按键。一个 Esc 只能关闭一层。
+      if (e.isComposing || e.defaultPrevented || root?.inert) return;
       const s = stateRef.current;
       if (e.key === "Escape") {
         e.preventDefault();
@@ -183,10 +195,13 @@ export function Modal({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      release?.();
+      releaseBackdrop?.();
       document.body.style.overflow = prevOverflow;
+      if (previousModal) previousModal.inert = false;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [mounted, open]);
 
   // Portal 到 body：弹窗常被嵌在带 transform 的卡片（hover 位移）内，
   // transform 祖先会把 fixed 定位基准劫持为该卡片，导致遮罩/弹窗错位。
@@ -207,6 +222,7 @@ export function Modal({
       }
     >
       <div
+        ref={backdropRef}
         className="security-modal-overlay animate-fade-in absolute inset-0"
         onClick={requestClose}
       />
@@ -223,9 +239,9 @@ export function Modal({
             onClick={requestClose}
             disabled={busy}
             aria-label="关闭"
-            className="security-modal-close"
+            className="btn-panel-nav"
           >
-            <IconClose className="h-[15px] w-[15px]" />
+            <IconClose className="size-4" />
           </button>
         </header>
         <div className={`security-modal-body ${bodyClassName}`}>

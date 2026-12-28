@@ -26,9 +26,10 @@
 
 | Feature | 职责 | 允许依赖 |
 |---|---|---|
-| `reports` | 汇报域能力：上传与元数据校验、存储与快照、阅读与下载服务、汇报卡片链接等域内展示组件 | `infrastructure`、`shared` |
+| `reports` | 汇报域能力：上传与元数据校验、存储与快照、阅读与下载服务、沙箱内的标注渲染与定位、汇报卡片链接 | `infrastructure`、`shared` |
 | `report-management` | 汇报管理页面组装：看板容器、拖拽排序列表、空态、触摸传感器、汇报中心 | `reports`、`sharing`、`infrastructure`、`shared` |
 | `sharing` | 分享链接与分享面板：分享弹窗、公开看板与阅读页、分享 URL 规则 | `reports`、`infrastructure`、`shared` |
+| `reviews` | 审阅工作区、版本与权限校验、批注与回复、修订清单导出 | `reports`、`sharing`、`session`、`infrastructure`、`shared` |
 | `account` | 账号设置、头像、存储空间、邀请、安全记录 | `auth`、`session`、`infrastructure`、`shared` |
 | `auth` | 注册登录、验证码、密码策略、邀请码凭证 | `session`、`infrastructure`、`shared` |
 | `session` | 会话与访客会话 | `infrastructure`、`shared` |

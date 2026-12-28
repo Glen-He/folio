@@ -1,3 +1,4 @@
+import {getReportCards} from "@/features/reports/data/report-cards";
 import Link from "next/link";
 import { PageHeader } from "@/shared/ui/page-header";
 import { IconChevronLeft } from "@/shared/ui/icons";
@@ -11,9 +12,9 @@ export default async function SharesPage() {
   // 未登录 → 登录页；游客沙箱到期 → 销毁并回登录页
   const session = await requireSession();
 
-  const [rows, boards] = await Promise.all([
+  const [rows,boards,reports] = await Promise.all([
     listAllShares(session.user.id),
-    listShareBoardsWithItems(session.user.id),
+    listShareBoardsWithItems(session.user.id),getReportCards(session.user.id),
   ]);
 
   return (
@@ -29,7 +30,7 @@ export default async function SharesPage() {
           }
         />
 
-        <ShareBoardsManager
+        <ShareBoardsManager reports={reports.map(({slug,title,date,tag})=>({slug,title,date,tag}))}
           initialBoards={boards.map((board) => ({
             id: board.id,
             token: board.token,

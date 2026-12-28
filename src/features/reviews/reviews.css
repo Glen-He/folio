@@ -1,0 +1,1250 @@
+/* ============ 汇报审阅工作区（桌面端原生 SURGE 视觉体系） ============ */
+/* 正文在独立视口滚动。阻止外壳在触控板到达边界时跟随回弹。 */
+html:has(.review-workspace),
+body:has(.review-workspace),
+.review-workspace,
+.review-drawer,
+.review-drawer-body,
+.review-textarea,
+.reading-list {
+  overscroll-behavior: none;
+}
+
+.review-workspace {
+  --review-frame: calc(var(--report-content-width) + 2 * var(--review-gutter));
+  --review-rail: calc(var(--review-panel-width) + var(--review-gutter));
+  --review-span: calc(var(--review-frame) + var(--review-rail));
+  position: relative;
+  justify-content: center;
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--page-bg);
+}
+
+/* 用画布遮住定位过程。隐藏整个内嵌页会让浏览器降低布局回调频率。 */
+.review-workspace[data-restoring] .report-viewer-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--page-bg);
+}
+
+.review-workspace[data-restoring] .reading-tools {
+  visibility: hidden;
+}
+
+.review-canvas-pane {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.review-canvas-pane > .report-viewer-shell {
+  width: 100%;
+  height: 100%;
+}
+
+/* 两栏整体居中。临界宽度只裁去两端的画布留白，正文与栏间距保持不变。 */
+.review-canvas-pane[data-docked="true"] {
+  flex: 0 0 var(--review-frame);
+}
+
+/* 悬浮时预留等宽的平移余量，保证最右一列可以移至栏外。 */
+.review-canvas-pane[data-floating="true"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: none;
+}
+
+.review-canvas-pane[data-floating="true"] > .report-viewer-shell {
+  width: var(--review-span);
+  min-width: var(--review-span);
+  padding-right: var(--review-rail);
+  background: var(--page-bg);
+}
+
+.review-canvas-pane[data-floating="true"] .report-frame {
+  width: var(--review-frame);
+  height: 100%;
+}
+
+/* ============ 右侧审阅圆角白卡：宽屏并排停靠，窄屏切换为悬浮覆盖层 ============ */
+.review-drawer-rail {
+  position: relative;
+  flex: 0 0 var(--review-rail);
+  width: var(--review-rail);
+  min-width: 0;
+  height: 100%;
+  padding: var(--space-5) var(--review-gutter) var(--space-5) 0;
+  background: var(--page-bg);
+}
+
+.review-drawer-rail[data-floating="true"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-dropdown);
+  background: transparent;
+  pointer-events: none;
+}
+
+/* 审阅面板左边缘极轻吸附把手（展开态贴卡片左缘 › 收折，收折态贴屏幕右缘 ‹ 展开） */
+.review-edge-handle {
+  position: absolute;
+  left: -19px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-dropdown);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  background: var(--surface);
+  color: var(--icon-muted);
+  pointer-events: auto;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    width 150ms ease,
+    left 150ms ease;
+}
+
+/* 只裁掉把手与面板接缝处的投影，保留按钮完整的键盘焦点环。 */
+.review-drawer-rail[data-floating="true"] .review-edge-handle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--shadow-floating);
+  clip-path: inset(-100% 0 -100% -100%);
+  pointer-events: none;
+}
+
+.review-edge-handle:hover {
+  background: var(--control-bg);
+  color: var(--text-primary);
+}
+
+.review-edge-handle[data-collapsed="true"] {
+  position: fixed;
+  left: auto;
+  right: 0;
+  width: 24px;
+  height: 56px;
+  box-shadow: var(--shadow-floating);
+}
+
+.review-edge-handle[data-collapsed="true"]:hover {
+  width: 28px;
+}
+
+.review-drawer {
+  --drawer-inset: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text-primary);
+  overflow: hidden;
+  z-index: var(--z-dropdown);
+}
+
+.review-drawer-rail[data-floating="true"] .review-drawer {
+  pointer-events: auto;
+  box-shadow: var(--shadow-floating);
+}
+
+.review-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: var(--space-5) var(--drawer-inset) 14px;
+}
+
+.review-head-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--option-gap);
+}
+
+/* 标题和导航的图标居中，悬停背景与列表外沿对齐。 */
+:is(.review-drawer-head, .review-navigation) .review-icon-btn {
+  width: var(--close-size);
+  height: var(--close-size);
+}
+
+.review-drawer-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.review-drawer-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-card-title);
+  line-height: var(--line-height-card-title);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.review-drawer-title-group .review-drawer-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.review-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-1) var(--drawer-inset) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 审阅详情底栏：纯留白衔接，收敛「填写结论」与「复制审阅链接」交回闭环 */
+.review-drawer-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--space-3) var(--drawer-inset) 18px;
+  background: var(--surface);
+}
+
+.review-verdict-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--option-gap);
+}
+
+.review-verdict-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--option-height);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.review-verdict-pill:hover:not(:disabled) {
+  background: var(--control-hover);
+  color: var(--text-primary);
+}
+
+.review-verdict-pill[aria-pressed="true"][data-tone="success"] {
+  background: var(--success-soft);
+  color: var(--success-text);
+  border-color: rgba(21, 128, 61, 0.25);
+  font-weight: var(--font-weight-semibold);
+}
+
+.review-verdict-pill[aria-pressed="true"][data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  border-color: rgba(154, 87, 0, 0.25);
+  font-weight: var(--font-weight-semibold);
+}
+
+.review-verdict-pill[aria-pressed="true"][data-tone="accent"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 图标按钮（与全站 Modal 关闭钮同源 32–34px 轻灰圆形） */
+.review-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-row);
+  height: var(--control-height-row);
+  flex: none;
+  border: none;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--text-secondary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.review-icon-btn:hover:not(:disabled) {
+  background: var(--control-bg);
+  color: var(--text-primary);
+}
+
+.review-icon-btn[data-active="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.review-icon-btn:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+/* ============ 悬浮截图式标注工具条（固定在左侧无遮挡可视区底部居中） ============ */
+.review-toolbar {
+  position: absolute;
+  left: calc((100% - var(--review-rail)) / 2);
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: var(--z-dropdown);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--option-gap);
+  max-width: calc(100% - var(--space-6));
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-floating);
+  user-select: none;
+}
+
+.review-toolbar[data-collapsed="true"] {
+  left: 50%;
+}
+
+.review-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--control-height-row);
+  padding: 0 12px 0 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-compact);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.review-tool-btn > svg {
+  display: block;
+}
+
+.review-tool-btn:hover {
+  background: var(--control-bg);
+  color: var(--text-primary);
+}
+
+.review-tool-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.review-tool-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-row);
+  height: var(--control-height-row);
+  padding: 0;
+  flex: none;
+  border: none;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--text-secondary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.review-tool-icon-btn > svg {
+  display: block;
+}
+
+.review-tool-icon-btn:hover:not(:disabled) {
+  background: var(--control-bg);
+  color: var(--text-primary);
+}
+
+.review-tool-icon-btn[data-active="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.review-tool-icon-btn[data-active="true"]:hover:not(:disabled) {
+  background: var(--accent-soft-hover);
+  color: var(--accent-text);
+}
+
+.review-tool-icon-btn:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.review-tool-divider {
+  width: 1px;
+  height: 16px;
+  margin-inline: 5px;
+  background: var(--border);
+  flex: none;
+}
+
+.review-color-picker {
+  position: relative;
+  flex: none;
+}
+
+.review-color-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-row);
+  height: var(--control-height-row);
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  padding: 0;
+  transition: background-color 150ms ease;
+}
+
+.review-color-trigger:hover,
+.review-color-trigger[aria-expanded="true"] {
+  background: var(--control-bg);
+}
+
+.review-color-trigger-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-circle);
+  box-shadow: inset 0 0 0 1px var(--border-hover);
+  transition: transform 120ms ease;
+}
+
+.review-color-trigger:hover .review-color-trigger-dot {
+  transform: scale(1.06);
+}
+
+.review-color-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--space-3));
+  transform: translateX(-50%);
+  z-index: var(--z-popover);
+  display: flex;
+  gap: var(--option-gap);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-floating);
+  border-radius: var(--radius-pill);
+}
+
+.review-color-swatch {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-circle);
+  color: var(--text-on-fill);
+}
+
+.review-color-swatch:hover {
+  background: var(--control-bg);
+}
+
+.review-color-swatch > span {
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-circle);
+}
+
+/* 与同组姓名输入框共用表单高度，长标签或放大文字允许撑高。 */
+.review-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--field-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.review-passcode {
+  width: 5em;
+  min-width: 0;
+  height: var(--control-height-compact);
+  text-align: center;
+  letter-spacing: 0.12em;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inline);
+  color: var(--text-primary);
+  background: var(--surface-sunken);
+}
+.review-passcode::placeholder {
+  letter-spacing: normal;
+  color: var(--text-secondary);
+}
+.review-passcode:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+.review-passcode:focus {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+.review-settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+  min-height: calc(var(--control-height) + var(--space-1));
+}
+@media (pointer: coarse) {
+  .review-settings-actions { min-height: calc(var(--field-height-row) + var(--space-1)); }
+}
+.review-settings-actions > [hidden] { display: none; }
+@media (max-width: 380px) {
+  .review-settings-actions .btn-primary,
+  .review-settings-actions .btn-secondary {
+    min-width: var(--control-width-short);
+    padding-inline: var(--space-3);
+  }
+  .review-option-row {
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
+  }
+  .review-passcode { width: 4em; }
+}
+
+/* ============ 审阅列表子卡与空态（无框浅底圆角块，与汇报子卡语言一致） ============ */
+.review-list-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: var(--surface-sunken);
+  transition: background-color 150ms ease;
+}
+
+.review-list-card:hover {
+  background: var(--control-bg);
+}
+
+/* 浅灰子卡内的次级复制胶囊补足层次对比，已复制态由组件内联绿底接管 */
+.review-list-card .btn-pill-sm:not([data-copy-state="copied"]) {
+  background: rgba(0, 0, 0, 0.055);
+}
+
+.review-list-card
+  .btn-pill-sm:not([data-copy-state="copied"]):hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.review-unread-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--radius-circle);
+  background: var(--accent);
+}
+
+.review-reanchor-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-panel);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.review-empty-card {
+  border-radius: var(--radius-panel);
+  background: var(--surface-sunken);
+  padding: 28px 20px;
+  text-align: center;
+}
+
+/* ============ 筛选分段器与状态徽标 ============ */
+.review-segment {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+}
+
+.review-segment-btn {
+  flex: 1;
+  height: var(--control-height-compact);
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.review-segment-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+  box-shadow:
+    0 1px 3px var(--border),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.review-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.review-badge[data-tone="neutral"] {
+  background: var(--control-bg);
+  color: var(--text-secondary);
+}
+
+.review-badge[data-tone="accent"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.review-badge[data-tone="success"] {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.review-badge[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.review-badge[data-tone="danger"] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+/* ============ 批注条目卡片与输入框（精简无冗余，整卡可点击定位） ============ */
+.review-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background: var(--surface-sunken);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.review-item-card:hover {
+  background: var(--control-bg);
+}
+
+.review-item-card[data-hovered="true"]:not([data-active="true"]) {
+  border-color: var(--accent-border);
+  background: var(--surface);
+}
+
+.review-item-card[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+/* 浅灰子卡内的次级胶囊补足层次对比，避免与浅灰底融色 */
+.review-item-card:not([data-active="true"]) .btn-pill-sm {
+  background: rgba(0, 0, 0, 0.055);
+}
+
+.review-item-card:not([data-active="true"]) .btn-pill-sm:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+/* 已解决态轻绿胶囊（待处理态直接复用共享 .btn-pill-sm） */
+.review-resolved-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--control-height-compact);
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  color: var(--success-text);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.review-resolved-pill:hover {
+  opacity: 0.85;
+}
+
+.review-quote-excerpt {
+  padding-left: 10px;
+  border-left: 2px solid var(--border-hover);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+.review-pin-dot {
+  color: var(--text-on-fill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--border);
+  flex: none;
+}
+
+.review-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+  border: 1.5px solid var(--accent-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.review-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.review-editor .review-textarea {
+  field-sizing: content;
+  min-width: 0;
+  min-height: calc(2 * var(--line-height-body) + 18px);
+  max-height: calc(10 * var(--line-height-body) + 18px);
+  padding: var(--space-2) var(--space-3);
+}
+
+.review-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.review-editor-actions [role="alert"] {
+  flex: 1;
+  min-height: var(--line-height-compact);
+  color: var(--danger-text);
+}
+
+.review-textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  resize: vertical;
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+.review-textarea:focus {
+  border-color: var(--accent);
+}
+
+.review-textarea[aria-invalid="true"] {
+  border-color: var(--danger-text);
+}
+
+.review-textarea::placeholder {
+  color: var(--text-secondary);
+}
+
+.review-reply-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.review-reply-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--radius-inline);
+  background: var(--surface);
+}
+
+.review-item-card[data-active="true"] .review-reply-row {
+  background: var(--surface-sunken);
+}
+
+/* ============ 工作台卡片审阅状态轻标（与右侧 32px 操作图标中线 32px 精确对齐） ============ */
+.report-card-review-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--font-size-compact);
+  line-height: var(--line-height-compact);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 网页发布（bare）模式右上角悬浮轻审阅按钮 */
+.review-bare-trigger {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: var(--z-dropdown);
+}
+
+.review-drawer-body > * {
+  flex-shrink: 0;
+}
+
+.review-toolbar {
+  width: max-content;
+}
+
+/* 带文字的短控件和范围控件各占固定宽度，避免字体度量造成居中偏移。 */
+@media (min-width: 1211px) {
+  .review-toolbar .review-tool-btn {
+    width: calc(2 * var(--control-height));
+    flex: none;
+  }
+  .review-toolbar .review-section-action {
+    width: calc(4 * var(--control-height-compact));
+  }
+}
+
+/* 先收起工具文字，再换行。窄屏展开侧栏时由把手切回画布。 */
+@media (max-width: 1210px) {
+  .review-toolbar .review-tool-btn {
+    width: var(--control-height-row);
+    padding: 0;
+  }
+
+  .review-toolbar .review-tool-btn > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 899px) {
+  .review-drawer-rail[data-floating] {
+    width: calc(var(--review-panel-width) + var(--space-3));
+    max-width: calc(100% - var(--space-7));
+    padding: var(--space-3) var(--space-3) var(--space-3) 0;
+  }
+}
+
+@media (max-width: 500px) {
+  .review-drawer-head { gap: var(--space-1); }
+  .review-segment-btn {
+    padding-inline: var(--space-1);
+  }
+  .review-toolbar {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    justify-items: center;
+    border-radius: var(--radius-panel);
+    gap: var(--space-1);
+  }
+
+  .review-toolbar .review-tool-divider {
+    display: none;
+  }
+  .review-color-picker {
+    position: static;
+  }
+  .review-drawer { --drawer-inset: var(--space-3); }
+}
+
+@media (pointer: coarse) {
+  .review-toolbar
+    :is(.review-tool-btn, .review-tool-icon-btn, .review-color-trigger) {
+    min-height: var(--field-height-row);
+    min-width: var(--field-height-row);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-workspace * {
+    transition: none;
+  }
+}
+
+/* 阅读导航与临时指示 */
+.reading-tools {
+  --reading-target: var(--control-height-row);
+  --reading-inset: var(--space-1);
+  position: absolute;
+  right: var(--review-gutter);
+  bottom: var(--space-5);
+  z-index: var(--z-dropdown);
+  display: flex;
+  gap: var(--space-2);
+}
+.reading-tools[data-view="browse"] {
+  right: calc(var(--review-rail) + var(--review-gutter));
+}
+.review-workspace:has([data-docked="true"]) .reading-tools[data-view="browse"] {
+  right: calc((100% - var(--review-span)) / 2 + var(--review-rail) + var(--review-gutter));
+}
+/* 画笔在审阅栏下方，主动打开的导航与查找框始终可操作。 */
+.reading-tools[data-view="browse"] ~ .review-drawer-rail {
+  z-index: var(--z-dropdown);
+}
+.reading-tools:has(.reading-pop, .reading-find) {
+  z-index: var(--z-popover);
+}
+.reading-dock,
+.reading-pill,
+.reading-pop {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: var(--shadow-floating);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.reading-dock {
+  display: flex;
+  align-items: center;
+  gap: var(--option-gap);
+  padding: var(--reading-inset);
+  border-radius: var(--radius-pill);
+}
+.reading-dock .review-tool-icon-btn[aria-pressed="true"],
+.reading-dock .review-tool-icon-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.reading-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  min-height: var(--control-height-row);
+  padding-inline: var(--space-3);
+  gap: var(--space-2);
+}
+.reading-dock .review-tool-icon-btn {
+  width: var(--reading-target);
+  height: var(--reading-target);
+}
+.reading-pill:has(> svg) {
+  width: calc(var(--reading-target) + 2 * var(--reading-inset));
+  aspect-ratio: 1;
+  padding: 0;
+  justify-content: center;
+  flex: none;
+}
+.reading-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 70dvh;
+  width: min(var(--review-composer-width), 88vw);
+  border-radius: var(--radius-panel);
+  padding: var(--space-2);
+  color: var(--text-primary);
+}
+.reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--option-gap);
+}
+.reading-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+:is(.reading-actions, .reading-mark) :is(button, a) {
+  min-height: var(--option-height-compact);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-inline);
+}
+.reading-pop :is(button, a) {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-2);
+  text-align: left;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.reading-actions button {
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.reading-actions button > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--icon-muted);
+}
+.reading-list :is(button, a) {
+  width: 100%;
+}
+.reading-mark {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--option-height-compact);
+  gap: var(--option-gap);
+  flex: none;
+}
+.reading-mark > button:last-child {
+  padding-inline: 0;
+  justify-content: center;
+}
+.reading-list span {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.reading-pop :is(button, a):hover,
+.reading-pill:hover {
+  background: var(--control-hover);
+}
+.reading-pop :is([aria-pressed="true"], [aria-current="true"]) {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.reading-pointer[data-mode="spotlight"] { pointer-events: none; }
+.reading-pointer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  color: var(--danger);
+}
+
+.review-navigation {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--option-gap);
+  background: var(--surface);
+  color: var(--text-secondary);
+  padding-block: var(--space-1);
+}
+.review-navigation > .btn-action {
+  min-height: var(--close-size);
+}
+.review-item-card {
+  scroll-margin-top: calc(var(--field-height-row) + var(--space-3));
+}
+.review-search {
+  width: 100%;
+  height: var(--field-height-row);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding-inline: var(--space-3);
+}
+.review-segment:has(> :nth-child(4)) .review-segment-btn {
+  padding-inline: var(--space-1);
+}
+:is(.review-toolbar, .reading-tools) [data-hint] {
+  position: relative;
+}
+:is(.review-toolbar, .reading-tools) [data-hint]:is(:hover, :focus-visible)::after {
+  content: attr(data-hint);
+  position: absolute;
+  bottom: calc(100% + var(--space-3));
+  width: max-content;
+  pointer-events: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-inline);
+  background: var(--text-primary);
+  color: var(--text-on-fill);
+  font-size: var(--font-size-compact);
+  line-height: var(--line-height-compact);
+}
+:is(.review-toolbar, .reading-tools) [data-hint]:first-child::after {
+  left: 0;
+}
+:is(.review-toolbar, .reading-tools) [data-hint]:last-child::after {
+  right: 0;
+}
+
+.review-navigation button:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+.review-navigation [aria-live] {
+  min-width: var(--control-width-short);
+  text-align: center;
+}
+@media (pointer: coarse) {
+  .reading-tools {
+    --reading-target: var(--field-height-row);
+  }
+  .reading-pill,
+  .reading-pop .reading-actions button {
+    min-height: var(--field-height-row);
+  }
+}
+
+.reading-spotlight {
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--radius-inline);
+  box-shadow: 0 0 0 150vmax var(--reading-scrim);
+}
+.reading-actions .reading-location {
+  margin-left: auto;
+  color: var(--text-secondary);
+  min-width: calc(3 * var(--control-height-row));
+  justify-content: center;
+}
+.reading-find {
+  position: fixed;
+  top: var(--space-5);
+  right: var(--review-gutter);
+  max-width: 94vw;
+  gap: var(--option-gap);
+  padding: var(--space-1) var(--space-2);
+  white-space: nowrap;
+}
+.reading-tools[data-view="review"] .reading-find {
+  right: auto;
+  left: var(--review-gutter);
+  top: var(--space-5);
+}
+.reading-find input {
+  min-width: 0;
+  outline: none;
+  padding-inline: var(--space-2);
+  color: var(--text-primary);
+  font: inherit;
+}
+.reading-find:focus-within {
+  outline: 1px solid var(--accent-border);
+}
+.reading-find button {
+  display: grid;
+  place-items: center;
+  width: var(--option-height-compact);
+  height: var(--option-height-compact);
+  border-radius: var(--radius-pill);
+}
+.reading-find .reading-restore {
+  width: auto;
+  padding-inline: var(--space-2);
+  color: var(--accent-text);
+}
+.reading-find button:hover {
+  background: var(--control-hover);
+}
+.reading-find svg {
+  width: 16px;
+  height: 16px;
+}
+.reading-list:empty {
+  display: none;
+}
+@media (max-width: 800px) {
+  .reading-tools[data-view="browse"] {
+    right: var(--space-3);
+    bottom: var(--space-3);
+  }
+  .reading-tools[data-view="browse"] ~ .review-drawer-rail {
+    padding-bottom: calc(var(--control-height-row) + 2 * var(--space-5));
+  }
+}
+
+@media (max-width: 500px) {
+  .reading-tools {
+    right: var(--space-3);
+    max-width: calc(100% - 2 * var(--space-3));
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .reading-actions :is(button, a) { padding-inline: var(--space-1); }
+  .reading-actions .reading-location { min-width: 0; }
+}
+
+.reading-mark .mark-move{width:var(--option-height-compact);flex:none}
+.reading-mark[draggable=true]{cursor:grab}

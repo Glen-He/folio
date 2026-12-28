@@ -80,7 +80,7 @@ function BackLink({
   label?: string;
 }) {
   return (
-    <button type="button" onClick={onClick} className="modal-back mb-4">
+    <button type="button" onClick={onClick} className="btn-action self-start mb-4">
       <IconChevronLeft className="h-4 w-4" />
       {label}
     </button>
@@ -357,7 +357,7 @@ function PasswordChangeDialog({
               />
             </div>
             <p className="field-error">{passwordError}</p>
-            <Link href="/forgot" className="modal-back mt-2.5">
+            <Link href="/forgot" className="btn-action self-start mt-2.5">
               忘记密码？
             </Link>
 

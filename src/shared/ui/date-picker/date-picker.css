@@ -20,21 +20,25 @@
      让弹窗常驻 transform、劫持 fixed 坐标。z-index 需盖过 Modal（z-10）。 */
   position: fixed;
   z-index: var(--z-popover);
-  width: 280px;
-  padding: 12px;
+  --calendar-inset: var(--space-3);
+  --calendar-grid: calc(7 * var(--option-height) + 6 * var(--option-gap));
+  width: min(100vw - var(--space-4), var(--calendar-grid) + 2 * var(--calendar-inset) + 2px);
+  padding: var(--calendar-inset);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
+  overscroll-behavior: none;
   overflow-y: auto; /* 视口过矮时在弹层内部滚动，保证整体不越出视口 */
   animation: fade-in 0.15s ease;
 }
 
 .date-pop-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--option-height) 1fr var(--option-height);
   align-items: center;
-  justify-content: space-between;
-  padding: 2px 4px 8px;
+  justify-items: center;
+  padding-bottom: var(--space-2);
 }
 
 .date-pop-title {
@@ -70,8 +74,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--option-height);
+  height: var(--option-height);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -88,8 +92,10 @@
 
 .date-week {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  margin-bottom: 4px;
+  grid-template-columns: repeat(7, minmax(0, var(--option-height)));
+  justify-content: center;
+  gap: var(--option-gap);
+  margin-bottom: var(--space-1);
 }
 
 .date-week span {
@@ -102,15 +108,18 @@
 
 .date-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  grid-template-columns: repeat(7, minmax(0, var(--option-height)));
+  justify-content: center;
+  gap: var(--option-gap);
 }
 
 .date-day {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
+  justify-self: center;
+  width: min(100%, var(--option-height));
+  height: var(--option-height);
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -141,7 +150,7 @@
 .date-year-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
+  gap: var(--option-gap);
   padding-top: 4px;
 }
 
@@ -149,7 +158,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
+  height: var(--option-height);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;

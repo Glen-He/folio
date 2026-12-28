@@ -4,12 +4,12 @@ import { useRouter } from "next/navigation";
 import { ProjectForm, type ProjectFormValues } from "@/features/reports/upload/project-form";
 import { updateReport } from "@/features/reports/upload/report-client";
 
-// 编辑项目：与新建共用表单；报告文件可选更换（不传则保留原文件）
+// 编辑汇报：与新建共用表单；汇报文件可选更换（不传则保留原文件）
 export function EditReportForm({
-  slug,
+  account,slug,
   initial,
 }: {
-  slug: string;
+  account:string; slug: string;
   initial: ProjectFormValues;
 }) {
   const router = useRouter();
@@ -23,8 +23,8 @@ export function EditReportForm({
   }
 
   return (
-    <ProjectForm
-      heading="编辑项目"
+    <ProjectForm account={account}
+      heading="编辑汇报"
       initial={initial}
       requireFile={false}
       submitLabel="保存修改"

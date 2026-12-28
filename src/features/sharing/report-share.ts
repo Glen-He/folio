@@ -354,6 +354,15 @@ export async function updateReportShareSettings(input: {
 
 // ── 查询 ──
 
+export async function saveShareNote(user: string, id: string, note: unknown) {
+  if (typeof note !== "string" || note.length > 40 || /[\r\n\0]/.test(note))
+    throw new ReportShareError("SHARE_NOTE_INVALID");
+  const result = await db.query(
+    "UPDATE report_shares s SET note=$3 FROM reports r WHERE s.report_id=r.id AND r.user_id=$1 AND s.id=$2",
+    [user, id, note.trim()],
+  );
+  if (!result.rowCount) throw new ReportShareError("SHARE_NOT_FOUND");
+}
 export interface ShareRow {
   access_epoch: number;
   id: string;
@@ -367,10 +376,14 @@ export interface ShareRow {
   created_at: Date;
 }
 
-type StoredShareRow = Omit<ShareRow, "token" | "passcode"> & {
-  token_enc: string;
-  password_enc: string | null;
-};
+type OwnerShare = ShareRow & { note: string };
+type StoredShareRow = { note: string } & Omit<
+  ShareRow,
+  "token" | "passcode"
+> & {
+    token_enc: string;
+    password_enc: string | null;
+  };
 
 function revealShare(row: StoredShareRow): ShareRow {
   return {
@@ -391,7 +404,7 @@ function revealShare(row: StoredShareRow): ShareRow {
 export async function listSharesBySlug(
   userId: string,
   slug: string,
-): Promise<ShareRow[]> {
+): Promise<OwnerShare[]> {
   const r = await db.query<StoredShareRow>(
     `SELECT s.* FROM report_shares s
      JOIN reports r ON r.id = s.report_id
@@ -399,14 +412,26 @@ export async function listSharesBySlug(
      ORDER BY s.created_at DESC`,
     [userId, slug],
   );
-  return r.rows.map(revealShare);
+  return r.rows.map((row) => ({ ...revealShare(row), note: row.note }));
 }
 
 /** 按属主列出其全部报告的全部分享 */
 export async function listAllShares(
   userId: string,
-): Promise<(ShareRow & { report_title: string; report_slug: string; display_mode: DisplayMode })[]> {
-  const r = await db.query<StoredShareRow & { report_title: string; report_slug: string; display_mode: DisplayMode }>(
+): Promise<
+  (OwnerShare & {
+    report_title: string;
+    report_slug: string;
+    display_mode: DisplayMode;
+  })[]
+> {
+  const r = await db.query<
+    StoredShareRow & {
+      report_title: string;
+      report_slug: string;
+      display_mode: DisplayMode;
+    }
+  >(
     `SELECT s.*, r.title AS report_title, r.slug AS report_slug, r.display_mode
      FROM report_shares s
      JOIN reports r ON r.id = s.report_id
@@ -416,6 +441,7 @@ export async function listAllShares(
   );
   return r.rows.map((row) => ({
     ...revealShare(row),
+    note: row.note,
     report_title: row.report_title,
     report_slug: row.report_slug,
     display_mode: row.display_mode,

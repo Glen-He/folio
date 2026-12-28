@@ -15,6 +15,7 @@
 
 /* 大型横向认证舞台：左品牌区 + 右表单区，只有一张大卡 */
 .auth-stage {
+  --auth-error-height: var(--line-height-caption);
   width: min(1080px, 100%);
   /* 按字段最多的注册态预留高度，登录 / 注册切换时外层卡片不改变尺寸。 */
   min-height: 620px;
@@ -161,8 +162,6 @@
 .auth-field {
   position: relative;
   margin-top: 10px;
-  /* 提示位常驻，空白和报错使用同一行高。 */
-  padding-bottom: 2px;
 }
 
 .auth-input-wrap {
@@ -362,7 +361,7 @@
 /* 错误提示：落在字段预留的底部间隙里，出现/消失不改变任何尺寸 */
 .auth-error-slot {
   margin-top: 2px;
-  min-height: var(--line-height-caption);
+  min-height: var(--auth-error-height);
   overflow-wrap: anywhere;
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -373,7 +372,7 @@
 /* 第三行在两种模式下严格等高，避免下方按钮随邀请码出现而移动。 */
 .auth-mode-slot {
   display: flow-root;
-  min-height: calc(58px + var(--line-height-caption));
+  min-height: calc(56px + var(--auth-error-height));
 }
 
 .auth-login-support {
@@ -496,10 +495,7 @@
 
 
 @media (max-width: 480px) {
-  .auth-error-slot {
-    min-height: calc(2 * var(--line-height-caption));
-  }
-  .auth-mode-slot {
-    min-height: calc(58px + 2 * var(--line-height-caption));
+  .auth-stage {
+    --auth-error-height: calc(2 * var(--line-height-caption));
   }
 }

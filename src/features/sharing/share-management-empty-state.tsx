@@ -4,7 +4,7 @@ export function ShareManagementEmptyState({
   size = "compact",
 }: {
   title: string;
-  hint: string;
+  hint?: string;
   /** page：公开面板整页空状态；compact：管理卡片内的紧凑空状态 */
   size?: "compact" | "page";
 }) {
@@ -17,7 +17,7 @@ export function ShareManagementEmptyState({
       className={`${layout} rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] text-center shadow-[var(--shadow-card)]`}
     >
       <p className="type-subtitle">{title}</p>
-      <p className="mt-2 type-caption text-[var(--text-secondary)]">{hint}</p>
+      {hint && <p className="mt-2 type-caption text-[var(--text-secondary)]">{hint}</p>}
     </div>
   );
 }

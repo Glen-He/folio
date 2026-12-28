@@ -5,6 +5,7 @@ export type ReportShareErrorParamsByCode = {
   SHARE_PASSWORD_SETTING_INVALID: undefined;
   SHARE_DISABLED_INVALID: undefined;
   SHARE_NO_CHANGES: undefined;
+  SHARE_NOTE_INVALID: undefined;
   SHARE_REPORT_NOT_FOUND: undefined;
   SHARE_LIMIT_REACHED: { max: number };
   SHARE_NOT_FOUND: undefined;
@@ -26,6 +27,7 @@ type DefinitionTable = {
 };
 
 const DEFINITIONS: DefinitionTable = {
+  SHARE_NOTE_INVALID: { status: 400, copy: () => "备注最多 40 个字符" },
   SHARE_GUEST_FORBIDDEN: { status: 403, copy: () => "游客模式不支持分享" },
   SHARE_PASSCODE_INVALID: {
     status: 400,
@@ -49,7 +51,7 @@ const DEFINITIONS: DefinitionTable = {
   },
   SHARE_REPORT_NOT_FOUND: {
     status: 404,
-    copy: () => "报告不存在",
+    copy: () => "汇报不存在",
   },
   SHARE_LIMIT_REACHED: {
     status: 400,

@@ -65,7 +65,9 @@ type SuppressedHover = {
   y: number;
 } | null;
 
-function mouseReleasePoint(event: DragEndEvent): { x: number; y: number } | null {
+function mouseReleasePoint(
+  event: DragEndEvent,
+): { x: number; y: number } | null {
   const activator = event.operation.activatorEvent;
   const release = event.nativeEvent;
   if (
@@ -131,38 +133,32 @@ function SortableReportCard({
   reducedMotion: boolean;
   renderCard: RenderCard;
 }) {
-  const {
-    ref,
-    handleRef,
-    sortable,
-    isDragSource,
-    isDragging,
-    isDropping,
-  } = useSortable({
-    id: report.slug,
-    index,
-    group: date,
-    type: "report",
-    accept: "report",
-    data: { slug: report.slug, title: report.title },
-    disabled: !canDrag,
-    transition: reducedMotion
-      ? null
-      : {
-          duration: REPORT_MOTION_DURATION_MS,
-          easing: REPORT_MOTION_EASING,
-        },
-  });
-  const projectedDate = isDragSource && sortable.group
-    ? String(sortable.group)
-    : date;
-  const displayReport = projectedDate === reportDate(report)
-    ? report
-    : { ...report, date: projectedDate };
+  const { ref, handleRef, sortable, isDragSource, isDragging, isDropping } =
+    useSortable({
+      id: report.slug,
+      index,
+      group: date,
+      type: "report",
+      accept: "report",
+      data: { slug: report.slug, title: report.title },
+      disabled: !canDrag,
+      transition: reducedMotion
+        ? null
+        : {
+            duration: REPORT_MOTION_DURATION_MS,
+            easing: REPORT_MOTION_EASING,
+          },
+    });
+  const projectedDate =
+    isDragSource && sortable.group ? String(sortable.group) : date;
+  const displayReport =
+    projectedDate === reportDate(report)
+      ? report
+      : { ...report, date: projectedDate };
 
   return (
     <div
-      ref={ref}
+      ref={canDrag ? ref : undefined}
       data-report-dnd-slug={report.slug}
       data-report-card-date={projectedDate}
       data-report-hover-suppressed={suppressHover ? "true" : undefined}
@@ -198,11 +194,7 @@ function ReportDayBoundary({
 
   if (!separated) {
     return (
-      <div
-        ref={ref}
-        data-report-day={date}
-        className="col-span-full h-0"
-      />
+      <div ref={ref} data-report-day={date} className="col-span-full h-0" />
     );
   }
 
@@ -241,17 +233,18 @@ function orderFromResponse(value: unknown): ReportOrderItem[] | null {
 
 export function SortableReportList({
   reports,
-  q,
+  filtered,
+  loading,
   renderCard,
 }: {
   reports: Report[];
-  q: string;
+  filtered: boolean;
+  loading: boolean;
   renderCard: RenderCard;
 }): ReactNode {
   const [committedItems, setCommittedItems] = useState(reports);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
-  const [suppressedHover, setSuppressedHover] =
-    useState<SuppressedHover>(null);
+  const [suppressedHover, setSuppressedHover] = useState<SuppressedHover>(null);
   const committedRef = useRef(reports);
   const serverItemsRef = useRef(reports);
   const dragSnapshotRef = useRef<Report[] | null>(null);
@@ -265,7 +258,7 @@ export function SortableReportList({
     try {
       if (sessionStorage.getItem(REPORT_REORDER_ERROR_KEY) !== "1") return;
       sessionStorage.removeItem(REPORT_REORDER_ERROR_KEY);
-      toast.error("排序保存失败，已重新同步项目顺序");
+      toast.error("排序保存失败，已重新同步汇报顺序");
     } catch {
       // sessionStorage 不可用时不影响项目列表渲染。
     }
@@ -279,23 +272,8 @@ export function SortableReportList({
     };
   }, []);
 
-  const canDrag = q.trim() === "";
-  const list = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    if (!query) return committedItems;
-    return committedItems.filter((report) => {
-      const haystack = [
-        report.title,
-        report.desc,
-        report.tag,
-        report.date,
-        ...report.keywords,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(query);
-    });
-  }, [committedItems, q]);
+  const canDrag = !filtered;
+  const list = committedItems;
   const groups = useMemo(() => groupReports(list), [list]);
 
   const sensors = useMemo(
@@ -303,7 +281,9 @@ export function SortableReportList({
       PointerSensor.configure({
         preventActivation(event, source) {
           if (event.pointerType === "touch") return true;
-          return PointerSensor.defaults.preventActivation?.(event, source) ?? false;
+          return (
+            PointerSensor.defaults.preventActivation?.(event, source) ?? false
+          );
         },
         activationConstraints(event) {
           return event.pointerType === "touch"
@@ -353,8 +333,8 @@ export function SortableReportList({
           : undefined;
       },
       dragend({ operation: { source }, canceled }: DragEndEvent) {
-        if (canceled) return "已取消移动，项目回到原位置。";
-        return source ? "项目顺序已更新。" : undefined;
+        if (canceled) return "已取消移动，汇报回到原位置。";
+        return source ? "汇报顺序已更新。" : undefined;
       },
     }),
     [],
@@ -428,9 +408,8 @@ export function SortableReportList({
   function handleDragEnd(event: DragEndEvent) {
     const source = event.operation.source;
     const snapshot = dragSnapshotRef.current;
-    const releasePoint = !event.canceled && source
-      ? mouseReleasePoint(event)
-      : null;
+    const releasePoint =
+      !event.canceled && source ? mouseReleasePoint(event) : null;
     setSuppressedHover(
       releasePoint && source
         ? { slug: String(source.id), ...releasePoint }
@@ -481,8 +460,7 @@ export function SortableReportList({
       {list.length === 0 ? (
         <EmptyState
           icon="search"
-          title="没有找到匹配的报告"
-          hint="试试其他关键词或分类"
+          title={loading ? "搜索中…" : "没有找到匹配的汇报"}
         />
       ) : null}
 
@@ -494,7 +472,7 @@ export function SortableReportList({
             announcements,
             screenReaderInstructions: {
               draggable:
-                "在项目卡片上按空格键开始移动，使用方向键选择位置，再按空格键放下；按 Esc 键取消。",
+                "在汇报卡片上按空格键开始移动，使用方向键选择位置，再按空格键放下；按 Esc 键取消。",
             },
           }),
           AutoScroller.configure({
@@ -540,10 +518,7 @@ export function SortableReportList({
             >
               {monthLabel(month.key)}
               <span className="type-caption text-[var(--text-secondary)]">
-                {month.days.reduce(
-                  (count, day) => count + day.items.length,
-                  0,
-                )}{" "}
+                {month.days.reduce((count, day) => count + day.items.length, 0)}{" "}
                 份
               </span>
               <span className="h-px flex-1 bg-[var(--border)]" />

@@ -1,26 +1,49 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getReportBySlug } from "@/features/reports/data/reports-db";
+import {
+  getReportBySlug,
+  listProjectReports,
+} from "@/features/reports/data/reports-db";
 import { requireSession } from "@/features/session/session";
-import { issueCapability, reportBridgeToken } from "@/features/reports/report-capability";
+import {
+  issueCapability,
+  reportBridgeToken,
+} from "@/features/reports/report-capability";
 import { ReportShareButton } from "@/features/sharing/report-share-button";
-import { ReportFrame } from "@/features/reports/viewer/report-frame";
 import { GuestSessionWatcher } from "@/features/auth/guest/guest-toasts";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { getGuestExpiry } from "@/features/guest/guest-sandbox";
 import { reportDocumentUrl } from "@/features/reports/serving/report-origin";
+import { resolveCustomDisplayName } from "@/features/account/profile-display";
+import {
+  isValidReviewCode,
+  issueReviewAccessToken,
+} from "@/features/reviews/review-access";
+import { ReportReviewViewer } from "@/features/reviews/ui/report-review-viewer";
 import { IconChevronLeft } from "@/shared/ui/icons";
 
-// 报告查看器（登录态）：只负责系统头（标题/分享/返回）+ 签发 capability。
-// 报告本体经 /report/<cap>/ 虚拟目录原样输出（capability 即 iframe 及其子资源
-// 的访问凭证，见 features/reports/report-capability.ts），在 sandbox iframe
-// （opaque origin）内渲染——用户 HTML 绝不进入主站 DOM。
+// 报告查看器（登录态）：只负责系统头（标题/审阅/分享/返回）+ 签发 capability 与审阅访问凭证。
+// 报告本体经 /report/<cap>/ 虚拟目录原样输出，在 sandbox iframe（opaque origin）内渲染，
+// 用户 HTML 绝不进入主站 DOM；审阅抽屉与全部写入接口均位于可信父页。
 export default async function ReportPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{
+    r?: string | string[];
+    ri?: string | string[];
+    reviews?: string | string[];
+  }>;
 }) {
   const { slug } = await params;
+  const query = await searchParams;
+  const rawCode = typeof query.r === "string" ? query.r.trim() : "";
+  const initialReviewCode = isValidReviewCode(rawCode) ? rawCode : null;
+  const rawItem = typeof query.ri === "string" ? query.ri.trim() : "";
+  const initialItemId =
+    rawItem.length > 0 && rawItem.length <= 64 ? rawItem : null;
+  const initialOpenDrawer = query.reviews === "1";
 
   // 鉴权：未登录 → 登录页；游客沙箱到期 → 销毁并回登录页
   const session = await requireSession();
@@ -30,6 +53,18 @@ export default async function ReportPage({
   if (!report) {
     redirect("/home");
   }
+
+  const projectReports =
+    report.display_mode === "frame" && report.tag && report.tag !== "其他"
+      ? (await listProjectReports(session.user.id, report.tag)).map(
+          (entry) => ({
+            title: entry.title,
+            date: entry.date,
+            href: `/view/${entry.slug}`,
+            current: entry.slug === slug,
+          }),
+        )
+      : [];
 
   const guestExpiry = isGuestEmail(session.user.email)
     ? await getGuestExpiry(session.user.id)
@@ -42,35 +77,46 @@ export default async function ReportPage({
     { kind: "owner" },
   );
 
+  const reviewAccessToken = issueReviewAccessToken(
+    report.id,
+    report.revision_id,
+    {
+      kind: "owner",
+      userId: session.user.id,
+    },
+  );
+
   return (
     <>
-      <main className="report-viewer-shell">
-        {/* 系统级报告头：所有报告页统一提供标题 + 返回，不依赖提交的 HTML */}
-        {report.display_mode === "frame" && <header className="rpt-sys-head">
-          <h1 className="rpt-sys-title">{report.title}</h1>
-          <div className="flex shrink-0 items-center gap-2.5">
-            <ReportShareButton slug={slug} title={report.title} />
-            <Link href="/home" className="rpt-sys-back">
-              <IconChevronLeft />
-              返回
-            </Link>
-          </div>
-        </header>}
-        {/*
-          sandbox 允许脚本、下载和用户触发的新标签页，但不带 allow-same-origin：
-          报告脚本可执行（图表正常渲染），但运行于 opaque origin——
-          读不到 cookie/storage、fetch 不带凭证、无法触碰父页 DOM。
-          文档响应另带同等 sandbox CSP 作为第二道防线。
-          可见系统头由平台安全注入 iframe 的文档流，与正文原生同步滚动；
-          分享弹窗和返回路由仍由可信父页代理，fixed/sticky/vh 语义保持不变。
-        */}
-        <ReportFrame
-          displayMode={report.display_mode}
-          src={reportDocumentUrl(capability)}
-          title={report.title}
-          bridgeToken={reportBridgeToken(capability)}
-        />
-      </main>
+      <ReportReviewViewer
+        key={report.revision_id}
+        projectReports={projectReports}
+        revisionId={report.revision_id}
+        displayMode={report.display_mode}
+        src={reportDocumentUrl(capability)}
+        title={report.title}
+        bridgeToken={reportBridgeToken(capability)}
+        reviewAccessToken={reviewAccessToken}
+        isOwner
+        defaultReviewerName={resolveCustomDisplayName(session.user.name) ?? ""}
+        initialReviewCode={initialReviewCode}
+        initialItemId={initialItemId}
+        initialOpenDrawer={initialOpenDrawer}
+        headerSlot={
+          report.display_mode === "frame" ? (
+            <header className="rpt-sys-head">
+              <h1 className="rpt-sys-title">{report.title}</h1>
+              <div className="flex shrink-0 items-center gap-2.5">
+                <ReportShareButton slug={slug} title={report.title} />
+                <Link href="/home" className="rpt-sys-back">
+                  <IconChevronLeft />
+                  返回
+                </Link>
+              </div>
+            </header>
+          ) : null
+        }
+      />
       {guestExpiry && (
         <GuestSessionWatcher expiresAt={guestExpiry.toISOString()} />
       )}

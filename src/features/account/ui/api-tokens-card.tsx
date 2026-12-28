@@ -207,7 +207,7 @@ export function ApiTokensCard({
               </>
             ) : (
               <p className="type-body text-[var(--text-secondary)]">
-                尚未创建 API 令牌。创建后可在命令行或脚本中直接上传与更新汇报。
+                通过 API 上传或更新汇报
               </p>
             )}
 

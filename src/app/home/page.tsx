@@ -1,10 +1,11 @@
 import { getReportCards } from "@/features/reports/data/report-cards";
+import { getOpenReviewCountsByUser } from "@/features/reviews/review-store";
 import { ReportBoard } from "@/features/report-management/report-board";
 import { GuestSessionWatcher } from "@/features/auth/guest/guest-toasts";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { getGuestExpiry } from "@/features/guest/guest-sandbox";
 import { requireSession } from "@/features/session/session";
-import { PageHeader } from "@/shared/ui/page-header";
+
 import { IconLightbulb, IconShare, IconUser } from "@/shared/ui/icons";
 import Link from "next/link";
 
@@ -17,20 +18,20 @@ export default async function HomePage() {
     ? await getGuestExpiry(session.user.id)
     : null;
 
-  // 从数据库读当前用户的报告
-  const reports = await getReportCards(session.user.id);
+  // 从数据库读当前用户的报告及待处理审阅数
+  const [rawReports, openReviewCounts] = await Promise.all([
+    getReportCards(session.user.id),
+    getOpenReviewCountsByUser(session.user.id),
+  ]);
+  const reports = rawReports.map((item) => {
+    const count = openReviewCounts.get(item.slug) ?? 0;
+    return count > 0 ? { ...item, openReviewCount: count } : item;
+  });
 
   return (
     <main className="min-h-svh bg-[var(--page-bg)] text-[var(--text-primary)] antialiased">
       <div className="account-shell">
-        <PageHeader
-          title="工作汇报系统"
-          meta={
-            <p className="mt-2 type-body tabular-nums text-[var(--text-secondary)]">
-              {reports.length > 0 ? `共 ${reports.length} 个项目` : "暂无项目"}
-            </p>
-          }
-          actions={
+        <ReportBoard reports={reports} account={session.user.id} actions={
             <>
               <Link href="/guide" className="btn-light">
                 <IconLightbulb className="h-[15px] w-[15px]" />
@@ -48,7 +49,7 @@ export default async function HomePage() {
           }
         />
 
-        <ReportBoard reports={reports} />
+
       </div>
       {guestExpiry && (
         <GuestSessionWatcher expiresAt={guestExpiry.toISOString()} />

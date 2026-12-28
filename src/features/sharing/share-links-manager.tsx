@@ -1,3 +1,6 @@
+import { SharePurpose } from "./share-purpose";
+import { expiryLabel } from "./share-expiry";
+import { ShareListViewport } from "./share-list-viewport";
 import type { DisplayMode } from "@/features/reports/display-mode";
 import Link from "next/link";
 import { IconExternalLink } from "@/shared/ui/icons";
@@ -8,6 +11,7 @@ import { ShareRowActions } from "@/features/sharing/share-row-actions";
 export type ManagedShareLink = {
   id: string;
   token: string;
+  note: string;
   passcode: string | null;
   expires_at: Date | null;
   disabled_at: Date | null;
@@ -64,28 +68,25 @@ const STATUS_LABEL = {
 } as const;
 
 /** 每份汇报使用一张固定尺寸卡片，链接数量变化只影响卡片内的滚动列表。 */
-export function ShareLinksManager({
-  rows,
-}: {
-  rows: ManagedShareLink[];
-}) {
+export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
   const reports = groupShares(rows);
 
   return (
     <section>
       <div className="mb-5">
-        <h2 className="type-section-title tracking-[-0.01em]">
-          分享链接
-        </h2>
+        <h2 className="type-section-title tracking-[-0.01em]">分享链接</h2>
       </div>
 
       {reports.length === 0 ? (
         <ShareManagementEmptyState
           title="还没有分享链接"
-          hint="在项目卡片的分享按钮或报告页的分享按钮里生成链接，都会汇总在这里管理。"
+          hint="在汇报的「分享」中生成链接"
         />
       ) : (
-        <div data-share-links-grid className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
+        <div
+          data-share-links-grid
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6"
+        >
           {reports.map((report) => {
             const viewCount = report.shares.reduce(
               (total, share) => total + Number(share.view_count),
@@ -123,14 +124,14 @@ export function ShareLinksManager({
                   )}
                 </div>
 
-                <div className="mt-4 h-[134px] shrink-0 space-y-1.5 overflow-y-auto">
+                <ShareListViewport className="mt-4 h-[134px] shrink-0 space-y-1.5">
                   {report.shares.map((share) => {
                     const status = shareStatus(share);
                     const details = [
-                      share.passcode ? `提取码 ${share.passcode}` : "无需提取码",
-                      share.expires_at
-                        ? `${fmtDate(share.expires_at)} 到期`
-                        : "长期有效",
+                      share.passcode
+                        ? `提取码 ${share.passcode}`
+                        : "无需提取码",
+                      expiryLabel(share.expires_at?.toISOString() ?? null),
                       `${Number(share.view_count)} 次浏览`,
                     ].join(" · ");
 
@@ -138,16 +139,20 @@ export function ShareLinksManager({
                       <div
                         key={share.id}
                         data-share-item={share.id}
-                        className="flex h-9 shrink-0 items-center gap-2 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] px-3"
+                        className="flex min-h-9 shrink-0 items-center gap-2 py-1.5 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] px-3"
                       >
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 type-badge ${STATUS_CLASS[status]}`}
                         >
                           {STATUS_LABEL[status]}
                         </span>
-                        <span
-                          className="min-w-0 flex-1 truncate type-caption tabular-nums text-[var(--text-secondary)]"
-                        >
+                        <span className="min-w-0 flex-1 type-caption tabular-nums text-[var(--text-secondary)]">
+                          <SharePurpose
+                            id={share.id}
+                            token={share.token}
+                            note={share.note}
+                            active={status === "active"}
+                          />
                           <time dateTime={share.created_at.toISOString()}>
                             {fmtDate(share.created_at)}
                           </time>
@@ -165,7 +170,7 @@ export function ShareLinksManager({
                       </div>
                     );
                   })}
-                </div>
+                </ShareListViewport>
 
                 <div className="flex justify-end pt-2.5">
                   <Link
@@ -175,7 +180,9 @@ export function ShareLinksManager({
                     className="btn-pill-primary"
                   >
                     {newTab ? "打开网页" : "打开汇报"}
-                    {newTab && <IconExternalLink className="h-3 w-3" strokeWidth={2} />}
+                    {newTab && (
+                      <IconExternalLink className="h-3 w-3" strokeWidth={2} />
+                    )}
                   </Link>
                 </div>
               </article>
