@@ -2,24 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
-import { IconCheck, IconChevronLeft, IconMail } from "@/shared/ui/icons";
-import { StepIndicator } from "@/features/account/ui/step-indicator";
+import { IconCheck, IconChevronLeft } from "@/shared/ui/icons";
 import { showGuestOtpFromResponse } from "@/features/auth/guest/guest-otp-store";
-import { applyOtpRetry, useOtpCooldown } from "@/features/auth/use-otp-cooldown";
+import {
+  applyOtpRetry,
+  useOtpCooldown,
+} from "@/features/auth/use-otp-cooldown";
 import { OtpSendField } from "@/features/auth/otp-send-field";
 import { isOtpCode } from "@/features/auth/otp-code";
 
 // 状态机：UI 完全由 step 决定
 type Step = "verify-current" | "enter-new" | "success";
 
-const STEPS = ["验证邮箱", "新邮箱", "完成"];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const ICON_MAIL = <IconMail className="h-[18px] w-[18px]" />;
 
 function BackLink({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="btn-action self-start mb-4">
+    <button
+      type="button"
+      onClick={onClick}
+      className="btn-action self-start mb-4"
+    >
       <IconChevronLeft className="h-4 w-4" />
       返回上一步
     </button>
@@ -212,8 +215,7 @@ function EmailChangeDialog({
   }
 
   const busy = oldSending || newSending || loading;
-  const dirty =
-    step !== "success" && (newEmail.trim() !== "" || newSent);
+  const dirty = step !== "success" && (newEmail.trim() !== "" || newSent);
 
   return (
     <Modal
@@ -227,21 +229,11 @@ function EmailChangeDialog({
     >
       {step === "verify-current" && (
         <div key="verify-current" className="animate-step security-step">
-          <StepIndicator steps={STEPS} current={0} />
-
           <div className="security-step-center">
-            <p className="type-subtitle text-[var(--text-primary)]">
-              验证当前邮箱
+            <p className="type-label">验证当前邮箱</p>
+            <p className="mt-2 type-body text-[var(--text-secondary)] break-email">
+              验证码将发送至 {currentEmail}
             </p>
-
-            <p className="mt-4 type-caption text-[var(--text-secondary)]">当前绑定邮箱</p>
-            <div className="info-card mt-1.5">
-              <span className="info-card-icon">{ICON_MAIL}</span>
-              <span className="break-email min-w-0 type-label text-[var(--text-primary)]">
-                {currentEmail}
-              </span>
-            </div>
-
             {/* 单框内嵌发送：输入满 6 位自动验证 */}
             <OtpSendField
               ref={oldOtpRef}
@@ -262,11 +254,13 @@ function EmailChangeDialog({
               className="mt-4"
             />
             <p className="mt-2 type-caption text-[var(--text-secondary)]">
-              验证码 6 位数字，输入后自动验证，5 分钟内有效
+              输入 6 位验证码后自动验证，5 分钟内有效
             </p>
-            <p className="field-error">{msg && !msg.ok ? msg.text : ""}</p>
-            <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--text-secondary)]">
-              {loading ? "验证中…" : ""}
+            <p
+              role="status"
+              className={`field-error ${loading ? "text-[var(--text-secondary)]" : ""}`}
+            >
+              {loading ? "验证中…" : msg?.text}
             </p>
           </div>
         </div>
@@ -275,17 +269,13 @@ function EmailChangeDialog({
       {step === "enter-new" && (
         <div key="enter-new" className="animate-step security-step">
           <BackLink onClick={() => setStep("verify-current")} />
-          <StepIndicator steps={STEPS} current={1} />
 
           <div className="security-step-center">
-            <p className="type-subtitle text-[var(--text-primary)]">
+            <label htmlFor="account-new-email" className="mb-2 type-label">
               设置新的登录邮箱
-            </p>
-
-            <label className="mb-2 mt-4 block type-label text-[var(--text-primary)]">
-              新邮箱地址
             </label>
             <input
+              id="account-new-email"
               type="email"
               autoComplete="email"
               placeholder="name@example.com"
@@ -319,11 +309,13 @@ function EmailChangeDialog({
               className="mt-4"
             />
             <p className="mt-2 type-caption text-[var(--text-secondary)]">
-              验证码 6 位数字，输入后自动验证，5 分钟内有效
+              输入 6 位验证码后自动验证，5 分钟内有效
             </p>
-            <p className="field-error">{msg && !msg.ok ? msg.text : ""}</p>
-            <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--text-secondary)]">
-              {loading ? "验证中…" : ""}
+            <p
+              role="status"
+              className={`field-error ${loading ? "text-[var(--text-secondary)]" : ""}`}
+            >
+              {loading ? "验证中…" : msg?.text}
             </p>
           </div>
         </div>
@@ -341,8 +333,10 @@ function EmailChangeDialog({
             邮箱修改成功
           </p>
           <p className="break-email mt-1.5 type-body text-[var(--text-secondary)]">
-            你的登录邮箱已经更新为
-            <span className="font-semibold text-[var(--text-primary)]">{successEmail}</span>
+            你的登录邮箱已经更新为{" "}
+            <span className="font-medium text-[var(--text-primary)]">
+              {successEmail}
+            </span>
           </p>
           <button
             type="button"

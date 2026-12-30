@@ -2,15 +2,22 @@
 
 import { IconSearch } from "@/shared/ui/icons";
 import { reviewLabel } from "./review-label";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { IconChevronLeft, IconClose } from "@/shared/ui/icons";
-import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
+import { SearchField } from "@/shared/ui/search-field";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { describeItemAnchor } from "../review-export";
 import type { ReviewDetailView, ReviewItemView } from "../review-types";
 import { toast } from "sonner";
 
 export function ReviewQueue({
+  initialTop,
   reviews,
   items,
   section,
@@ -36,7 +43,8 @@ export function ReviewQueue({
   selectSection: (name: string) => void;
   selected: string | null;
   select: (item: ReviewItemView) => void;
-  open: (code: string, id: string) => void;
+  initialTop?: number;
+  open: (code: string, id: string, top: number) => void;
   resolve: (code: string, id: string) => Promise<string | null>;
   back: () => void;
   close: () => void;
@@ -50,7 +58,16 @@ export function ReviewQueue({
   }, [searching]);
   const [busy, setBusy] = useState("");
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const restoreTop = useRef(initialTop);
+  useLayoutEffect(() => {
+    if (body.current && restoreTop.current !== undefined) {
+      body.current.scrollTop = restoreTop.current;
+      restoreTop.current = undefined;
+      body.current
+        .querySelector<HTMLElement>('[aria-current="true"] button')
+        ?.focus({ preventScroll: true });
+      return;
+    }
     const el = body.current?.querySelector<HTMLElement>(
       '[aria-current="true"]',
     );
@@ -74,6 +91,7 @@ export function ReviewQueue({
       <header className="review-drawer-head">
         <div className="review-drawer-title-group">
           <button
+            type="button"
             className="btn-panel-nav"
             aria-label="返回审阅列表"
             onClick={back}
@@ -84,8 +102,10 @@ export function ReviewQueue({
         </div>
         <div className="review-head-actions">
           <button
+            type="button"
             aria-label="搜索待处理批注"
-            className="review-tool-icon-btn"
+            className="review-icon-btn"
+            data-active={searching || !!search}
             aria-pressed={searching || !!search}
             onClick={() => {
               toggle(!searching);
@@ -96,6 +116,7 @@ export function ReviewQueue({
           </button>
           {chapterMenu}
           <button
+            type="button"
             className="btn-panel-nav"
             aria-label="关闭审阅面板"
             onClick={close}
@@ -106,14 +127,13 @@ export function ReviewQueue({
       </header>
       <div className="review-drawer-body" ref={body}>
         {(searching || search) && (
-          <input
-            ref={searchField}
-            {...NO_AUTOFILL_INPUT_PROPS}
-            className="input w-full mb-3"
-            aria-label="搜索待处理"
+          <SearchField
+            variant="panel"
+            inputRef={searchField}
+            ariaLabel="搜索待处理"
             placeholder="搜索批注、回复或审阅人"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.stopPropagation();
@@ -124,15 +144,14 @@ export function ReviewQueue({
           />
         )}
         {failed && (
-          <button
-            className="type-caption text-[var(--accent-text)]"
-            onClick={retry}
-          >
+          <button type="button" className="btn-action type-control-sm" onClick={retry}>
             部分记录未加载，重试
           </button>
         )}
         {(counts.size > 1 || section) && (
           <SelectMenu
+            variant="panel"
+            active={Boolean(section)}
             value={section}
             options={[
               { value: "", label: "所有章节" },
@@ -161,14 +180,18 @@ export function ReviewQueue({
             >
               <div className="flex items-center justify-between gap-2">
                 <button
-                  className="type-label truncate text-[var(--accent-text)]"
-                  onClick={() => open(record.code, item.id)}
+                  type="button"
+                  className="min-w-0 truncate rounded-[var(--radius-inline)] px-2 py-1 type-label text-[var(--accent-text)] hover:bg-[var(--control-hover)] focus-visible:bg-[var(--control-hover)]"
+                  onClick={() =>
+                    open(record.code, item.id, body.current?.scrollTop ?? 0)
+                  }
                 >
                   {reviewLabel(record, reviews)} · #{item.pinNumber}
                 </button>
                 {!record.locked && (
                   <button
-                    className="btn-pill-sm shrink-0"
+                    type="button"
+                    className={`btn-pill-sm shrink-0${selected === item.id ? "" : " btn-pill-sunken"}`}
                     disabled={!!busy}
                     onClick={async () => {
                       setBusy(item.id);
@@ -185,6 +208,7 @@ export function ReviewQueue({
                 )}
               </div>
               <button
+                type="button"
                 className="block w-full text-left"
                 onClick={() => select(item)}
               >

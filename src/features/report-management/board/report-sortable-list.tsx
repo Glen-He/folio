@@ -163,7 +163,7 @@ function SortableReportCard({
       data-report-card-date={projectedDate}
       data-report-hover-suppressed={suppressHover ? "true" : undefined}
       onPointerLeave={suppressHover ? clearSuppressedHover : undefined}
-      className={`relative mb-5 rounded-[var(--radius-xl)] will-change-transform ${
+      className={`relative mb-5 rounded-[var(--radius-card)] will-change-transform ${
         isDragging || isDropping ? "z-[var(--z-modal)]" : "z-0"
       }`}
     >

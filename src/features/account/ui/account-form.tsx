@@ -180,10 +180,10 @@ export function AccountForm({
       <div className="settings-stack">
         {/* ── 仅在已申请删除的 15 天冷却期内置顶提醒 ── */}
         {deletionRequestedAt && (
-          <section className="rounded-[var(--radius-xl)] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-6 py-4">
+          <section className="rounded-[var(--radius-card)] bg-[var(--danger-soft)] px-6 py-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
-                <p className="type-label font-semibold text-[var(--danger-text)]">
+                <p className="type-label text-[var(--danger-text)]">
                   账号删除冷却中
                 </p>
                 <p className="mt-0.5 type-caption text-[var(--text-primary)]">

@@ -74,7 +74,8 @@ export function ReviewColorPicker({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-controls={open ? id : undefined}
-        className="review-color-trigger"
+        data-hint={open ? undefined : "标注颜色"}
+        className="dock-color-trigger"
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -86,7 +87,7 @@ export function ReviewColorPicker({
       >
         <span id={`${id}-current`} className="sr-only">当前为{labels[color]}</span>
         <span
-          className="review-color-trigger-dot"
+          className="dock-color-trigger-dot"
           style={{ backgroundColor: REVIEW_MARK_COLORS[color] }}
         />
       </button>
@@ -97,7 +98,7 @@ export function ReviewColorPicker({
           role="menu"
           aria-label="标注颜色"
           aria-orientation="horizontal"
-          className="review-color-popover"
+          className="dock-color-popover animate-fade-in"
           onKeyDown={(event) => {
             event.stopPropagation();
             if (event.key === "Escape") {
@@ -128,14 +129,14 @@ export function ReviewColorPicker({
               tabIndex={-1}
               aria-checked={key === color}
               aria-label={labels[key]}
-              className="review-color-swatch"
+              className="dock-color-swatch"
               onClick={() => {
                 onChange(key);
                 close();
               }}
             >
               <span style={{ backgroundColor: REVIEW_MARK_COLORS[key] }}>
-                {color === key && <IconCheck className="h-4 w-4" />}
+                {color === key && <IconCheck className="size-3.5" />}
               </span>
             </button>
           ))}

@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
   MAX_DISPLAY_NAME_LENGTH,
@@ -174,7 +175,10 @@ export function DisplayNameModal({
             取消
           </button>
           <button type="submit" disabled={!canSave} className="btn-primary">
-            {saving ? "保存中…" : "保存"}
+            <StableButtonLabel
+              active={saving ? "保存中…" : "保存"}
+              states={["保存", "保存中…"]}
+            />
           </button>
         </div>
       </form>

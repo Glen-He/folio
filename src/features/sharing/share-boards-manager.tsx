@@ -2,13 +2,26 @@
 import { LinkConfirmation } from "./share-link-menu";
 
 import { BoardAddReports } from "./board-add-reports";
-import { ShareListViewport } from "./share-list-viewport";
-import { useState } from "react";
+import {
+  applyShareFilter,
+  ShareGroup,
+  type ShareFilterState,
+} from "./share-filters";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ManagedBoard } from "./managed-board";
+import { ActionMenu } from "@/shared/ui/action-menu";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
-import { IconClose, IconExternalLink, IconPlus } from "@/shared/ui/icons";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
+import {
+  IconClose,
+  IconExternalLink,
+  IconMoreHorizontal,
+  IconPlus,
+  IconSliders,
+  IconTrash,
+} from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { SelectMenu } from "@/shared/ui/select-menu";
@@ -31,16 +44,124 @@ function formatShareDate(value: string): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function BoardActionsMenu({
+  board,
+  active,
+  busy,
+  onSettings,
+  onDelete,
+}: {
+  board: ManagedBoard;
+  active: boolean;
+  busy: boolean;
+  onSettings: () => void;
+  onDelete: () => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-label={`更多面板操作（${board.title}）`}
+        aria-expanded={!!anchor}
+        disabled={busy}
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+        className="grid size-[var(--control-height-row)] shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
+      >
+        <IconMoreHorizontal className="size-4" />
+      </button>
+      {anchor && (
+        <ActionMenu
+          anchor={anchor}
+          label="面板操作"
+          close={() => setAnchor(null)}
+        >
+          {active ? (
+            <a
+              href={`/board/${board.token}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              className="action-menu-item"
+              onClick={() => setAnchor(null)}
+            >
+              <IconExternalLink />
+              打开面板
+            </a>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              disabled
+              className="action-menu-item"
+            >
+              <IconExternalLink />
+              打开面板
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            className="action-menu-item"
+            onClick={() => {
+              setAnchor(null);
+              onSettings();
+            }}
+          >
+            <IconSliders />
+            面板设置
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-tone="danger"
+            className="action-menu-item"
+            onClick={() => {
+              setAnchor(null);
+              onDelete();
+            }}
+          >
+            <IconTrash />
+            删除面板
+          </button>
+        </ActionMenu>
+      )}
+    </>
+  );
+}
+
 export function ShareBoardsManager({
   reports,
   initialBoards,
+  filter,
+  onResetFilter,
+  onBoardCountChange,
+  newOpen,
+  setNewOpen,
 }: {
+  newOpen: boolean;
+  setNewOpen: (value: boolean) => void;
   reports: { slug: string; title: string; date: string; tag: string }[];
   initialBoards: ManagedBoard[];
+  filter: ShareFilterState;
+  onResetFilter: () => void;
+  onBoardCountChange?: (count: number) => void;
 }) {
   const [adding, setAdding] = useState<ManagedBoard | null>(null);
   const [boards, setBoards] = useState(initialBoards);
-  const [newOpen, setNewOpen] = useState(false);
+  useEffect(() => {
+    onBoardCountChange?.(boards.length);
+  }, [boards.length, onBoardCountChange]);
+  const { list: filtered, searching } = applyShareFilter(
+    boards,
+    filter,
+    (b) => [b.title, ...b.items.map((item) => item.title)],
+    availability,
+    (b) => b.expiresAt,
+  );
+
   const [newTitle, setNewTitle] = useState("");
   const [newPasswordProtected, setNewPasswordProtected] = useState(false);
   const [newExpiryDays, setNewExpiryDays] = useState<ShareExpiryDays>(0);
@@ -83,6 +204,7 @@ export function ShareBoardsManager({
         return;
       }
       setBoards((current) => [{ ...data.board, items: [] }, ...current]);
+      onResetFilter();
       setNewTitle("");
       setNewPasswordProtected(false);
       setNewExpiryDays(0);
@@ -247,7 +369,7 @@ export function ShareBoardsManager({
   }
 
   return (
-    <section className="mb-14">
+    <section aria-label="面板列表">
       {adding && (
         <BoardAddReports
           board={adding}
@@ -265,107 +387,128 @@ export function ShareBoardsManager({
           }}
         />
       )}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="type-section-title tracking-[-0.01em]">分享面板</h2>
-        </div>
-        <button
-          type="button"
-          className="btn-primary shrink-0"
-          onClick={() => setNewOpen(true)}
-        >
-          <IconPlus className="h-[14px] w-[14px]" />
-          新建面板
-        </button>
-      </div>
-
-      {boards.length === 0 ? (
+      {boards.length > 0 && !filtered.length ? (
+        <p className="type-caption text-[var(--text-secondary)]">
+          没有匹配的面板
+        </p>
+      ) : boards.length === 0 ? (
         <ShareManagementEmptyState
           title="还没有分享面板"
           hint="从汇报的「分享」中加入面板"
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
-          {boards.map((board) => {
+        <div className="grid grid-cols-1 gap-5">
+          {filtered.map((board) => {
             const status = availability(board);
             const active = status === "生效中";
             return (
               <article
                 key={board.id}
                 className="flex min-w-0 flex-col rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-[22px] py-5 shadow-[var(--shadow-card)] md:px-[30px]"
-                style={{ minHeight: 280 }}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 self-center">
-                    <h3 className="mr-2 inline align-middle type-card-title [overflow-wrap:anywhere]">
-                      {active ? (
-                        <Link
-                          href={`/board/${board.token}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:text-[var(--accent-text)]"
-                        >
-                          {board.title}
-                        </Link>
-                      ) : (
-                        board.title
-                      )}
-                    </h3>
-                    <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 align-middle type-badge ${active ? "bg-[var(--success-soft)] text-[var(--success-text)]" : "bg-[var(--control-bg)] text-[var(--text-secondary)]"}`}
-                    >
-                      {status}
-                    </span>
+                <div className="flex items-start justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
+                  <div className="min-w-0 flex-1">
+                    <div>
+                      <h3 className="mr-2 inline align-middle type-card-title [overflow-wrap:anywhere]">
+                        {active ? (
+                          <Link
+                            href={`/board/${board.token}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="title-action"
+                          >
+                            {board.title}
+                          </Link>
+                        ) : (
+                          board.title
+                        )}
+                      </h3>
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 align-middle type-badge ${active ? "bg-[var(--success-soft)] text-[var(--success-text)]" : "bg-[var(--control-bg)] text-[var(--text-secondary)]"}`}
+                      >
+                        {status}
+                      </span>
+                    </div>
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 type-caption tabular-nums text-[var(--text-secondary)]">
+                      <span>
+                        {board.passcode
+                          ? `提取码 ${board.passcode}`
+                          : "无需提取码"}
+                        {" · "}
+                        <span className="whitespace-nowrap">
+                          {expiryLabel(board.expiresAt)}
+                        </span>
+                        {" · "}
+                        <span className="whitespace-nowrap">
+                          {board.itemCount} 份汇报 · {board.viewCount} 次浏览
+                        </span>
+                      </span>
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-pill pointer-coarse:min-h-[var(--field-height-row)]"
-                    disabled={!active}
-                    aria-label={"添加汇报到 " + board.title}
-                    onClick={() => setAdding(board)}
-                  >
-                    <IconPlus className="size-3.5" />
-                    添加汇报
-                  </button>
+                  <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_var(--control-height-row)] items-center gap-2 sm:flex sm:items-center sm:gap-2">
+                    <button
+                      type="button"
+                      className="btn-pill btn-pill-fluid max-sm:w-full"
+                      disabled={!active}
+                      aria-label={"添加汇报到 " + board.title}
+                      onClick={() => setAdding(board)}
+                    >
+                      <IconPlus className="size-3.5" />
+                      添加汇报
+                    </button>
+                    <CopyPillButton
+                      text={() =>
+                        shareClipboardText(
+                          `${location.origin}/board/${board.token}`,
+                          board.passcode,
+                        )
+                      }
+                      label="复制链接"
+                      disabled={!active}
+                      className="btn-pill btn-pill-fluid max-sm:w-full"
+                    />
+                    <BoardActionsMenu
+                      board={board}
+                      active={active}
+                      busy={busyId === board.id}
+                      onSettings={() => openSettings(board)}
+                      onDelete={() => {
+                        setDeleteError("");
+                        setDeleting(board);
+                      }}
+                    />
+                  </div>
                 </div>
-                <p className="mt-1 flex flex-wrap gap-x-4 type-caption tabular-nums text-[var(--text-secondary)]">
-                  <span>
-                    {board.passcode ? `提取码 ${board.passcode}` : "无需提取码"}
-                    {" · "}
-                    <span className="whitespace-nowrap">
-                      {expiryLabel(board.expiresAt)}
-                    </span>
-                  </span>
-                  <span>
-                    {board.itemCount} 份汇报 · {board.viewCount} 次浏览
-                  </span>
-                </p>
 
-                <ShareListViewport className="mt-4 h-[134px] shrink-0 space-y-1.5">
+                <ShareGroup searching={searching}>
                   {board.items.length === 0 ? (
-                    <p className="flex h-9 items-center rounded-[var(--radius-md)] bg-[var(--surface-sunken)] px-3 type-caption text-[var(--text-secondary)]">
+                    <p className="flex h-9 items-center rounded-[var(--radius-control)] bg-[var(--surface-sunken)] px-3 type-caption text-[var(--text-secondary)]">
                       暂无汇报
                     </p>
                   ) : (
                     board.items.map((report) => (
                       <div
                         key={report.slug}
-                        className="flex h-9 shrink-0 items-center gap-2 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] px-3"
+                        className="flex min-h-11 items-center gap-3 py-2"
                       >
-                        <Link
-                          href={`/view/${report.slug}`}
-                          target={
-                            report.displayMode === "bare" ? "_blank" : undefined
-                          }
-                          rel={
-                            report.displayMode === "bare"
-                              ? "noopener noreferrer"
-                              : undefined
-                          }
-                          className="min-w-0 flex-1 truncate type-label hover:text-[var(--accent-text)]"
-                        >
-                          {report.title}
-                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/view/${report.slug}`}
+                            target={
+                              report.displayMode === "bare"
+                                ? "_blank"
+                                : undefined
+                            }
+                            rel={
+                              report.displayMode === "bare"
+                                ? "noopener noreferrer"
+                                : undefined
+                            }
+                            className="block w-fit max-w-full break-words type-label title-action"
+                          >
+                            {report.title}
+                          </Link>
+                        </div>
                         {report.displayMode === "bare" && (
                           <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 type-badge text-[var(--accent-text)]">
                             网页
@@ -373,7 +516,7 @@ export function ShareBoardsManager({
                         )}
                         <time
                           dateTime={report.sharedAt}
-                          className="shrink-0 type-caption tabular-nums text-[var(--text-secondary)]"
+                          className="hidden sm:block shrink-0 type-caption tabular-nums text-[var(--text-secondary)]"
                         >
                           {formatShareDate(report.sharedAt)}
                         </time>
@@ -382,53 +525,14 @@ export function ShareBoardsManager({
                           aria-label={`从面板移除 ${report.title}`}
                           onClick={() => removeItem(board, report.slug)}
                           disabled={busyId === `${board.id}:${report.slug}`}
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--icon-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger-text)] disabled:opacity-[var(--disabled-opacity)]"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--icon-muted)] transition-colors enabled:hover:bg-[var(--danger-soft)] enabled:hover:text-[var(--danger-text)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
                         >
                           <IconClose className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     ))
                   )}
-                </ShareListViewport>
-
-                <div className="mt-auto flex items-center justify-end gap-2 pt-2.5 sm:gap-3">
-                  <button
-                    type="button"
-                    onClick={() => openSettings(board)}
-                    className="btn-pill btn-pill-fluid"
-                  >
-                    设置
-                  </button>
-                  <CopyPillButton
-                    text={() =>
-                      shareClipboardText(
-                        `${location.origin}/board/${board.token}`,
-                        board.passcode,
-                      )
-                    }
-                    label="复制链接"
-                    disabled={!active}
-                    className="btn-pill btn-pill-fluid"
-                  />
-                  {!active ? (
-                    <span
-                      aria-disabled="true"
-                      className="btn-pill btn-pill-fluid cursor-not-allowed text-[var(--text-disabled)] opacity-65"
-                    >
-                      打开面板
-                    </span>
-                  ) : (
-                    <Link
-                      href={`/board/${board.token}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-pill-primary btn-pill-fluid"
-                    >
-                      打开面板
-                      <IconExternalLink className="h-3 w-3" strokeWidth={2} />
-                    </Link>
-                  )}
-                </div>
+                </ShareGroup>
               </article>
             );
           })}
@@ -466,7 +570,8 @@ export function ShareBoardsManager({
               }}
               maxLength={40}
               placeholder="课题组周会"
-              className="h-[var(--field-height-row)] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] px-3 type-input outline-none focus:border-[var(--accent)]"
+              aria-invalid={Boolean(newError)}
+              className={`input input-row ${newError ? "input-error" : ""}`}
             />
           </div>
           <div>
@@ -492,7 +597,7 @@ export function ShareBoardsManager({
           />
           <div>
             <span className="mb-2 block type-label">访问状态</span>
-            <div className="flex h-[40px] items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
+            <div className="flex h-[var(--field-height-row)] items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
               <span className="type-input text-[var(--text-primary)]">
                 {newDisabled ? "已暂停" : "允许公开访问"}
               </span>
@@ -510,10 +615,11 @@ export function ShareBoardsManager({
         <p role="alert" className="mt-2 field-message">
           {newError}
         </p>
-        <div className="mt-4 flex justify-end gap-2.5">
+        <div className="action-pair mt-4">
           <button
             type="button"
             onClick={() => setNewOpen(false)}
+            disabled={creating}
             className="btn-secondary"
           >
             取消
@@ -524,7 +630,10 @@ export function ShareBoardsManager({
             disabled={!newTitle.trim() || creating}
             className="btn-primary"
           >
-            {creating ? "创建中…" : "创建面板"}
+            <StableButtonLabel
+              active={creating ? "创建中…" : "创建面板"}
+              states={["创建面板", "创建中…"]}
+            />
           </button>
         </div>
       </Modal>
@@ -565,7 +674,8 @@ export function ShareBoardsManager({
                     setEditError("");
                   }}
                   maxLength={40}
-                  className="h-[40px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] px-3 type-input outline-none focus:border-[var(--accent)]"
+                  aria-invalid={Boolean(editError)}
+                  className={`input input-row ${editError ? "input-error" : ""}`}
                 />
               </div>
               <div>
@@ -592,7 +702,7 @@ export function ShareBoardsManager({
               />
               <div>
                 <span className="mb-2 block type-label">访问状态</span>
-                <div className="flex h-[40px] items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
+                <div className="flex h-[var(--field-height-row)] items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
                   <span className="type-input text-[var(--text-primary)]">
                     {editDisabled ? "已暂停" : "允许公开访问"}
                   </span>
@@ -604,7 +714,7 @@ export function ShareBoardsManager({
                 </div>
               </div>
             </div>
-            <div className="mt-4 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] p-3">
+            <div className="mt-4 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-3">
               <div className="flex flex-wrap gap-2">
                 {confirmRotation && (
                   <LinkConfirmation
@@ -622,28 +732,21 @@ export function ShareBoardsManager({
                   disabled={busyId === editing.id}
                   className="btn-action type-control-sm"
                 >
-                  {busyId === editing.id ? "更换中…" : "更换链接"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditing(null);
-                    setDeleteError("");
-                    setDeleting(editing);
-                  }}
-                  className="btn-action-danger type-control-sm"
-                >
-                  删除面板
+                  <StableButtonLabel
+                    active={busyId === editing.id ? "更换中…" : "更换链接"}
+                    states={["更换链接", "更换中…"]}
+                  />
                 </button>
               </div>
             </div>
             <p role="alert" className="mt-2 field-message">
               {editError}
             </p>
-            <div className="mt-4 flex justify-end gap-2.5">
+            <div className="action-pair mt-4">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
+                disabled={saving || busyId === editing.id}
                 className="btn-secondary"
               >
                 取消
@@ -654,7 +757,10 @@ export function ShareBoardsManager({
                 disabled={!editTitle.trim() || saving}
                 className="btn-primary"
               >
-                {saving ? "保存中…" : "保存设置"}
+                <StableButtonLabel
+                  active={saving ? "保存中…" : "保存设置"}
+                  states={["保存设置", "保存中…"]}
+                />
               </button>
             </div>
           </>
@@ -679,13 +785,14 @@ export function ShareBoardsManager({
         <p role="alert" className="mt-1 field-message">
           {deleteError}
         </p>
-        <div className="mt-4 flex justify-end gap-2.5">
+        <div className="action-pair mt-4">
           <button
             type="button"
             onClick={() => {
               setDeleting(null);
               setDeleteError("");
             }}
+            disabled={!!deleting && busyId === deleting.id}
             className="btn-secondary"
           >
             取消
@@ -696,7 +803,10 @@ export function ShareBoardsManager({
             disabled={!deleting || busyId === deleting?.id}
             className="btn-danger"
           >
-            {busyId === deleting?.id ? "删除中…" : "确认删除"}
+            <StableButtonLabel
+              active={busyId === deleting?.id ? "删除中…" : "确认删除"}
+              states={["确认删除", "删除中…"]}
+            />
           </button>
         </div>
       </Modal>

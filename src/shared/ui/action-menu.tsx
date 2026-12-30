@@ -8,13 +8,19 @@ import { createPortal } from "react-dom";
 export function ActionMenu({
   anchor,
   compact = false,
+  align = "end",
+  offset = 6,
   label,
+  className = "",
   children,
   close,
 }: {
   anchor: HTMLButtonElement;
   compact?: boolean;
+  align?: "start" | "center" | "end";
+  offset?: number;
   label?: string;
+  className?: string;
   children: ReactNode;
   close: () => void;
 }) {
@@ -26,15 +32,20 @@ export function ActionMenu({
     function layout() {
       const r = anchor.getBoundingClientRect();
       anchorTop = r.top;
-      const below = innerHeight - r.bottom - 14;
-      const above = r.top - 14;
+      const below = innerHeight - r.bottom - (offset + 8);
+      const above = r.top - (offset + 8);
       const up = below < node.scrollHeight && above > below;
       node.style.maxHeight = Math.max(0, up ? above : below) + "px";
-      node.style.left =
-        Math.max(8, Math.min(innerWidth - 8, r.right) - node.offsetWidth) +
-        "px";
+      const rawLeft =
+        align === "start"
+          ? r.left
+          : align === "center"
+            ? r.left + r.width / 2 - node.offsetWidth / 2
+            : r.right - node.offsetWidth;
+      const maxLeft = Math.max(8, innerWidth - 8 - node.offsetWidth);
+      node.style.left = Math.min(maxLeft, Math.max(8, rawLeft)) + "px";
       node.style.top =
-        (up ? r.top - node.offsetHeight - 6 : r.bottom + 6) + "px";
+        (up ? r.top - node.offsetHeight - offset : r.bottom + offset) + "px";
     }
     // 菜单外的滚动仍由原层级处理。
     function outside(event: PointerEvent) {
@@ -55,7 +66,7 @@ export function ActionMenu({
     layout();
     const initial =
       node.querySelector<HTMLElement>('[aria-current="true"]') ??
-      node.querySelector<HTMLElement>("button:enabled");
+      node.querySelector<HTMLElement>("button:enabled, a[href]");
     initial?.focus({ preventScroll: true });
     initial?.scrollIntoView({ block: "nearest" });
     const releaseMenu = bindScrollBoundary(node);
@@ -78,28 +89,28 @@ export function ActionMenu({
       )
         anchor.focus({ preventScroll: true });
     };
-  }, [anchor]);
+  }, [anchor, align, offset]);
   return createPortal(
     <div
       role="menu"
       aria-label={label}
       data-density={compact ? "compact" : undefined}
       ref={panel}
-      className="action-menu option-list"
+      className={`action-menu option-list${className ? ` ${className}` : ""}`}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
         const options = Array.from(
-          e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"),
+          e.currentTarget.querySelectorAll<HTMLElement>(
+            "button:enabled, a[href]",
+          ),
         );
         if (e.key === "Escape" || e.key === "Tab") {
           e.preventDefault();
           close();
           return;
         }
-        const index = options.indexOf(
-          document.activeElement as HTMLButtonElement,
-        );
+        const index = options.indexOf(document.activeElement as HTMLElement);
         const to = {
           ArrowDown: index + 1,
           ArrowUp: index - 1,

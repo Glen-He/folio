@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
-import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
+import { SearchField } from "@/shared/ui/search-field";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { IconCheck } from "@/shared/ui/icons";
 import { ShareListViewport } from "./share-list-viewport";
 import type { ManagedBoard } from "./managed-board";
@@ -62,13 +63,13 @@ export function BoardAddReports({
       onClose={onClose}
       busy={busy}
     >
-      <input
-        className="input w-full"
-        {...NO_AUTOFILL_INPUT_PROPS}
+      <SearchField
+        variant="toolbar"
+        className="w-full"
         placeholder="搜索汇报、标签或日期"
-        aria-label="搜索可添加汇报"
+        ariaLabel="搜索可添加汇报"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={setQuery}
       />
       <ShareListViewport className="option-list my-3 h-[calc(8*var(--option-height)+7*var(--option-gap))]">
         {list.map((r) => (
@@ -76,7 +77,7 @@ export function BoardAddReports({
             key={r.slug}
             type="button"
             disabled={busy}
-            className="flex w-full items-center gap-2 px-2 text-left type-body hover:bg-[var(--control-hover)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-text)]"
+            className="flex w-full items-center gap-2 px-2.5 text-left type-control-sm transition-colors enabled:hover:bg-[var(--control-bg)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:font-semibold aria-pressed:text-[var(--accent-text)] enabled:aria-pressed:hover:bg-[var(--accent-soft-hover)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
             aria-pressed={selected.includes(r.slug)}
             onClick={() => {
               setError("");
@@ -87,11 +88,13 @@ export function BoardAddReports({
               );
             }}
           >
-            <span className="shrink-0 type-caption tabular-nums text-[var(--text-secondary)]">
+            <span className="shrink-0 type-caption tabular-nums opacity-75">
               {r.date}
             </span>
             <span className="min-w-0 flex-1">{r.title}</span>
-            {selected.includes(r.slug) && <IconCheck className="size-4" />}
+            <IconCheck
+              className={`size-[14px] shrink-0${selected.includes(r.slug) ? "" : " invisible"}`}
+            />
           </button>
         ))}
         {!list.length && (
@@ -100,20 +103,33 @@ export function BoardAddReports({
           </p>
         )}
       </ShareListViewport>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <p role="alert" className="field-message flex-1">
           {error}
         </p>
-        <button disabled={busy} className="btn-secondary" onClick={onClose}>
-          取消
-        </button>
-        <button
-          className="btn-primary"
-          disabled={busy || !selected.length}
-          onClick={add}
-        >
-          {selected.length ? "添加（" + selected.length + "）" : "添加"}
-        </button>
+        <div className="action-pair">
+          <button
+            type="button"
+            disabled={busy}
+            className="btn-secondary"
+            onClick={onClose}
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={busy || !selected.length}
+            onClick={add}
+          >
+            <StableButtonLabel
+              active={
+                selected.length ? "添加（" + selected.length + "）" : "添加"
+              }
+              states={["添加", "添加（99）"]}
+            />
+          </button>
+        </div>
       </div>
     </Modal>
   );

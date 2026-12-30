@@ -19,14 +19,16 @@ import {
 } from "@/features/sharing/share-credentials";
 import type { DisplayMode } from "@/features/reports/display-mode";
 import { ReportShareError } from "@/features/sharing/report-share-errors";
-import { parseShareExpiryDays, shareExpiryDate } from "@/features/sharing/share-expiry";
+import {
+  parseShareExpiryDays,
+  shareExpiryDate,
+} from "@/features/sharing/share-expiry";
 
 // ── 分享链接工具 ──
 // token 用 8 位小写字母和数字；
 // 密码 scrypt 存储；解锁凭证为 HMAC(token, 服务端密钥)，客户端不可伪造。
 
-const TOKEN_ALPHABET =
-  "abcdefghijklmnopqrstuvwxyz0123456789";
+const TOKEN_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const SHARE_TOKEN_RE = /^[a-z0-9]{8}$/;
 
 /** 使用密码学随机源与拒绝采样生成分享 token，默认八位。 */
@@ -37,7 +39,8 @@ export function generateShareToken(len = 8): string {
   while (out.length < len) {
     const bytes = randomBytes(len);
     for (let i = 0; i < bytes.length && out.length < len; i++) {
-      if (bytes[i] < LIMIT) out += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
+      if (bytes[i] < LIMIT)
+        out += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
     }
   }
   return out;
@@ -61,7 +64,9 @@ export function generateSharePasscode(): string {
   let result = "";
   while (result.length < SHARE_PASSCODE_LENGTH) {
     for (const byte of randomBytes(SHARE_PASSCODE_LENGTH)) {
-      if (byte < limit) result += SHARE_PASSCODE_ALPHABET[byte % SHARE_PASSCODE_ALPHABET.length];
+      if (byte < limit)
+        result +=
+          SHARE_PASSCODE_ALPHABET[byte % SHARE_PASSCODE_ALPHABET.length];
       if (result.length === SHARE_PASSCODE_LENGTH) break;
     }
   }
@@ -77,7 +82,9 @@ const scryptAsync = promisify(scrypt);
 
 export async function hashSharePassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
-  const hash = (await scryptAsync(password, salt, 32) as Buffer).toString("hex");
+  const hash = ((await scryptAsync(password, salt, 32)) as Buffer).toString(
+    "hex",
+  );
   return `scrypt$${salt}$${hash}`;
 }
 
@@ -87,11 +94,9 @@ export async function verifySharePassword(
 ): Promise<boolean> {
   const [scheme, salt, hash] = stored.split("$");
   if (scheme !== "scrypt" || !salt || !hash) return false;
-  const calc = await scryptAsync(password, salt, 32) as Buffer;
+  const calc = (await scryptAsync(password, salt, 32)) as Buffer;
   const expect = Buffer.from(hash, "hex");
-  return (
-    calc.length === expect.length && timingSafeEqual(calc, expect)
-  );
+  return calc.length === expect.length && timingSafeEqual(calc, expect);
 }
 
 // 解锁 cookie 值：HMAC(token, SECRET)。
@@ -146,9 +151,11 @@ export async function createReportShare(input: {
   passwordProtected: boolean;
   expiresInDays?: unknown;
 }): Promise<ManagedShare> {
-  if (isGuestEmail(input.userEmail)) throw new ReportShareError("SHARE_GUEST_FORBIDDEN");
+  if (isGuestEmail(input.userEmail))
+    throw new ReportShareError("SHARE_GUEST_FORBIDDEN");
   const requestedPasscode =
-    typeof input.requestedPasscode === "string" && input.requestedPasscode.trim()
+    typeof input.requestedPasscode === "string" &&
+    input.requestedPasscode.trim()
       ? input.requestedPasscode.trim().toUpperCase()
       : null;
   if (requestedPasscode && !isValidSharePasscode(requestedPasscode)) {
@@ -159,7 +166,8 @@ export async function createReportShare(input: {
     throw new ReportShareError("SHARE_EXPIRY_INVALID");
   }
   const passcode =
-    requestedPasscode ?? (input.passwordProtected ? generateSharePasscode() : null);
+    requestedPasscode ??
+    (input.passwordProtected ? generateSharePasscode() : null);
   const expiresAt = shareExpiryDate(expiresInDays);
 
   // scrypt 在事务外完成，避免昂贵计算长期占用连接或报告行锁。
@@ -191,24 +199,28 @@ export async function createReportShare(input: {
       });
     }
 
-    await withShareTokenRetry(client, "report_shares_token_hash_unique", async () => {
-      token = generateShareToken();
-      await client.query(
-        `INSERT INTO report_shares
+    await withShareTokenRetry(
+      client,
+      "report_shares_token_hash_unique",
+      async () => {
+        token = generateShareToken();
+        await client.query(
+          `INSERT INTO report_shares
            (id, report_id, token_hash, token_enc, password_hash, password_enc, expires_at, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [
-          id,
-          reportId,
-          shareTokenHash(token),
-          encryptShareToken(token),
-          passwordHash,
-          passwordEnc,
-          expiresAt,
-          createdAt,
-        ],
-      );
-    });
+          [
+            id,
+            reportId,
+            shareTokenHash(token),
+            encryptShareToken(token),
+            passwordHash,
+            passwordEnc,
+            expiresAt,
+            createdAt,
+          ],
+        );
+      },
+    );
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -230,7 +242,10 @@ export async function createReportShare(input: {
 }
 
 /** 删除分享授权来源，仅使这个分享签发的访问能力立即失效。 */
-export async function revokeReportShare(userId: string, shareId: string): Promise<void> {
+export async function revokeReportShare(
+  userId: string,
+  shareId: string,
+): Promise<void> {
   const deleted = await db.query(
     `DELETE FROM report_shares s USING reports r
       WHERE r.id = s.report_id AND r.user_id = $1 AND s.id = $2`,
@@ -416,9 +431,7 @@ export async function listSharesBySlug(
 }
 
 /** 按属主列出其全部报告的全部分享 */
-export async function listAllShares(
-  userId: string,
-): Promise<
+export async function listAllShares(userId: string): Promise<
   (OwnerShare & {
     report_title: string;
     report_slug: string;
@@ -522,7 +535,10 @@ export async function incrementShareView(token: string) {
 
 // viewCount 防刷：同一 IP 对同一 token 1 小时内只计 1 次浏览，
 // 使用数据库固定窗口保证多实例口径一致。
-export async function shouldCountView(token: string, ip: string): Promise<boolean> {
+export async function shouldCountView(
+  token: string,
+  ip: string,
+): Promise<boolean> {
   return (
     await consumeSharedRateLimit("share-view", `${token}:${ip}`, 1, 60 * 60)
   ).allowed;
@@ -534,7 +550,8 @@ export function shareStatus(row: {
   disabled_at?: Date | null;
 }): "active" | "expired" | "paused" {
   if (row.disabled_at) return "paused";
-  if (row.expires_at && row.expires_at.getTime() <= Date.now()) return "expired";
+  if (row.expires_at && row.expires_at.getTime() <= Date.now())
+    return "expired";
   return "active";
 }
 
@@ -583,7 +600,18 @@ export async function recordUnlockFailure(
     : { ok: true };
 }
 
-export async function clearUnlockRate(token: string, ip: string): Promise<void> {
+export async function clearUnlockRate(
+  token: string,
+  ip: string,
+): Promise<void> {
   // 只清 token+IP 粒度的准入桶；其他地址的真实失败记录继续保留。
   await clearSecurityFailures("share-unlock-attempt", `${token}:${ip}`);
+}
+
+export async function getSharingImpact(reportId: string) {
+  const result = await db.query<{ links: number; boards: number }>(
+    "SELECT (SELECT COUNT(*)::int FROM report_shares WHERE report_id=$1) AS links, (SELECT COUNT(*)::int FROM share_board_items WHERE report_id=$1) AS boards",
+    [reportId],
+  );
+  return result.rows[0];
 }

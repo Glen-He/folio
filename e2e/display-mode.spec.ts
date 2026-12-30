@@ -122,7 +122,8 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   const response = await upload;
   expect(response.status()).toBe(200);
   const { slug } = await response.json() as { slug: string };
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(new RegExp("/view/" + slug + "$"));
+  await page.goto("/home");
   const websiteLink = page.locator(`a[href="/view/${slug}"]`);
   await expect(websiteLink.getByText("网页", { exact: true })).toBeVisible();
   await expect(websiteLink).toHaveAttribute("target", "_blank");
@@ -154,7 +155,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   const saved = page.waitForResponse((response) => response.url().endsWith(`/api/reports/${slug}`) && response.request().method() === "PATCH");
   await page.getByRole("button", { name: "保存修改" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(new RegExp("/view/" + slug + "$"));
 
   const share = await createReportShare({ userEmail: "owner@example.test", userId: fixture.userId, slug, passwordProtected: true, requestedPasscode: "A7B2" });
   const board = await createShareBoard(fixture.userId, "网页发布面板", await hashSharePassword("C3D4"), encryptSharePasscode("C3D4"), null, slug);

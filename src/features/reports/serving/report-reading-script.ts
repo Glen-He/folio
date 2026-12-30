@@ -1,8 +1,13 @@
 // 与审阅桥共用章节、分页与相机定位。只有主动跳转才保存返回点，滚轮滚动只更新进度。
 export const reportReadingScript = String.raw`
-  var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0;
-  // 只记录版本内的结构序号和相对位置。标题仅供本机命名，搜索框内容不序列化。
-  function landmarks(root){return controls(root,"article.hit,details:not(.hit > details),tbody > tr,figure,h3,[_echarts_instance_]").filter(function(e){return !e.closest("dialog,template")})}
+  var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0,autoRestoreEpoch=0;
+  // 在同文档内解除首帧隐藏，使浏览器按正常渲染树重绘当前滚动视口，无需外部隐藏 iframe。
+  function revealDocument(){
+    if(window.__surgeRestoreTimer){clearTimeout(window.__surgeRestoreTimer);window.__surgeRestoreTimer=0}
+    document.documentElement.removeAttribute("data-surge-restoring");
+  }
+  // 优先定位阅读区内有稳定编号的条目，普通内容记录版本内的结构序号。
+  function landmarks(root){return controls(root,"[data-entry-key],article.hit,details:not(.hit > details),tbody > tr,figure,h3,[_echarts_instance_]").filter(function(e){return !e.closest("dialog,template")})}
   function landmark(root){
     var best=null,distance=Infinity;
     landmarks(root).forEach(function(el,i){
@@ -10,10 +15,13 @@ export const reportReadingScript = String.raw`
       var r=el.getBoundingClientRect();if(!r.height||r.bottom<=0||r.top>=innerHeight)return;
       var score=Math.abs(r.top-innerHeight*.28);
       if(r.top<innerHeight*.28&&r.bottom>innerHeight*.28)score=0;
+      // 筛选到单行后，附近的标题不能抢走分享目标。上下边缘刚露出的行除外。
+      const key=el.closest("[data-entry-key]")?.dataset.entryKey;
+      if(key&&r.bottom>=innerHeight*.15&&r.top<=innerHeight*.75)score-=innerHeight;
       if(score>=distance)return;
       distance=score;
       var title=el.querySelector("summary,figcaption,th,td")||el;
-      best={index:i,offset:Math.round(r.top),name:(title.innerText||"").replace(/\s+/g," ").trim().slice(0,36)};
+      best={key,index:i,offset:Math.round(r.top),name:(title.innerText||"").replace(/\s+/g," ").trim().slice(0,36)};
     });
     return best;
   }
@@ -32,6 +40,14 @@ export const reportReadingScript = String.raw`
     if(document.readyState==="loading")return;
     var y=Math.round(scrollY()),index=0,top=0;
     if(jumped)readingScrollStart=null;
+    // 手动滚回栈顶返回点附近且页面状态一致时，说明读者已回到原处，自动清理该返回点。
+    if(!jumped&&!restored&&readingScrollStart!==null&&returnPoints.length){
+      var topPoint=returnPoints.at(-1);
+      if(topPoint&&Math.abs(y-topPoint.y)<=120&&Math.abs(y-readingScrollStart)>=200&&sameViewState(snapshotPosition(),topPoint)){
+        returnPoints.pop();
+        readingScrollStart=null;
+      }
+    }
     // 从主动滚动的起点算净位移，往返查看同段不累计路程。
     var scrollScreens=readingScrollStart===null?null:Math.abs(y-readingScrollStart)/Math.max(1,innerHeight);
     var atEnd=y>0&&y+innerHeight>=document.documentElement.scrollHeight-2;
@@ -41,21 +57,23 @@ export const reportReadingScript = String.raw`
       if(r.height){index=i;top=Math.round(r.top+y)}
     }
     var target=landmark(readingRoot(index));
-    emit({type:"reading-position",position:{label:target?.name,y:y,sectionIndex:index,offset:y-top,state:readingState(readingRoot(index),target)},jumped:!!jumped,restored:!!restored,scrollScreens:scrollScreens,depth:returnPoints.length});
+    var searches=searchInputs(readingRoot(index)).slice(0,32).map(function(e){return e.value.length<=240?e.value:""});
+    emit({type:"reading-position",position:{searches:searches,label:target?.name,y:y,sectionIndex:index,offset:y-top,state:readingState(readingRoot(index),target)},jumped:!!jumped,restored:!!restored,scrollScreens:scrollScreens,depth:returnPoints.length});
   }
-  // 自由输入的筛选词只用于本次返回，不进入分享链接、讲解标记或续读记录。
+  function searchInputs(root){return controls(root,'input[type="search"]').filter(function(e){return !e.closest("dialog")})}
   var pagerSel=".pages,.catalog-pages", groupSel=".segments,[role=group]:has(>button[data-value][aria-pressed])";
   function controls(root,sel){return Array.from(root.querySelectorAll(sel)).filter(function(el){return !isOwnNode(el)})}
   function readingRoot(i){var h=headings[i];return h&&findEnclosingCard(h.el)||document.body}
   function filtersOf(root,local){
-    return {sort:window.reportUI?.sortState?.(root),
+    return {widgets:window.reportUI?.capture?.(root),sort:window.reportUI?.sortState?.(root),
       s:controls(root,"select").map(function(s){return s.selectedIndex}),
       g:controls(root,groupSel).map(function(g){return controls(g,"button[aria-pressed]").findIndex(function(b){return b.getAttribute("aria-pressed")==="true"})}),
-      q:local?controls(root,'input[type="search"]').map(function(e){return e.value}):[]};
+      q:local?searchInputs(root).map(function(e){return e.value}):[]};
   }
   function readingState(root,anchor){
-    var data={...filtersOf(root,false),a:anchor?[anchor.index,anchor.offset]:undefined,
+    var data={...filtersOf(root,false),key:anchor?.key,a:anchor?[anchor.index,anchor.offset]:undefined,
       p:controls(root,pagerSel).map(function(b){return parsePagerSpan(b)?.page||1}),
+      open:controls(root,"[data-entry-key] > details[open]").map(d=>d.parentElement.dataset.entryKey),
       d:controls(root,"details").flatMap(function(d,i){return d.open?[i]:[]})};
     var target=viewerNodes(root).find(function(v){var r=v.getBoundingClientRect();return r.height&&r.bottom>0&&r.top<innerHeight});
     if(target){
@@ -84,49 +102,71 @@ export const reportReadingScript = String.raw`
       var j=data?data.s[i]:0;
       if(s.options[j]&&s.selectedIndex!==j){s.selectedIndex=j;s.dispatchEvent(new Event("change",{bubbles:true}))}
     });
-    controls(root,'input[type="search"]').forEach(function(e,i){
+    // 先展开所属组件，再填入本机查询。输入事件会重置分页，最后恢复组件的页码。
+    const widgets=data?.widgets;
+    window.reportUI?.restore?.(root,widgets);
+    let searched=false;
+    searchInputs(root).forEach(function(e,i){
       var q=data?(data.q[i]??""):"";
-      if(typeof q==="string"&&e.value!==q){e.value=q;e.dispatchEvent(new Event("input",{bubbles:true}))}
+      if(typeof q==="string"&&e.value!==q){searched=true;e.value=q;e.dispatchEvent(new Event("input",{bubbles:true}))}
     });
+    if(searched&&widgets)window.reportUI?.restore?.(root,widgets);
   }
-  function afterReadingLayout(epoch,fn){
-    var frames=0;
-    function settle(){
-      if(epoch!==readingEpoch)return;
-      if(++frames>=4)fn();else requestAnimationFrame(settle);
+  function afterReadingLayout(epoch,fn,maxWaitMs){
+    var frames=0,done=false,timer=0;
+    function run(){
+      if(done)return;
+      done=true;
+      if(timer){clearTimeout(timer);timer=0}
+      if(epoch===readingEpoch)fn();
     }
+    function settle(){
+      if(done||epoch!==readingEpoch){if(timer){clearTimeout(timer);timer=0}return}
+      if(++frames>=4)run();else requestAnimationFrame(settle);
+    }
+    if(maxWaitMs)timer=setTimeout(run,maxWaitMs);
     requestAnimationFrame(settle);
   }
   ["wheel","touchstart","pointerdown"].forEach(function(event){
-    window.addEventListener(event,function(){readingEpoch++},{passive:true,capture:true});
+    window.addEventListener(event,function(){
+      var cancelledAuto=autoRestoreEpoch&&autoRestoreEpoch===readingEpoch;
+      readingEpoch++;
+      if(cancelledAuto){autoRestoreEpoch=0;revealDocument();readingPosition(false,true)}
+    },{passive:true,capture:true});
   });
   function restoreReading(pos,automatic){
     readingScrollStart=null;
     var root=readingRoot(pos.sectionIndex),data=readState(pos.state),h=headings[pos.sectionIndex];
     clearCameraRestoreTimers();
     var epoch=++readingEpoch;
+    autoRestoreEpoch=automatic?epoch:0;
     var anchor=null;
     if(data){
-      setFilters(root,{...data,q:[]});
+      var local=Array.isArray(pos.searches)&&pos.searches.length<=32&&pos.searches.every(function(t){return typeof t==="string"&&t.length<=240});
+      setFilters(root,{...data,q:local?pos.searches:[]});
       data.p.forEach(function(page,i){restorePageState(root,page,i)});
       if(Array.isArray(data.a)&&Number.isInteger(data.a[0])&&Number.isFinite(data.a[1])&&Math.abs(data.a[1])<50000){
-        anchor=landmarks(root)[data.a[0]];
+        anchor=data.key?window.reportUI?.locate?.(data.key):landmarks(root)[data.a[0]];
+        if(data.key&&anchor&&!local)flashReading(anchor);
         if(anchor&&!anchor.getClientRects().length)revealPage(anchor);
       }
-      controls(root,"details").forEach(function(d,i){d.open=data.d.includes(i)});
+      controls(root,"details").forEach(function(d,i){d.open=d.parentElement?.hasAttribute("data-entry-key")&&Array.isArray(data.open)?data.open.includes(d.parentElement.dataset.entryKey):data.d.includes(i)});
     }
     function align(){
       if(epoch!==readingEpoch)return;
       window.scrollTo({top:Math.max(0,anchor?.getClientRects().length?docRectOf(anchor).top-data.a[1]:h&&pos.sectionIndex>0?docRectOf(h.el).top+pos.offset:pos.y),behavior:"instant"});
       scheduleReading();
     }
-    align();
-    // 主动从头阅读后可能立即返回，先同步位置，不能等到下一次滚动上报。
-    if(!automatic)readingPosition(false);
+    // 续读只在布局稳定后滚动一次，随后立刻在同文档内显露正文；手动跳转立即记录，便于直接返回。
+    if(!automatic){align();revealDocument();readingPosition(false)}
     function finish(){
       if(epoch!==readingEpoch)return;
       align();
-      if(automatic)readingPosition(false,true);
+      if(automatic){
+        autoRestoreEpoch=0;
+        revealDocument();
+        readingPosition(false,true);
+      }
       var c=data?.c;
       if(Array.isArray(c)&&Number.isInteger(c[0])&&c[0]>=0&&Array.isArray(c[1])&&c[1].length===8&&c[1].every(Number.isFinite)&&typeof c[2]==="string")
         restoreCameraViewIn(root,{viewerIndex:c[0],cameraView:c[1],cameraMode:c[2]},true);
@@ -136,11 +176,11 @@ export const reportReadingScript = String.raw`
       if(automatic&&document.fonts?.status==="loading"){
         Promise.race([document.fonts.ready,new Promise(function(resolve){setTimeout(resolve,350)})]).then(finish,finish);
       }else finish();
-    });
+    },automatic?300:0);
   }
   function resetSection(index){
     if(!headings[index])return;
-    rememberPosition();
+    var beforeSnap=snapshotPosition();
     var root=readingRoot(index),before=scrollY(),epoch=readingEpoch;
     setFilters(root,null);
     controls(root,pagerSel).forEach(function(_,i){restorePageState(root,1,i)});
@@ -150,6 +190,10 @@ export const reportReadingScript = String.raw`
     afterReadingLayout(epoch,function(){
       var r=docRectOf(root);
       window.scrollTo({top:Math.min(before,Math.max(r.top-16,r.top+r.height-innerHeight)),behavior:"instant"});
+      var afterSnap=snapshotPosition();
+      if(Math.abs(afterSnap.y-beforeSnap.y)>=160||!sameViewState(beforeSnap,afterSnap)){
+        commitReturnPoint(beforeSnap,false);
+      }
       scheduleReading();
     })
   }
@@ -157,6 +201,8 @@ export const reportReadingScript = String.raw`
     var root=findEnclosingCard(node)||node.closest(".card,section")||document.body;
     function hidden(){return !!node.closest("[hidden]")||!node.getClientRects().length}
     if(!hidden())return true;
+    const entry=node.closest("[data-entry-key]");
+    if(entry&&window.reportUI?.locate?.(entry.dataset.entryKey)&&!hidden())return true;
     var bars=controls(root,pagerSel);
     if(!bars.length)return false;
     setFilters(root,null);
@@ -169,11 +215,37 @@ export const reportReadingScript = String.raw`
     }
     return !hidden();
   }
-  var findQuery="",findIndex=-1,findStyle,findTimer,findOrigin=null,findActive=false,landingY=null;
+  function flashReading(node){
+    const previous=node.style.outline;
+    node.style.outline="2px solid var(--accent, Highlight)";
+    setTimeout(function(){node.style.outline=previous},1800);
+  }
+  function jumpElement(node){
+    if(!node)return false;
+    for(let parent=node;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
+    revealPage(node);
+    node.scrollIntoView({block:"center",behavior:"instant"});
+    flashReading(node);
+    return true;
+  }
+  function openRecord(id){
+    if(!id)return false;
+    const source=document.getElementById(id);
+    if(source?.matches("template[data-report-source]"))return window.reportUI?.openSource?.(id);
+    return jumpElement(window.reportUI?.locate?.(id));
+  }
+  // 快览沿用实际定位。片段只在当前预览框读取，不写入浏览进度。
+  window.addEventListener("load",function(){
+    const hash=new URLSearchParams(location.hash.slice(1));
+    if(!hash.has("quick"))return;
+    if(hash.has("find"))revealSearch(hash.get("find").slice(0,120),0,false,Number(hash.get("hit")));
+    else openRecord(hash.get("entry")||hash.get("source"));
+  },{once:true});
+  var findRows=[],findQuery="",findIndex=-1,findStyle,findTimer,findOrigin=null,findActive=false,landingY=null;
   function findResult(current,total){
     var changed=findOrigin&&returnPoints.at(-1)===findOrigin&&
       JSON.stringify(findOrigin.filters)!==JSON.stringify(filtersOf(document.body,true));
-    emit({type:"find-result",current:current,total:total,filtersChanged:!!changed});
+    emit({type:"find-result",current:current,total:total,filtersChanged:!!changed,rows:findRows.slice(0,40)});
   }
   // 首页命中允许停留核对。离开附近才收起，折返时取消计时。
   function updateLanding(){
@@ -188,7 +260,7 @@ export const reportReadingScript = String.raw`
     findStyle?.remove();
   }
   function revealSearch(text,step,interactive,hit){
-    clearFind();
+    clearFind();findRows=[];
     var needle=normText(text).toLowerCase();
     findActive=!!interactive;
     if(!needle){
@@ -200,7 +272,7 @@ export const reportReadingScript = String.raw`
     var nodes=[],content="",node,block;
     while((node=walk.nextNode())){
       var p=node.parentElement;
-      if(!p||isOwnNode(p)||p.closest("script,style,noscript,template,select,textarea,iframe,canvas,[aria-hidden=true]"))continue;
+      if(!p||isOwnNode(p)||p.closest("dialog,[data-dynamic-table],script,style,noscript,template,select,textarea,iframe,canvas,[aria-hidden=true]"))continue;
       var hidden=p.closest("[hidden]");
       if(hidden&&!hidden.closest(".card,section,article")?.querySelector(pagerSel)&&!hidden.parentElement?.closest(".card,section")?.querySelector(pagerSel))continue;
       var next=p.closest("p,div,h1,h2,h3,h4,h5,h6,section,article,li,tr,td,th,summary,details,header,footer,button");
@@ -212,16 +284,49 @@ export const reportReadingScript = String.raw`
     var pattern=needle.split(/\s+/).map(function(s){return s.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&")}).join("\\s+");
     var matches=Array.from(content.matchAll(new RegExp(pattern,"gi")));
     function locate(index){for(var i=nodes.length-1;i>=0;i--)if(nodes[i].at<=index)return nodes[i]}
+
+    if(interactive){
+      let at=0;
+      findRows=matches.map(m=>{
+        while(nodes[at+1]&&nodes[at+1].at<=m.index)at++;
+        const parent=nodes[at].node.parentElement;
+        const head=parent.closest(".card")?.querySelector("h2");
+        const section=head?normText(head.textContent).slice(0,28):parent.closest("table")?"表格":"正文";
+        return (section+" · "+normText(content.slice(Math.max(0,m.index-12),m.index+40))).slice(0,120)
+      });
+      const records=[];
+      for(const t of document.querySelectorAll("template[data-report-source],template[data-report-entry]")){
+        const name=t.dataset.name||"",code=t.dataset.sourceId||"";
+        const value=normText(code+" "+name+" "+t.content.textContent);
+        const i=value.toLowerCase().indexOf(needle);
+        if(i<0)continue;
+        const label=t.hasAttribute("data-report-entry")?"条目":"来源";
+        const rank=window.reportUI?.rank?.([needle],code,name)??3;
+        records.push({id:t.id,rank:rank,label:(label+" · "+value.slice(Math.max(0,i-12),i+60)).slice(0,120)});
+      }
+      records.sort((a,b)=>a.rank-b.rank);
+      const first=records.filter(r=>r.rank<=1),last=records.slice(first.length);
+      matches.unshift(...first);matches.push(...last);
+      findRows.unshift(...first.map(r=>r.label));findRows.push(...last.map(r=>r.label));
+    }
     if(!matches.length){findQuery=needle;findResult(0,0);return}
     if(findIndex<0||findQuery!==needle||!step){
-      if(!findOrigin||returnPoints.at(-1)!==findOrigin){
-        rememberPosition();
+      if(interactive&&(!findOrigin||returnPoints.at(-1)!==findOrigin)){
+        rememberPosition(true);
         findOrigin=returnPoints.at(-1);
       }
       findIndex=Number.isInteger(hit)&&hit>=0&&hit<matches.length?hit:0;
     }else findIndex=(findIndex+step+matches.length)%matches.length;
     findQuery=needle;
     var match=matches[findIndex];
+    if(match.id){
+      // 输入时不弹来源或展开条目，确认结果后再跳转。
+      if(interactive&&!step&&!Number.isInteger(hit)){
+        findIndex=-1;findResult(0,matches.length);return;
+      }
+      if(!openRecord(match.id))return findResult(0,matches.length);
+      findResult(findIndex+1,matches.length);return;
+    }
     var first=locate(match.index),last=locate(match.index+match[0].length-1);
     var parent=first.node.parentElement;
     for(var el=parent;el;el=el.parentElement)if(el.tagName==="DETAILS"&&!el.querySelector("summary")?.contains(parent))el.open=true;
@@ -272,12 +377,23 @@ export const reportReadingScript = String.raw`
       e.preventDefault();emit({type:"open-find"});
     }
   });
+  window.addEventListener("keydown",function(e){
+    if(e.defaultPrevented||state.enabled||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||root?.activeElement||
+       document.querySelector('dialog[open],[data-interaction=active],[role=combobox][aria-expanded=true]')||
+       e.target.closest?.("input,select,textarea,[contenteditable],button,a,summary"))return;
+    if(/^[0-9]$/.test(e.key)||["Enter","Escape","Backspace"].includes(e.key))emit({type:"chapter-key",key:e.key});
+  });
   function scheduleReading(){
     if(readingTimer)return;
     readingTimer=setTimeout(function(){readingTimer=null;readingPosition(false)},140);
   }
-  function rememberPosition(){
-    if(landingY!==null)clearFind();
+  function sameViewState(a,b){
+    if(JSON.stringify(a.filters)!==JSON.stringify(b.filters))return false;
+    if(a.pages.length!==b.pages.length||a.pages.some(function(p,i){return p[0]!==b.pages[i][0]||p[1]!==b.pages[i][1]||p[2]!==b.pages[i][2]}))return false;
+    if(a.details.length!==b.details.length||a.details.some(function(d,i){return d[0]!==b.details[i][0]||d[1]!==b.details[i][1]}))return false;
+    return true;
+  }
+  function snapshotPosition(){
     var point={filters:filtersOf(document.body,true),x:scrollX(),y:scrollY(),pages:[],details:[],cameras:[]};
     document.querySelectorAll(".pages,.catalog-pages").forEach(function(bar){
       var page=parsePagerSpan(bar);
@@ -295,10 +411,24 @@ export const reportReadingScript = String.raw`
       if(!camera.cameraView)return;
       point.cameras.push([root,camera]);
     });
+    return point;
+  }
+  function commitReturnPoint(point,force){
+    if(landingY!==null)clearFind();
+    var last=returnPoints.at(-1);
+    if(!force&&last&&Math.abs(last.y-point.y)<80&&sameViewState(last,point)){
+      ++readingEpoch;
+      readingPosition(false);
+      return false;
+    }
     returnPoints.push(point);
     if(returnPoints.length>20)returnPoints.shift();
     ++readingEpoch;
     readingPosition(true);
+    return true;
+  }
+  function rememberPosition(force){
+    return commitReturnPoint(snapshotPosition(),force);
   }
   function returnToReading(){
     clearFind();findOrigin=null;findIndex=-1;
@@ -335,6 +465,116 @@ export const reportReadingScript = String.raw`
   window.addEventListener("click",function(e){
     if(!e.isTrusted||e.ctrlKey||e.metaKey||isOwnNode(e.target))return;
     var link=e.target.closest?.('a[href^="#"],[data-jump],[data-scroll-to],[data-target^="#"]');
-    if(link&&link.getAttribute("href")!=="#")rememberPosition();
+    if(!link||link.matches('[data-source-key],[data-source-url],[aria-haspopup="dialog"]'))return;
+    var href=link.getAttribute("href")||link.getAttribute("data-target")||"";
+    if(href==="#")return;
+    if(href.startsWith("#")){
+      var id=href.slice(1);
+      try{id=decodeURIComponent(id)}catch{}
+      var target=document.getElementById(id);
+      if(!target||target.tagName==="TEMPLATE")return;
+      if(target.getClientRects().length&&!target.closest("details:not([open])")&&Math.abs(docRectOf(target).top-scrollY())<160)return;
+    }
+    rememberPosition();
   },true);
+
+  // 演讲模式桥接：仅在启用演示/聚焦/激光追踪时低开销同步坐标、滚动、聚焦模块探测与卡片翻页。
+  var presentState={active:false,trackPointer:false,trackScroll:false,ptrRaf:0,scrRaf:0,lastPtr:null};
+  function presentCards(){
+    var cards=Array.from(document.querySelectorAll(".page > .card, .wrap > .card, main > .card")).filter(function(c){return !c.hidden&&c.getBoundingClientRect().height>20});
+    if(cards.length)return cards;
+    return headings.map(function(h){return h.el});
+  }
+  function currentCardIndex(cards){
+    var y=scrollY();
+    if(y<=10)return 0;
+    if(y+innerHeight>=document.documentElement.scrollHeight-2)return cards.length-1;
+    var cur=0,threshold=Math.min(120,innerHeight*0.18);
+    for(var i=0;i<cards.length;i++){
+      if(cards[i].getBoundingClientRect().top<=threshold)cur=i;else break;
+    }
+    return cur;
+  }
+  function emitPresentCards(){
+    var cards=presentCards();
+    if(!cards.length){emit({type:"presentation-cards",current:0,total:0});return}
+    emit({type:"presentation-cards",current:currentCardIndex(cards),total:cards.length});
+  }
+  function stepPresentCard(delta,index){
+    var cards=presentCards();
+    if(!cards.length)return;
+    var cur=currentCardIndex(cards);
+    var next=Number.isInteger(index)?index:cur+(delta||0);
+    next=Math.max(0,Math.min(cards.length-1,next));
+    var r=docRectOf(cards[next]);
+    var targetTop=Math.max(0,r.top-26);
+    if(Math.abs(targetTop-scrollY())>=160)rememberPosition();
+    window.scrollTo({top:targetTop,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    emit({type:"presentation-cards",current:next,total:cards.length});
+  }
+  function probeFocusTarget(x,y){
+    var list=document.elementsFromPoint?document.elementsFromPoint(x,y):[];
+    var selectors=[".viewer-layout",".view-layout",".v3d",".chart",".table-wrap","figure",".metrics",".report-work-summary",".panel",".explanation","details",".card"];
+    var found=null;
+    for(var s=0;s<selectors.length&&!found;s++){
+      for(var i=0;i<list.length;i++){
+        var el=list[i];
+        if(!el||isOwnNode(el)||el.closest("dialog,[data-surge-report-header]"))continue;
+        var match=el.closest(selectors[s]);
+        if(!match||isOwnNode(match)||match.closest("dialog,[data-surge-report-header]"))continue;
+        var r=match.getBoundingClientRect();
+        if(r.width>=48&&r.height>=32&&r.bottom>0&&r.top<innerHeight){found=r;break}
+      }
+    }
+    var pad=6;
+    emit({
+      type:"focus-target",
+      rect:found?{
+        left:Math.max(0,Math.round(found.left-pad)),
+        top:Math.max(0,Math.round(found.top-pad)),
+        right:Math.min(innerWidth,Math.round(found.right+pad)),
+        bottom:Math.min(innerHeight,Math.round(found.bottom+pad))
+      }:null,
+      scrollX:Math.round(scrollX()),
+      scrollY:Math.round(scrollY())
+    });
+  }
+  function setPresentation(active,trackPointer,trackScroll){
+    presentState.active=!!active;
+    presentState.trackPointer=!!trackPointer;
+    presentState.trackScroll=!!trackScroll;
+    if(presentState.active)document.documentElement.setAttribute("data-surge-presenting","");
+    else document.documentElement.removeAttribute("data-surge-presenting");
+    emit({type:"present-scroll",x:Math.round(scrollX()),y:Math.round(scrollY())});
+    if(presentState.active)emitPresentCards();
+  }
+  window.addEventListener("pointermove",function(e){
+    if(!presentState.trackPointer)return;
+    presentState.lastPtr={x:e.clientX,y:e.clientY,altKey:e.altKey,shiftKey:e.shiftKey};
+    if(presentState.ptrRaf)return;
+    presentState.ptrRaf=requestAnimationFrame(function(){
+      presentState.ptrRaf=0;
+      if(presentState.lastPtr&&presentState.trackPointer)emit({type:"present-pointer",...presentState.lastPtr});
+    });
+  },{passive:true});
+  window.addEventListener("scroll",function(){
+    if(!presentState.trackScroll&&!presentState.active)return;
+    if(presentState.scrRaf)return;
+    presentState.scrRaf=requestAnimationFrame(function(){
+      presentState.scrRaf=0;
+      if(presentState.trackScroll)emit({type:"present-scroll",x:Math.round(scrollX()),y:Math.round(scrollY())});
+      if(presentState.active)emitPresentCards();
+    });
+  },{passive:true});
+  function forwardPresentKey(e,kind){
+    if(!presentState.active||e.isComposing||e.defaultPrevented||root?.activeElement)return;
+    if(e.target?.closest?.("input,textarea,select,[contenteditable]")||document.querySelector("dialog[open]"))return;
+    var k=e.key;
+    if(kind==="up"&&k!=="Alt")return;
+    if(kind==="down"&&!["Escape","ArrowLeft","ArrowRight","PageUp","PageDown","Alt","[","]","?","/","v","V","l","L","p","P","s","S","e","E","b","B","f","F","z","Z"].includes(k))return;
+    if(kind==="down"&&["ArrowLeft","ArrowRight","PageUp","PageDown"].includes(k)&&!e.altKey&&!e.metaKey&&!e.ctrlKey)e.preventDefault();
+    emit({type:"present-key",key:k,shiftKey:e.shiftKey,metaKey:e.metaKey,ctrlKey:e.ctrlKey,altKey:e.altKey,kind:kind});
+  }
+  window.addEventListener("keydown",function(e){forwardPresentKey(e,"down")});
+  window.addEventListener("keyup",function(e){forwardPresentKey(e,"up")});
 `;

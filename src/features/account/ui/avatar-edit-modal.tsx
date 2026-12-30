@@ -5,6 +5,7 @@ import Cropper, { type Area } from "react-easy-crop";
 import "react-easy-crop/react-easy-crop.css";
 import { IconCamera } from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
   ACCEPTED_AVATAR_TYPES,
   AVATAR_MAX_SOURCE_BYTES,
@@ -258,7 +259,7 @@ export function AvatarEditModal({
             </button>
           )}
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="action-pair">
           <button
             type="button"
             disabled={busy}
@@ -274,7 +275,10 @@ export function AvatarEditModal({
               onClick={() => void handleSave()}
               className="btn-primary"
             >
-              {busy ? "保存中…" : "保存"}
+              <StableButtonLabel
+                active={busy ? "保存中…" : "保存"}
+                states={["保存", "保存中…"]}
+              />
             </button>
           ) : (
             <button

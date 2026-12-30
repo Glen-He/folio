@@ -13,6 +13,9 @@ export const REPORT_HEADER_ROLES = {
   "space-1": "gap",
   "space-4": "padding",
   "font-weight-medium": "font-weight",
+  "font-weight-bold": "font-weight",
   "font-size-body": "font-size",
   "line-height-body": "line-height",
+  "font-size-page-title": "font-size",
+  "line-height-page-title": "line-height",
 } as const;

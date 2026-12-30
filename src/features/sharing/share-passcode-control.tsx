@@ -21,7 +21,7 @@ export function SharePasscodeControl({
       {/* 方框本身不是开关：只有右侧小开关（含四周 6px 余量）可点、是小手，行内文字与空白保持箭头 */}
       <div
         data-testid="share-passcode-control"
-        className="flex h-[var(--field-height-row)] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3"
+        className="flex h-[var(--field-height-row)] w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3"
       >
         <span className="min-w-0 truncate type-input text-[var(--text-primary)]">{stateText}</span>
         <ToggleSwitch

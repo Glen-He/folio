@@ -256,7 +256,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   });
   expect(patchMetaRes.status()).toBe(200);
 
-  // 5. 作者工作台 /view/[slug]：显示「审阅」「分享」「返回」，绝不显示「下载」，owner cap 调 /download 404
+  // 5. 作者工作台 /view/[slug]：顶栏显示「分享」「返回」（审阅已收敛至右下角底栏），绝不显示「下载」，owner cap 调 /download 404
   await page.goto(`/view/${v1.slug}`);
   const ownerFrame = page.frameLocator("iframe.report-frame");
   await expect(ownerFrame.locator("#marker")).toHaveText("snapshot-v2");
@@ -274,7 +274,6 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
       }));
     });
   expect(ownerActions).toEqual([
-    { action: "review", text: "审阅", height: 36 },
     { action: "share", text: "分享", height: 36 },
     { action: "back", text: "返回", height: 36 },
   ]);
@@ -336,15 +335,14 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
         height: Math.round(b.getBoundingClientRect().height),
       }));
     });
-  expect(shareActions).toHaveLength(2);
-  expect(shareActions[0]).toMatchObject({ action: "review", text: "审阅", height: 36 });
-  expect(shareActions[1]).toMatchObject({
+  expect(shareActions).toHaveLength(1);
+  expect(shareActions[0]).toMatchObject({
     action: "download",
     text: "下载",
     height: 36,
   });
-  expect(shareActions[1].title).toBe("");
-  expect(shareActions[1].label).toContain(`v2 · ${v2.snapshotId}`);
+  expect(shareActions[0].title).toBe("");
+  expect(shareActions[0].label).toContain(`v2 · ${v2.snapshotId}`);
   if (SCREENSHOT_DIR) {
     await visitorPage.screenshot({ path: path.join(SCREENSHOT_DIR, "share-single.png") });
   }
@@ -430,11 +428,10 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
         };
       });
     });
-  expect(boardActions).toHaveLength(3);
-  expect(boardActions[0]).toMatchObject({ action: "review", text: "审阅", height: 36 });
-  expect(boardActions[1]).toMatchObject({ action: "download", text: "下载", height: 36 });
-  expect(boardActions[2]).toMatchObject({ action: "back", text: "返回", height: 36 });
-  expect(boardActions[1].x).toBeLessThan(boardActions[2].x);
+  expect(boardActions).toHaveLength(2);
+  expect(boardActions[0]).toMatchObject({ action: "download", text: "下载", height: 36 });
+  expect(boardActions[1]).toMatchObject({ action: "back", text: "返回", height: 36 });
+  expect(boardActions[0].x).toBeLessThan(boardActions[1].x);
   if (SCREENSHOT_DIR) {
     await visitorPage.screenshot({ path: path.join(SCREENSHOT_DIR, "share-board-item.png") });
   }

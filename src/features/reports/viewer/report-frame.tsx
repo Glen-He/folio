@@ -46,9 +46,7 @@ function FramedReport({
   bridgeToken,
   downloadUrl,
   downloadTitle,
-  reviewEnabled = false,
-  reviewOpen = false,
-  onToggleReview,
+  resumeOnLoad = false,
   onReviewEvent,
   reviewChannelRef,
 }: {
@@ -57,9 +55,7 @@ function FramedReport({
   bridgeToken: string;
   downloadUrl?: string;
   downloadTitle?: string;
-  reviewEnabled?: boolean;
-  reviewOpen?: boolean;
-  onToggleReview?: () => void;
+  resumeOnLoad?: boolean;
   onReviewEvent?: (event: ReviewIframeEvent) => void;
   reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {
@@ -104,8 +100,6 @@ function FramedReport({
           theme,
           title: header.querySelector(".rpt-sys-title")?.textContent?.trim() || title,
           share,
-          review: reviewEnabled,
-          reviewOpen,
           download: Boolean(downloadUrl),
           downloadTitle: downloadTitle || "",
           backLabel: back?.textContent?.trim() || "",
@@ -113,7 +107,7 @@ function FramedReport({
       },
       "*",
     );
-  }, [downloadTitle, downloadUrl, reviewEnabled, reviewOpen, title]);
+  }, [downloadTitle, downloadUrl, title]);
 
   // 审阅面板展开状态变化时，同步更新 iframe 顶栏按钮外观。
   useEffect(() => {
@@ -175,8 +169,6 @@ function FramedReport({
       ) {
         if (headerAction.action === "share") {
           window.dispatchEvent(new Event(REPORT_SHARE_REQUEST_EVENT));
-        } else if (headerAction.action === "review") {
-          onToggleReview?.();
         } else if (headerAction.action === "download" && downloadUrl) {
           const link = document.createElement("a");
           link.href = downloadUrl;
@@ -224,7 +216,6 @@ function FramedReport({
     clearPdfReadyTimer,
     downloadUrl,
     onReviewEvent,
-    onToggleReview,
     sendReportHeaderConfig,
     src,
   ]);
@@ -261,6 +252,7 @@ function FramedReport({
       <iframe
         ref={iframeRef}
         src={src}
+        name={resumeOnLoad ? "surge-resume" : undefined}
         title={title}
         sandbox={REPORT_SANDBOX_TOKENS}
         allow="clipboard-write; fullscreen"
@@ -339,9 +331,7 @@ export function ReportFrame(props: {
   displayMode: DisplayMode;
   downloadUrl?: string;
   downloadTitle?: string;
-  reviewEnabled?: boolean;
-  reviewOpen?: boolean;
-  onToggleReview?: () => void;
+  resumeOnLoad?: boolean;
   onReviewEvent?: (event: ReviewIframeEvent) => void;
   reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {

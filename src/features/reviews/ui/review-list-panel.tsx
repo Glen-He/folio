@@ -135,7 +135,7 @@ export function ReviewListPanel({
           reviews.some((r) => r.unlocked && r.openCount > 0) && (
             <button
               type="button"
-              className="flex w-full items-center justify-between type-label text-[var(--accent-text)]"
+              className="btn-action w-full justify-between"
               onClick={onQueue}
             >
               全部待处理{" "}
@@ -172,17 +172,9 @@ export function ReviewListPanel({
             <p className="mt-3 type-subtitle text-[var(--text-primary)]">
               暂无审阅记录
             </p>
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="btn-primary mt-5"
-            >
-              <IconPlus className="h-4 w-4" />
-              新建审阅
-            </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             {reviews.map((item) => {
               const verdictMeta = REVIEW_VERDICT_META[item.verdict];
               const lastSeen = seenMap[item.code];
@@ -193,13 +185,13 @@ export function ReviewListPanel({
                 (lastSeen === undefined || updatedMs > lastSeen + 1000);
               return (
                 <article key={item.id} className="review-list-card">
-                  <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => onSelectReview(item)}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {hasUnread && (
                           <span
                             className="review-unread-dot"
@@ -292,13 +284,13 @@ export function ReviewListPanel({
                         onCopyError={() =>
                           toast.error(REVIEW_CLIENT_FALLBACK_COPY.copyFailed)
                         }
-                        className="btn-pill-sm"
+                        className="btn-pill-sm btn-pill-sunken"
                       />
                       <button
                         type="button"
                         aria-label={`进入「${reviewLabel(item, reviews)}」`}
                         onClick={() => onSelectReview(item)}
-                        className="review-icon-btn !h-7 !w-7"
+                        className="review-icon-btn review-icon-sm"
                       >
                         <IconChevronRight className="h-[16px] w-[16px]" />
                       </button>
@@ -340,7 +332,8 @@ export function ReviewListPanel({
                 if (e.key === "Enter") handleConfirmCreate();
               }}
               placeholder="例如：陈明、林静"
-              className="input"
+              aria-invalid={Boolean(formError && !title.trim())}
+              className={`input ${formError && !title.trim() ? "input-error" : ""}`}
             />
           </div>
 

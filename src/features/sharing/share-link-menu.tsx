@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ActionMenu } from "@/shared/ui/action-menu";
 import {
+  IconExternalLink,
   IconLink,
   IconMoreHorizontal,
   IconSliders,
@@ -43,11 +44,13 @@ export function LinkConfirmation({
 
 export function ShareLinkMenu({
   busy,
+  previewHref,
   onRevoke,
   onRotate,
   onSettings,
 }: {
   busy: boolean;
+  previewHref?: string;
   onRevoke: () => void;
   onRotate?: () => void;
   onSettings?: () => void;
@@ -69,7 +72,7 @@ export function ShareLinkMenu({
         aria-expanded={!!anchor}
         disabled={busy}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className={`grid shrink-0 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-hover)] ${onSettings ? "size-6" : "size-[var(--control-height-compact)]"}`}
+        className="grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
       >
         <IconMoreHorizontal className="size-4" />
       </button>
@@ -79,6 +82,29 @@ export function ShareLinkMenu({
           label="链接操作"
           close={() => setAnchor(null)}
         >
+          {previewHref ? (
+            <a
+              href={previewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              className="action-menu-item"
+              onClick={() => setAnchor(null)}
+            >
+              <IconExternalLink />
+              访客预览
+            </a>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              disabled
+              className="action-menu-item"
+            >
+              <IconExternalLink />
+              访客预览
+            </button>
+          )}
           {onSettings ? (
             <button
               type="button"

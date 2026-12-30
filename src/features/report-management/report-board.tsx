@@ -5,11 +5,15 @@ import { QuickLook } from "./quick-look";
 import { Toolbar, ReportList } from "./report-center";
 import { EmptyState } from "./board/empty-state";
 import type { ReportCardView } from "@/features/reports/data/report-cards";
-import { remainingTerms } from "@/features/reports/data/report-query";
+import {
+  remainingTerms,
+  reportRank,
+  type ReportMatch,
+} from "@/features/reports/data/report-query";
 
 type Results = {
   query: string;
-  matches: Record<string, string[]>;
+  matches: Record<string, ReportMatch[]>;
   partial: boolean;
 };
 export function ReportBoard({
@@ -47,7 +51,8 @@ export function ReportBoard({
         setPending(value.pending && total > 0);
         setTag(value.tag);
         if (Number.isFinite(value.y)) setRestore(value.y);
-      } catch {} finally {
+      } catch {
+      } finally {
         setReady(true);
       }
     });
@@ -101,7 +106,14 @@ export function ReportBoard({
       (!tag || r.tag === tag) &&
       (!q || !remainingTerms(r, q).length || result?.matches[r.slug]),
   );
-  const list = pending ? scope.filter((r) => r.openReviewCount) : scope;
+  if (q)
+    scope.sort(
+      (a, b) =>
+        reportRank(a, q, result?.matches[a.slug]?.[0]) -
+        reportRank(b, q, result?.matches[b.slug]?.[0]),
+    );
+  const pendingReports = scope.filter((r) => r.openReviewCount);
+  const list = pending ? pendingReports : scope;
   useLayoutEffect(() => {
     if (restore === null || (q && !result)) return;
     const top = restore;
@@ -123,27 +135,21 @@ export function ReportBoard({
         title="工作汇报系统"
         actions={actions}
         meta={
-          <div className="mt-2 type-body tabular-nums text-[var(--text-secondary)]">
+          <div className="mt-2 flex items-center gap-1 type-body tabular-nums text-[var(--text-secondary)]">
             <span aria-live="polite">
-              {filtered
-                ? q && !result
-                  ? "搜索中…"
-                  : "找到 " + list.length + " 份汇报"
-                : "共 " + reports.length + " 份汇报"}
+              {q && !result ? "搜索中…" : "共 " + scope.length + " 份汇报"}
             </span>
             {total > 0 && (
               <>
                 {" "}
                 ·{" "}
                 <button
-                  className="text-[var(--accent-text)] hover:underline"
+                  className="btn-action"
+                  disabled={!pending && !pendingReports.length}
                   aria-pressed={pending}
                   onClick={() => setPending(!pending)}
                 >
-                  {pending
-                    ? "显示全部"
-                    : scope.filter((r) => r.openReviewCount).length +
-                      " 份待处理"}
+                  {pendingReports.length + " 份待处理"}
                 </button>
               </>
             )}
@@ -175,14 +181,19 @@ export function ReportBoard({
             <div role="status" className="mt-4 text-center type-caption">
               部分正文暂时无法检索{" "}
               <button
-                className="text-[var(--accent-text)]"
+                className="btn-action type-control-sm"
                 onClick={() => setRetry((v) => v + 1)}
               >
                 重试
               </button>
             </div>
           )}
-          <QuickLook reports={list} account={account} />
+          <QuickLook
+            query={q}
+            matches={result?.matches}
+            reports={list}
+            account={account}
+          />
           <ReportList
             reports={filtered ? list : reports}
             filtered={filtered}

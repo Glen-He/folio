@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { IconMonitor, IconSmartphone } from "@/shared/ui/icons";
 import type { AccountSessionSummary } from "@/features/account/account-sessions";
 import { clearGuestClientState } from "@/features/auth/guest/guest-session-client";
@@ -236,9 +237,6 @@ export function SessionsManager({
               <p className="mt-3 type-subtitle text-[var(--text-primary)]">
                 暂无其他活跃设备
               </p>
-              <p className="mt-1 type-caption text-[var(--text-secondary)]">
-                当前账号仅在本台设备保持登录
-              </p>
             </div>
           ) : (
             <div className="settings-card">
@@ -328,7 +326,10 @@ export function SessionsManager({
             onClick={() => void confirmAction()}
             className="btn-danger"
           >
-            {busy ? "退出中…" : "确认退出"}
+            <StableButtonLabel
+              active={busy ? "退出中…" : "确认退出"}
+              states={["确认退出", "退出中…"]}
+            />
           </button>
         </div>
       </Modal>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { reportTerms } from "./data/report-query";
 import type { ReportCardView } from "@/features/reports/data/report-cards";
-import { tagTextColor } from "@/features/reports/tag-colors";
+import { tagSurfaceColor, tagTextColor } from "@/features/reports/tag-colors";
 
 /** 纯展示卡片：属主页和公开分享面板共用，公开端不会带入任何管理操作。 */
 export function ReportCardLink({
@@ -59,7 +59,7 @@ export function ReportCardLink({
       draggable={false}
       role={draggable ? "link" : undefined}
       aria-roledescription={draggable ? "可排序汇报" : undefined}
-      className={`flex h-[208px] flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] transition-[box-shadow] duration-200 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover/report-card:shadow-[var(--shadow-card-hover)] ${
+      className={`flex h-[208px] select-none flex-col justify-between overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)] transition-[box-shadow] duration-200 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover/report-card:shadow-[var(--shadow-card-hover)] ${
         draggable
           ? "report-card-touch-activator cursor-grab active:cursor-grabbing"
           : ""
@@ -74,7 +74,7 @@ export function ReportCardLink({
               "max-w-[46%] truncate rounded-full px-3 py-0.5 type-badge"
             }
             style={{
-              backgroundColor: report.tagColor,
+              backgroundColor: tagSurfaceColor(report.tagColor),
               color: tagTextColor(report.tagColor),
             }}
           >

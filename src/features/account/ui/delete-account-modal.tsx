@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { showGuestOtpFromResponse } from "@/features/auth/guest/guest-otp-store";
 import { applyOtpRetry, useOtpCooldown } from "@/features/auth/use-otp-cooldown";
 import { OtpSendField } from "@/features/auth/otp-send-field";
@@ -126,7 +127,10 @@ function DeleteAccountDialog({
           disabled={loading || !isOtpCode(otp)}
           className="btn-danger"
         >
-          {loading ? "提交中…" : "申请删除"}
+          <StableButtonLabel
+            active={loading ? "提交中…" : "申请删除"}
+            states={["申请删除", "提交中…"]}
+          />
         </button>
       </div>
     </Modal>

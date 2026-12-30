@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { inviteLinkFragment } from "@/features/auth/invite-link";
 import type { InviteSummary } from "@/features/auth/registration-invites";
 
@@ -173,20 +174,18 @@ export function InvitationManager({
                     onClick={() => void mutate(invite ? "PATCH" : "POST")}
                     className="btn-pill"
                   >
-                    {busy ? "生成中…" : invite ? "重新生成" : "生成"}
+                    <StableButtonLabel
+                      active={busy ? "生成中…" : invite ? "重新生成" : "生成"}
+                      states={[invite ? "重新生成" : "生成", "生成中…"]}
+                    />
                   </button>
                 </div>
               </div>
             )}
           </div>
-          {error && (
-            <p
-              role="alert"
-              className="mt-2 pl-1 type-caption text-[var(--danger-text)]"
-            >
-              {error}
-            </p>
-          )}
+          <p role="alert" className="mt-2 pl-1 field-message">
+            {error}
+          </p>
         </section>
 
         {/* ── 板块 2：邀请统计 ── */}
@@ -203,26 +202,6 @@ export function InvitationManager({
               <div className="settings-row-control">
                 <span className="type-label tabular-nums text-[var(--text-primary)]">
                   {invite?.useCount ?? 0} 人
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ── 板块 3：活动与奖励（为后续邀请激励活动预留清晰落位）── */}
-        <section>
-          <h2 className="settings-group-title">活动与奖励</h2>
-          <div className="settings-card">
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <h3 className="settings-row-title">邀请活动奖励</h3>
-                <p className="settings-row-desc">
-                  当前暂未开放活动奖励；已累计人数会长期保留，后续开放活动时自动计入。
-                </p>
-              </div>
-              <div className="settings-row-control">
-                <span className="type-caption text-[var(--text-secondary)]">
-                  暂未开放
                 </span>
               </div>
             </div>
@@ -267,7 +246,10 @@ export function InvitationManager({
             onClick={() => void revoke()}
             className="btn-danger"
           >
-            {busy ? "撤销中…" : "确认撤销"}
+            <StableButtonLabel
+              active={busy ? "撤销中…" : "确认撤销"}
+              states={["确认撤销", "撤销中…"]}
+            />
           </button>
         </div>
       </Modal>

@@ -241,7 +241,12 @@ describe("renderReportDoc", () => {
     const stylePos = out.indexOf("scrollbar-width:none");
     expect(stylePos).toBeGreaterThan(headPos);
     expect(stylePos).toBeLessThan(out.indexOf("</head>"));
-    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}");
+    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}html[data-surge-restoring] body,html[data-surge-restoring] body *{visibility:hidden!important}");
+    const restoreGateScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
+      .find((body) => body.includes("surge-resume"));
+    expect(restoreGateScript).toBeDefined();
+    expect(() => new Script(restoreGateScript!)).not.toThrow();
+    expect(out.indexOf("surge-resume")).toBeLessThan(out.indexOf("</head>"));
     expect(out).not.toContain("__surgeReportHeight");
     expect(out).toContain("data-surge-report-header");
     const headerScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
@@ -259,6 +264,9 @@ describe("renderReportDoc", () => {
     expect(reviewScript).toBeDefined();
     expect(() => new Script(reviewScript!)).not.toThrow();
     expect(out).toContain("data-surge-review-layer");
+    expect(out).toContain('cmd.type==="scroll-top"');
+    expect(out).toContain('cmd.type==="reveal-document"');
+    expect(out).toContain("revealDocument()");
   });
 
   it("在报告脚本之前注入 PDF 桥接，拦截下载链接与 iframe 预览", () => {

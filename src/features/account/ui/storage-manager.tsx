@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
 import { IconDocument } from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { OtpCodeInput } from "@/features/auth/otp-code-input";
 import {
   formatStoragePercent,
@@ -173,28 +175,17 @@ export function StorageManager({
           <div className="settings-group-header settings-group-header-flush">
             <h2 className="settings-group-title">空间占用明细</h2>
             {items.length > 1 && (
-              <div
-                className="storage-sort-track"
-                role="group"
-                aria-label="排序方式"
-              >
-                <button
-                  type="button"
-                  aria-pressed={sortMode === "size"}
-                  onClick={() => setSortMode("size")}
-                  className="storage-sort-btn"
-                >
-                  按占用大小
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={sortMode === "date"}
-                  onClick={() => setSortMode("date")}
-                  className="storage-sort-btn"
-                >
-                  按日期
-                </button>
-              </div>
+              <SegmentedControl
+                value={sortMode}
+                onChange={setSortMode}
+                ariaLabel="排序方式"
+                size="compact"
+                surface="canvas"
+                options={[
+                  { value: "size", label: "按占用大小" },
+                  { value: "date", label: "按日期" },
+                ]}
+              />
             )}
           </div>
 
@@ -206,9 +197,6 @@ export function StorageManager({
               />
               <p className="mt-3 type-subtitle text-[var(--text-primary)]">
                 暂无已发布的汇报
-              </p>
-              <p className="mt-1 type-caption text-[var(--text-secondary)]">
-                暂无汇报
               </p>
               <div className="mt-5">
                 <Link href="/new-report" className="btn-pill-primary">
@@ -224,7 +212,7 @@ export function StorageManager({
                     <div className="settings-row-title-line">
                       <Link
                         href={`/view/${item.slug}`}
-                        className="settings-row-title truncate transition-colors hover:text-[var(--accent-text)]"
+                        className="settings-row-title truncate transition-colors title-action"
                       >
                         {item.title}
                       </Link>
@@ -267,7 +255,7 @@ export function StorageManager({
           <>
             <p className="type-body text-[var(--text-body)]">
               即将删除{" "}
-              <span className="font-semibold">「{pending.title}」</span>
+              <span className="font-medium text-[var(--text-primary)]">「{pending.title}」</span>
               （释放{" "}
               <span className="tabular-nums">
                 {formatStorageSize(pending.sizeBytes)}
@@ -276,7 +264,7 @@ export function StorageManager({
             </p>
             <p className="mt-4 type-caption text-[var(--text-secondary)]">
               请输入验证码{" "}
-              <span className="inline-flex items-center font-semibold tabular-nums text-[var(--text-primary)]">
+              <span className="inline-flex items-center font-medium tabular-nums text-[var(--text-primary)]">
                 {code}
                 <CopyIconButton
                   text={code}
@@ -296,7 +284,8 @@ export function StorageManager({
               placeholder="输入上方 6 位验证码"
               autoComplete="off"
               aria-label="删除汇报验证码"
-              className="mt-2 h-[40px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3 type-input tabular-nums tracking-[0.2em] text-[var(--text-primary)] outline-none transition-colors placeholder:tracking-normal focus:border-[var(--accent)]"
+              aria-invalid={Boolean(error)}
+              className={`input input-row mt-2 tabular-nums tracking-[0.2em] placeholder:tracking-normal ${error ? "input-error" : ""}`}
             />
             <p
               role="alert"
@@ -319,7 +308,10 @@ export function StorageManager({
                 disabled={!confirmed || deleting}
                 className="btn-danger"
               >
-                {deleting ? "删除中…" : "删除"}
+                <StableButtonLabel
+                  active={deleting ? "删除中…" : "删除"}
+                  states={["删除", "删除中…"]}
+                />
               </button>
             </div>
           </>

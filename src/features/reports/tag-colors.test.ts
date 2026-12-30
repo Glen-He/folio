@@ -4,6 +4,7 @@ import {
   TAG_PALETTE,
   isTagColor,
   requireTagColor,
+  tagSurfaceColor,
   tagSwatchColor,
   tagTextColor,
 } from "@/features/reports/tag-colors";
@@ -28,7 +29,7 @@ describe("标签色板", () => {
     }
     for (const { name, bg, text } of TAG_PALETTE) {
       expect(
-        (luminance(bg) + 0.05) / (luminance(text) + 0.05),
+        (luminance(tagSurfaceColor(bg)) + 0.05) / (luminance(text) + 0.05),
         name,
       ).toBeGreaterThanOrEqual(4.5);
     }
@@ -56,11 +57,12 @@ describe("标签色板", () => {
     expect(tagTextColor(blue.bg)).toBe(blue.text);
     expect(tagSwatchColor(blue.bg)).toBe(blue.swatch);
 
-    const brown = TAG_PALETTE.find((c) => c.name === "Brown")!;
-    expect(brown.bg).toBe("#F3E8DD");
+    const teal = TAG_PALETTE.find((c) => c.name === "Teal")!;
+    expect(teal.bg).toBe("#F3E8DD");
     expect(isTagColor("#F3E8DD")).toBe(true);
     expect(isTagColor("#F1F5F9")).toBe(false);
-    expect(tagTextColor(brown.bg)).toBe(brown.text);
-    expect(tagSwatchColor(brown.bg)).toBe("#B88154");
+    expect(tagTextColor(teal.bg)).toBe(teal.text);
+    expect(tagSurfaceColor(teal.bg)).toBe("#CCF4F1");
+    expect(tagSwatchColor(teal.bg)).toBe("#22B8AE");
   });
 });

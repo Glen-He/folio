@@ -4,6 +4,7 @@ import { LinkConfirmation } from "./share-link-menu";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import { SharePasscodeControl } from "@/features/sharing/share-passcode-control";
@@ -151,7 +152,7 @@ export function ShareSettingsModal({
           <span className="mb-2 block type-label">访问状态</span>
           {/* 方框本身不是开关：只有右侧小开关（含四周 6px 余量）可点、是小手，
               行内文字与空白保持默认箭头且点击无效。与「访问保护」「暂停公开访问」同一形态 */}
-          <div className="flex h-[40px] w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
+          <div className="flex h-[var(--field-height-row)] w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
             <span className="min-w-0 truncate type-input text-[var(--text-primary)]">
               {disabled ? "已暂停" : "允许公开访问"}
             </span>
@@ -168,7 +169,7 @@ export function ShareSettingsModal({
         </div>
       </div>
 
-      <div className="mt-4 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] p-3">
+      <div className="mt-4 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-3">
         <div className="flex flex-wrap gap-2">
           {confirmRotation && (
             <LinkConfirmation
@@ -186,7 +187,10 @@ export function ShareSettingsModal({
             disabled={busy}
             className="btn-action type-control-sm"
           >
-            {rotating ? "更换中…" : "更换链接"}
+            <StableButtonLabel
+              active={rotating ? "更换中…" : "更换链接"}
+              states={["更换链接", "更换中…"]}
+            />
           </button>
         </div>
       </div>
@@ -194,8 +198,8 @@ export function ShareSettingsModal({
       <p role="alert" className="mt-2 field-message">
         {error}
       </p>
-      <div className="mt-4 flex justify-end gap-2.5">
-        <button type="button" onClick={onClose} className="btn-secondary">
+      <div className="action-pair mt-4">
+        <button type="button" onClick={onClose} disabled={busy} className="btn-secondary">
           取消
         </button>
         <button
@@ -204,7 +208,10 @@ export function ShareSettingsModal({
           disabled={saving}
           className="btn-primary"
         >
-          {saving ? "保存中…" : "保存设置"}
+          <StableButtonLabel
+            active={saving ? "保存中…" : "保存设置"}
+            states={["保存设置", "保存中…"]}
+          />
         </button>
       </div>
     </Modal>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReviewUnread } from "./review-unread";
 import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
 import {
   useCallback,
@@ -7,13 +8,19 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
 import { showReviewUndo } from "./review-undo";
 import { ReviewChapterMenu } from "./review-chapter-menu";
 import { ReviewQueue } from "./review-queue";
-import { ReadingTools, type ReadingHandle } from "./reading-tools";
+import {
+  ReadingTools,
+  readingStorageKey,
+  savedReadingPosition,
+  type ReadingHandle,
+} from "./reading-tools";
 import { reviewMarkColor } from "./review-mark-color";
 import type { DisplayMode } from "@/features/reports/display-mode";
 import {
@@ -102,6 +109,7 @@ type HistoryEntry =
     };
 
 const MAX_HISTORY = 40;
+const subscribeNoop = () => () => {};
 function withItems(
   review: ReviewDetailView,
   items: ReviewItemView[],
@@ -315,10 +323,22 @@ export function ReportReviewViewer({
   initialOpenDrawer?: boolean;
 }) {
   const readingRef = useRef<ReadingHandle>(null);
-  const [readingReady, setReadingReady] = useState(false);
-  const revealReading = useCallback(() => setReadingReady(true), []);
+  const [readingRestored, setReadingRestored] = useState(false);
+  const revealReading = useCallback(() => setReadingRestored(true), []);
   const skipResume = Boolean(initialReviewCode || initialOpenDrawer);
-  const restoring = displayMode === "frame" && !skipResume && !readingReady;
+  const hydrated = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
+  const storageKey = readingStorageKey(revisionId, isOwner);
+  // 仅在客户端首次确定本机是否存在续读进度，无续读时直接以正常可见态挂载 iframe。
+  const frameMode = useMemo<"pending" | "direct" | "resume">(() => {
+    if (displayMode !== "frame" || skipResume) return "direct";
+    if (!hydrated) return "pending";
+    return savedReadingPosition(storageKey) ? "resume" : "direct";
+  }, [displayMode, skipResume, hydrated, storageKey]);
+  const restoring = frameMode === "resume" && !readingRestored;
   const [sectionIndex, setSectionIndex] = useState(0);
   const [canReturn, setCanReturn] = useState(false);
   const returnLeft = useRef<number[]>([]);
@@ -349,15 +369,22 @@ export function ReportReviewViewer({
   const [queueSection, setQueueSection] = useState("");
   const inQueue = mode.kind === "list" && queue !== null;
   const queueGeneration = useRef(0);
-  async function openQueue() {
+  const [queueOrigin, setQueueOrigin] = useState<{
+    id: string;
+    top: number;
+  } | null>(null);
+  async function openQueue(reset = true) {
     const generation = ++queueGeneration.current;
     const request = ++detailRequest.current;
     const targets = reviews.filter((r) => r.unlocked && r.openCount > 0);
     const rows: ReviewDetailView[] = [];
     let failed = false;
-    setQueueSearch("");
-    setQueueSection("");
-    setActiveItemId(null);
+    if (reset) {
+      setQueueOrigin(null);
+      setQueueSearch("");
+      setQueueSection("");
+      setActiveItemId(null);
+    }
     setQueue(null);
     setListLoading(true);
     for (let i = 0; i < targets.length; i += 4) {
@@ -696,6 +723,8 @@ export function ReportReviewViewer({
       if (request !== detailRequest.current) return;
       if (!res.ok) {
         toast.error(res.error);
+        pendingFocusItemIdRef.current = null;
+        setQueue((all) => all?.filter((r) => r.code !== code) ?? null);
         setMode({ kind: "list" });
         syncUrlReviewParam(null);
         return;
@@ -709,6 +738,7 @@ export function ReportReviewViewer({
       setQuery({ ...initialQuery(isOwner), order: preferredOrder.current });
       clearHistory();
       if (res.data.status === "locked") {
+        setQueue((all) => all?.filter((r) => r.code !== code) ?? null);
         setDraftAnchor(null);
         setDraftBody("");
         setSelectedShapeIndex(null);
@@ -1104,6 +1134,11 @@ export function ReportReviewViewer({
   const currentIndex = visibleItems.length ? Math.max(0, selectedIndex) : -1;
   const currentItemId = visibleItems[currentIndex]?.id ?? null;
   const selectedItemId = selectedIndex >= 0 ? activeItemId : null;
+  const unread = useReviewUnread(
+    mode.kind === "detail" ? mode.review : null,
+    isOwner,
+    drawerVisible ? selectedItemId : null,
+  );
   if (mode.kind === "detail" && activeItemId && selectedIndex < 0) {
     setActiveItemId(null);
     if (!draftAnchor) setSelectedShapeIndex(null);
@@ -1632,12 +1667,21 @@ export function ReportReviewViewer({
           setCanReturn(event.depth > 0);
           readingRef.current?.receive(event);
           break;
+        case "chapter-key":
+        case "find-page":
         case "talk-step":
+        case "source-missing":
+        case "preflight-result":
         case "find-result":
         case "open-find":
         case "close-find":
         case "reading-enter":
         case "reading-dismiss":
+        case "present-pointer":
+        case "present-scroll":
+        case "focus-target":
+        case "presentation-cards":
+        case "present-key":
           readingRef.current?.receive(event);
           break;
         case "ready":
@@ -1902,14 +1946,27 @@ export function ReportReviewViewer({
     clearHistory();
     setTool("pointer");
     setPendingExit(null);
-    setQueue(null);
+    // 从汇总临时打开的记录在返回时合并最新回复、解决状态和删除结果。
+    const origin = queueOrigin;
+    const leaving = modeRef.current;
+    if (action === "back-to-list" && origin && leaving.kind === "detail") {
+      setQueue(
+        (all) =>
+          all?.map((r) =>
+            r.code === leaving.review.code ? leaving.review : r,
+          ) ?? null,
+      );
+    } else {
+      setQueue(null);
+      setQueueOrigin(null);
+    }
     queueGeneration.current++;
     if (action === "close-drawer") {
       if (modeRef.current.kind === "new") setMode({ kind: "list" });
       setDrawerOpen(false);
     } else {
       setMode({ kind: "list" });
-      setActiveItemId(null);
+      setActiveItemId(origin?.id ?? null);
       syncUrlReviewParam(null);
       void loadList({ silent: true });
     }
@@ -2255,6 +2312,7 @@ export function ReportReviewViewer({
     setReply(null);
     setEditingItemId(null);
     removeStoredDraft(draftStorageKey);
+    setQueue((all) => all?.filter((r) => r.code !== mode.review.code) ?? null);
     setMode({ kind: "list" });
     setDraftAnchor(null);
     setDraftBody("");
@@ -2312,6 +2370,13 @@ export function ReportReviewViewer({
   });
 
   function sendReadingCommand(cmd: ReviewParentCommand) {
+    if (
+      cmd.type === "scroll-section" &&
+      cmd.sectionIndex >= 0 &&
+      cmd.sectionIndex < sections.length
+    ) {
+      setSectionIndex(cmd.sectionIndex);
+    }
     if (cmd.type === "return-position" && canvasPaneRef.current) {
       canvasPaneRef.current.scrollTo({
         left: returnLeft.current.pop() ?? 0,
@@ -2358,6 +2423,8 @@ export function ReportReviewViewer({
           index={sectionIndex}
           back={canReturn}
           skipResume={skipResume}
+          reviewOpen={drawerOpen}
+          onToggleReview={handleToggleDrawer}
           revealReading={revealReading}
           send={sendReadingCommand}
         />
@@ -2382,21 +2449,21 @@ export function ReportReviewViewer({
           }
         }}
       >
-        <main className="report-viewer-shell" inert={restoring}>
+        <main className="report-viewer-shell">
           {headerSlot}
-          <ReportFrame
-            displayMode={displayMode}
-            src={src}
-            title={title}
-            bridgeToken={bridgeToken}
-            downloadUrl={downloadUrl}
-            downloadTitle={downloadTitle}
-            reviewEnabled={displayMode === "frame"}
-            reviewOpen={drawerOpen}
-            onToggleReview={handleToggleDrawer}
-            onReviewEvent={handleIframeEvent}
-            reviewChannelRef={channelRef}
-          />
+          {frameMode !== "pending" && (
+            <ReportFrame
+              displayMode={displayMode}
+              src={src}
+              title={title}
+              bridgeToken={bridgeToken}
+              downloadUrl={downloadUrl}
+              downloadTitle={downloadTitle}
+              resumeOnLoad={frameMode === "resume"}
+              onReviewEvent={handleIframeEvent}
+              reviewChannelRef={channelRef}
+            />
+          )}
         </main>
 
         {/* 网页发布模式（bare）保持原文零注入，在右上角提供极轻审阅入口支持整篇批注 */}
@@ -2425,6 +2492,7 @@ export function ReportReviewViewer({
           hasDraft={draftAnchor !== null}
           onToolChange={setTool}
           onToggleShowMarks={() => setShowMarks((s) => !s)}
+          onExitReview={handleToggleDrawer}
           onColorChange={(nextColor) => {
             setColor(nextColor);
             storePref("color", nextColor);
@@ -2569,9 +2637,10 @@ export function ReportReviewViewer({
                 selectSection={setQueueSection}
                 selected={currentItemId}
                 select={handleSelectItem}
-                open={(code, id) => {
+                initialTop={queueOrigin?.top}
+                open={(code, id, top) => {
+                  setQueueOrigin({ id, top });
                   pendingFocusItemIdRef.current = id;
-                  setQueue(null);
                   void openReviewByCode(code);
                 }}
                 resolve={(code, id) =>
@@ -2580,7 +2649,7 @@ export function ReportReviewViewer({
                 close={requestCloseDrawer}
                 back={requestBackToList}
                 failed={queueFailed}
-                retry={() => void openQueue()}
+                retry={() => void openQueue(false)}
               />
             )}
             {mode.kind === "list" && !inQueue && (
@@ -2660,6 +2729,15 @@ export function ReportReviewViewer({
 
             {(mode.kind === "detail" || mode.kind === "new") && (
               <ReviewDetailPanel
+                unread={unread}
+                onCompare={(item) => {
+                  setActiveItemId(item.id);
+                  setSelectedShapeIndex(null);
+                  channelRef.current?.send({
+                    type: "focus-item",
+                    itemId: item.id,
+                  });
+                }}
                 chapterMenu={toolbarVisible ? null : chapterMenu}
                 reportTitle={title}
                 review={mode.kind === "detail" ? mode.review : null}
@@ -2678,6 +2756,7 @@ export function ReportReviewViewer({
                     preferredOrder.current = v.order;
                     storePref("order", v.order);
                   }
+                  if (v.unread && !query.unread) setStatusFilter("all");
                   setQuery(v);
                 }}
                 onStep={stepVisibleItem}
@@ -2699,6 +2778,7 @@ export function ReportReviewViewer({
                 draftBody={draftBody}
                 useInlineCanvasComposer={useInlineCanvasComposer}
                 submittingItem={submittingItem}
+                fromQueue={!!queueOrigin}
                 onBack={requestBackToList}
                 onClose={requestCloseDrawer}
                 onToggleShowMarks={() => setShowMarks((s) => !s)}

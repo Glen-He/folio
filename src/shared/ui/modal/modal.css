@@ -12,7 +12,7 @@ html:has(.security-modal),
      而非 100dvh（iOS 上 dvh 不响应键盘），保证键盘弹出时内容可完整滚读 */
   max-height: calc(100% - 32px);
   background: var(--surface);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-dialog);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
@@ -56,12 +56,21 @@ html:has(.security-modal),
   min-height: 0;
 }
 
-/* 多步骤 Modal 按最长步骤预留紧凑高度，切换后只在 body 内滚动，避免底部大段空洞。 */
-.security-modal-body-step {
-  min-height: 316px;
+/* 含贴底独立滚动列表的弹窗去掉外层底留白，把缓冲留白放进列表内容底部，消除裁切线下方的空白死区。 */
+.security-modal-body-flush {
+  padding-bottom: 0;
 }
 
-/* 账号安全的多步骤内容共用稳定骨架：顶部步骤条与表单自然衔接，操作区贴底。 */
+/* 多步骤 Modal 按最长步骤预留紧凑高度，切换后只在 body 内滚动，避免底部大段空洞。 */
+.security-modal-body-step {
+  min-height: min(256px, calc(100dvh - 108px));
+}
+
+.security-modal-body-step .field-error {
+  min-height: var(--line-height-caption);
+}
+
+/* 账号安全的多步骤内容共用稳定骨架：验证方式与表单自然衔接，操作区贴底。 */
 .security-step {
   display: flex;
   min-height: 100%;
@@ -87,100 +96,6 @@ html:has(.security-modal),
   text-align: center;
 }
 
-/* 轻量步骤指示器：24px 圆点 + 辅助文字档位 + 细连接线 */
-.step-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-
-.step-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.step-dot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  font-weight: var(--font-weight-medium);
-  flex-shrink: 0;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
-}
-
-.step-dot-current,
-.step-dot-done {
-  background: var(--accent);
-  color: var(--text-on-fill);
-}
-
-.step-dot-todo {
-  background: var(--control-bg);
-  color: var(--text-secondary);
-}
-
-.step-label {
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  font-weight: var(--font-weight-medium);
-  white-space: nowrap;
-}
-
-.step-label-current {
-  color: var(--accent-text);
-}
-
-.step-label-done {
-  color: var(--text-primary);
-}
-
-.step-label-todo {
-  color: var(--text-secondary);
-}
-
-.step-line {
-  flex: 1 0 10px;
-  min-width: 10px;
-  height: 1px;
-  background: var(--border-control);
-}
-
-.step-line-done {
-  background: var(--accent-border);
-}
-
-/* 当前绑定邮箱等轻量信息行 */
-.info-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
-}
-
-.info-card-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
 /* 密码强度：三条小 bar + 文字 */
 .pw-strength {
   display: flex;
@@ -197,7 +112,7 @@ html:has(.security-modal),
 .pw-bar {
   width: 24px;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--control-hover);
   transition: background-color 0.2s ease;
 }
@@ -213,59 +128,13 @@ html:has(.security-modal),
   visibility: hidden;
 }
 
-/* 验证方式选择：桌面双列小卡，手机单列 */
-.verify-methods {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.verify-method {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 116px;
-  padding: 16px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-control);
-  background: var(--surface);
-  text-align: left;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.verify-method:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-}
-
-.verify-method-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
-  color: var(--text-primary);
-  margin-bottom: 10px;
-  flex-shrink: 0;
-}
-
-@media (max-width: 480px) {
-  .verify-methods {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 640px) {
   .security-modal {
     --modal-inset: var(--space-5);
     width: calc(100vw - 24px);
     /* 同桌面：相对容器（= 可见视口），iOS 键盘弹出时 dvh 不收缩 */
     max-height: calc(100% - 24px);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-dialog);
   }
 
   .security-modal-wide {
@@ -278,6 +147,10 @@ html:has(.security-modal),
 
   .security-modal-body {
     padding-block: var(--space-4) 22px;
+  }
+
+  .security-modal-body-flush {
+    padding-bottom: 0;
   }
 
   .security-modal-body-step {

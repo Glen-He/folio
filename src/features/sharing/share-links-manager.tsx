@@ -1,10 +1,15 @@
+"use client";
 import { SharePurpose } from "./share-purpose";
 import { expiryLabel } from "./share-expiry";
-import { ShareListViewport } from "./share-list-viewport";
+import {
+  applyShareFilter,
+  ShareGroup,
+  type ShareFilterState,
+} from "./share-filters";
 import type { DisplayMode } from "@/features/reports/display-mode";
 import Link from "next/link";
 import { IconExternalLink } from "@/shared/ui/icons";
-import { shareStatus } from "@/features/sharing/report-share";
+
 import { ShareManagementEmptyState } from "@/features/sharing/share-management-empty-state";
 import { ShareRowActions } from "@/features/sharing/share-row-actions";
 
@@ -14,7 +19,7 @@ export type ManagedShareLink = {
   note: string;
   passcode: string | null;
   expires_at: Date | null;
-  disabled_at: Date | null;
+  status: "active" | "expired" | "paused";
   view_count: number;
   created_at: Date;
   report_title: string;
@@ -67,26 +72,35 @@ const STATUS_LABEL = {
   paused: "已暂停",
 } as const;
 
-/** 每份汇报使用一张固定尺寸卡片，链接数量变化只影响卡片内的滚动列表。 */
-export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
-  const reports = groupShares(rows);
+export function ShareLinksManager({
+  rows,
+  filter,
+}: {
+  rows: ManagedShareLink[];
+  filter: ShareFilterState;
+}) {
+  const { list, searching } = applyShareFilter(
+    rows,
+    filter,
+    (r) => [r.report_title, r.note, r.report_slug],
+    (r) => STATUS_LABEL[r.status],
+    (r) => r.expires_at?.toISOString() ?? null,
+  );
+  const reports = groupShares(list);
 
   return (
-    <section>
-      <div className="mb-5">
-        <h2 className="type-section-title tracking-[-0.01em]">分享链接</h2>
-      </div>
-
-      {reports.length === 0 ? (
+    <section aria-label="链接列表">
+      {rows.length > 0 && !reports.length ? (
+        <p className="type-caption text-[var(--text-secondary)]">
+          没有匹配的链接
+        </p>
+      ) : reports.length === 0 ? (
         <ShareManagementEmptyState
           title="还没有分享链接"
           hint="在汇报的「分享」中生成链接"
         />
       ) : (
-        <div
-          data-share-links-grid
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6"
-        >
+        <div data-share-links-grid className="grid grid-cols-1 gap-5">
           {reports.map((report) => {
             const viewCount = report.shares.reduce(
               (total, share) => total + Number(share.view_count),
@@ -100,8 +114,7 @@ export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
                 key={report.report_slug}
                 data-share-link-card
                 data-report-slug={report.report_slug}
-                className="flex min-w-0 flex-col rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] px-[22px] py-5 shadow-[var(--shadow-card)] md:px-[30px]"
-                style={{ height: 280, minHeight: 280, maxHeight: 280 }}
+                className="flex min-w-0 flex-col rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] px-[22px] py-5 shadow-[var(--shadow-card)] md:px-[30px]"
               >
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
@@ -109,7 +122,7 @@ export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
                       href={href}
                       target={newTab ? "_blank" : undefined}
                       rel={newTab ? "noopener noreferrer" : undefined}
-                      className="block truncate type-card-title hover:text-[var(--accent-text)]"
+                      className="block w-fit max-w-full break-words type-card-title title-action"
                     >
                       {report.report_title}
                     </Link>
@@ -122,11 +135,24 @@ export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
                       网页
                     </span>
                   )}
+                  <div className="shrink-0">
+                    <Link
+                      href={href}
+                      target={newTab ? "_blank" : undefined}
+                      rel={newTab ? "noopener noreferrer" : undefined}
+                      className="btn-pill"
+                    >
+                      {newTab ? "打开网页" : "打开汇报"}
+                      {newTab && (
+                        <IconExternalLink className="h-3 w-3" strokeWidth={2} />
+                      )}
+                    </Link>
+                  </div>
                 </div>
 
-                <ShareListViewport className="mt-4 h-[134px] shrink-0 space-y-1.5">
+                <ShareGroup searching={searching}>
                   {report.shares.map((share) => {
-                    const status = shareStatus(share);
+                    const status = share.status;
                     const details = [
                       share.passcode
                         ? `提取码 ${share.passcode}`
@@ -139,25 +165,25 @@ export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
                       <div
                         key={share.id}
                         data-share-item={share.id}
-                        className="flex min-h-9 shrink-0 items-center gap-2 py-1.5 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] px-3"
+                        className="grid gap-2 py-3 grid-cols-[auto_minmax(0,1fr)] items-center sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-5"
                       >
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 type-badge ${STATUS_CLASS[status]}`}
                         >
                           {STATUS_LABEL[status]}
                         </span>
-                        <span className="min-w-0 flex-1 type-caption tabular-nums text-[var(--text-secondary)]">
+                        <span className="min-w-0 max-sm:contents sm:flex sm:gap-2 sm:items-center sm:justify-between type-caption tabular-nums text-[var(--text-secondary)]">
                           <SharePurpose
                             id={share.id}
-                            token={share.token}
                             note={share.note}
-                            active={status === "active"}
                           />
-                          <time dateTime={share.created_at.toISOString()}>
-                            {fmtDate(share.created_at)}
-                          </time>
-                          {" · "}
-                          {details}
+                          <span className="max-sm:col-span-2 type-caption tabular-nums text-[var(--text-secondary)]">
+                            <time dateTime={share.created_at.toISOString()}>
+                              {fmtDate(share.created_at)}
+                            </time>
+                            {" · "}
+                            {details}
+                          </span>
                         </span>
                         <ShareRowActions
                           shareId={share.id}
@@ -170,21 +196,7 @@ export function ShareLinksManager({ rows }: { rows: ManagedShareLink[] }) {
                       </div>
                     );
                   })}
-                </ShareListViewport>
-
-                <div className="flex justify-end pt-2.5">
-                  <Link
-                    href={href}
-                    target={newTab ? "_blank" : undefined}
-                    rel={newTab ? "noopener noreferrer" : undefined}
-                    className="btn-pill-primary"
-                  >
-                    {newTab ? "打开网页" : "打开汇报"}
-                    {newTab && (
-                      <IconExternalLink className="h-3 w-3" strokeWidth={2} />
-                    )}
-                  </Link>
-                </div>
+                </ShareGroup>
               </article>
             );
           })}

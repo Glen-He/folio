@@ -1,14 +1,19 @@
 "use client";
 
 import { Shortcuts } from "./quick-look";
-import { remainingTerms } from "@/features/reports/data/report-query";
-import { tagTextColor } from "@/features/reports/tag-colors";
+import {
+  remainingTerms,
+  matchFragment,
+  type ReportMatch,
+} from "@/features/reports/data/report-query";
+import { tagSurfaceColor, tagTextColor } from "@/features/reports/tag-colors";
 import { uploadErrorCopy } from "@/features/reports/upload/upload-errors";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
   IconClose,
   IconEdit,
@@ -90,7 +95,6 @@ export function Toolbar({
 
   return (
     <div className="flex justify-center">
-      {/* 工具区 = 搜索框 + 16px 间距 + 新建按钮(52px)，整体居中凝聚 */}
       <div className="flex w-[604px] max-w-full items-center gap-4">
         <div
           className="relative min-w-0 flex-1"
@@ -107,7 +111,7 @@ export function Toolbar({
             aria-label="搜索汇报"
             readOnly={!ready}
             maxLength={120}
-            placeholder="搜索汇报、标签、日期或正文"
+            placeholder={tag ? "搜索" : "搜索汇报或来源"}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -123,14 +127,14 @@ export function Toolbar({
               }
             }}
             {...NO_AUTOFILL_INPUT_PROPS}
-            className="h-[50px] w-full rounded-full border border-[var(--border)] bg-[var(--surface)] pl-10 pr-10 type-input text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
+            className="h-[var(--field-height)] w-full rounded-full border border-[var(--border)] bg-[var(--surface)] pl-10 pr-10 type-input text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
           />
           {draft !== "" && (
             <button
               type="button"
               aria-label="清除搜索"
               onClick={clear}
-              className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-hover)] hover:text-[var(--text-primary)]"
+              className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-hover)] hover:text-[var(--text-primary)]"
             >
               <IconClose className="h-[15px] w-[15px]" />
             </button>
@@ -139,7 +143,7 @@ export function Toolbar({
             <Shortcuts
               account={account}
               reports={reports}
-              focusSearch={() => input.current?.focus({ preventScroll: true })}
+              trigger={input}
               dismiss={() => setFocused(false)}
             />
           )}
@@ -160,24 +164,15 @@ export function Toolbar({
   );
 }
 
-// 新建汇报圆形按钮：52px 苹果黑圆白＋（SVG 双线 24px stroke 2.5），
-// hover 放大 1.03 + ＋ 旋转 90° + 轻阴影（200ms ease-out），按压缩到 0.96；
-// 胶囊 Tooltip 在按钮下方（白底深字 + 细边框轻阴影），延迟 60ms 滤掉
-// 快速划过、随后 150ms 淡入；移出立即消失
 function NewProjectButton() {
   return (
-    <div className="group/new relative shrink-0">
-      <Link
-        href="/new-report"
-        aria-label="新建汇报"
-        className="flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--text-on-fill)] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-[transform,box-shadow] duration-200 ease-out hover:scale-[1.03] hover:shadow-[0_6px_16px_rgba(0,0,0,0.16)] active:scale-[0.96]"
-      >
-        <IconPlus className="h-6 w-6 transition-transform duration-200 ease-out group-hover/new:rotate-90" />
-      </Link>
-      <span className="pointer-events-none absolute left-1/2 top-full mt-2.5 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 type-badge text-[var(--text-primary)] shadow-[0_4px_12px_rgba(0,0,0,0.08)] opacity-0 transition-opacity duration-150 group-hover/new:opacity-100 group-hover/new:delay-[60ms]">
-        新建汇报
-      </span>
-    </div>
+    <Link
+      href="/new-report"
+      aria-label="新建汇报"
+      className="btn-primary btn-field-icon shrink-0"
+    >
+      <IconPlus className="size-5" />
+    </Link>
   );
 }
 
@@ -261,12 +256,15 @@ function DeleteIcon({ r }: { r: Report }) {
         busy={deleting}
       >
         <p className="type-body text-[var(--text-body)]">
-          即将删除 <span className="font-semibold">{r.title}</span>{" "}
+          即将删除{" "}
+          <span className="font-medium text-[var(--text-primary)]">
+            {r.title}
+          </span>{" "}
           及其全部汇报文件，面板入口和分享链接同时失效。此操作不可恢复。
         </p>
         <p className="mt-4 type-caption text-[var(--text-secondary)]">
           请输入验证码{" "}
-          <span className="inline-flex items-center font-semibold tabular-nums text-[var(--text-primary)]">
+          <span className="inline-flex items-center font-medium tabular-nums text-[var(--text-primary)]">
             {code}
             <CopyIconButton
               text={code}
@@ -286,13 +284,14 @@ function DeleteIcon({ r }: { r: Report }) {
           placeholder="输入上方 6 位验证码"
           autoComplete="off"
           aria-label="删除汇报验证码"
-          className="mt-2 h-[40px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3 type-input tabular-nums tracking-[0.2em] text-[var(--text-primary)] outline-none transition-colors placeholder:tracking-normal focus:border-[var(--accent)]"
+          aria-invalid={Boolean(error)}
+          className={`input input-row mt-2 tabular-nums tracking-[0.2em] placeholder:tracking-normal ${error ? "input-error" : ""}`}
         />
         {/* 错误行固定占位，避免出现时布局跳动 */}
         <p role="alert" className="mt-2 field-message">
           {error}
         </p>
-        <div className="mt-3 flex justify-end gap-2.5">
+        <div className="modal-actions">
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -307,7 +306,10 @@ function DeleteIcon({ r }: { r: Report }) {
             disabled={!confirmed || deleting}
             className="btn-danger"
           >
-            {deleting ? "删除中…" : "删除"}
+            <StableButtonLabel
+              active={deleting ? "删除中…" : "删除"}
+              states={["删除", "删除中…"]}
+            />
           </button>
         </div>
       </Modal>
@@ -328,11 +330,19 @@ function ReportCard({
   r: Report;
   q: string;
   onTag: (tag: string) => void;
-  match?: { query: string; snippets: string[] };
+  match?: { query: string; snippets: ReportMatch[] };
 } & Pick<
   SortableReportCardOptions,
   "activeSession" | "canDrag" | "dragActivatorRef" | "suppressHover"
 >) {
+  function hitUrl(index: number) {
+    const base = "/view/" + r.slug;
+    if (!match || r.displayMode !== "frame") return base;
+    const hit = match.snippets
+      .slice(0, index)
+      .filter((s) => !s.entryId && !s.sourceId).length;
+    return base + matchFragment(match.snippets[index], match.query, hit);
+  }
   const [showHits, setShowHits] = useState(false);
   const hoverEnabled = !activeSession && !suppressHover;
   return (
@@ -344,13 +354,8 @@ function ReportCard({
     >
       <ReportCardLink
         report={r}
-        href={
-          `/view/${r.slug}` +
-          (match && r.displayMode === "frame"
-            ? "#" + new URLSearchParams({ find: match.query })
-            : "")
-        }
-        snippet={match?.snippets[0]}
+        href={hitUrl(0)}
+        snippet={match?.snippets[0].snippet}
         hideSummary={
           !!match && match.snippets.length > 1 && r.displayMode === "frame"
         }
@@ -366,15 +371,10 @@ function ReportCard({
               {match.snippets.slice(0, 2).map((s, i) => (
                 <Link
                   key={i}
-                  className="truncate type-caption text-[var(--text-body)] hover:text-[var(--accent-text)]"
-                  href={
-                    "/view/" +
-                    r.slug +
-                    "#" +
-                    new URLSearchParams({ find: match.query, hit: String(i) })
-                  }
+                  className="justify-self-start max-w-full truncate type-caption text-[var(--text-body)] title-action"
+                  href={hitUrl(i)}
                 >
-                  {i + 1} · {s}
+                  {i + 1} · {s.snippet}
                 </Link>
               ))}
             </div>
@@ -382,7 +382,7 @@ function ReportCard({
               <button
                 type="button"
                 onClick={() => setShowHits(true)}
-                className="shrink-0 type-caption text-[var(--accent-text)]"
+                className="shrink-0 btn-action type-control-sm"
                 aria-label="更多命中片段"
               >
                 更多
@@ -396,20 +396,12 @@ function ReportCard({
                   <li key={i}>
                     <Link
                       className="flex gap-2 rounded-[var(--radius-inline)] px-3 py-2 type-caption hover:bg-[var(--control-hover)]"
-                      href={
-                        "/view/" +
-                        r.slug +
-                        "#" +
-                        new URLSearchParams({
-                          find: match.query,
-                          hit: String(i),
-                        })
-                      }
+                      href={hitUrl(i)}
                     >
                       <span className="tabular-nums text-[var(--text-secondary)]">
                         {i + 1}
                       </span>
-                      <span className="break-all">{s}</span>
+                      <span className="break-all">{s.snippet}</span>
                     </Link>
                   </li>
                 ))}
@@ -422,8 +414,8 @@ function ReportCard({
         type="button"
         aria-label={"筛选标签 " + r.tag}
         onClick={() => onTag(r.tag)}
-        className="absolute top-5 left-5 z-[var(--z-card-action)] max-w-[46%] truncate rounded-full px-3 py-0.5 type-badge hover:brightness-95"
-        style={{ backgroundColor: r.tagColor, color: tagTextColor(r.tagColor) }}
+        className="absolute top-5 left-5 z-[var(--z-card-action)] max-w-[46%] truncate rounded-full px-3 py-0.5 type-badge transition-[filter] duration-150 hover:brightness-[0.94]"
+        style={{ backgroundColor: tagSurfaceColor(r.tagColor), color: tagTextColor(r.tagColor) }}
       >
         {r.tag}
       </button>
@@ -432,7 +424,7 @@ function ReportCard({
           href={`/view/${r.slug}?reviews=1`}
           draggable={false}
           aria-label={`${r.title} 有 ${r.openReviewCount} 条待处理批注`}
-          className="report-card-review-pill absolute bottom-5 left-5 z-[var(--z-card-action)] transition-colors hover:bg-[var(--accent-soft-hover)]"
+          className="report-card-review-pill absolute bottom-5 left-5 z-[var(--z-card-action)]"
         >
           <IconMessageSquare className="h-[13px] w-[13px] shrink-0" />
           <span>{r.openReviewCount} 条待审阅</span>
@@ -464,7 +456,7 @@ export function ReportList({
   reports: Report[];
   filtered: boolean;
   q: string;
-  bodyMatches?: Record<string, string[]>;
+  bodyMatches?: Record<string, ReportMatch[]>;
   onTag: (tag: string) => void;
 }): ReactNode {
   const identity = reports

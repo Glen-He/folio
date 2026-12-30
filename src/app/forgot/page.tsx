@@ -85,11 +85,8 @@ export default function ForgotPasswordPage() {
         <h1 className="text-center type-section-title tracking-[-0.01em] text-[var(--text-primary)]">
           忘记密码
         </h1>
-        <p className="mt-2 text-center type-body text-[var(--text-secondary)]">
-          输入你的邮箱，我们会发送重置链接
-        </p>
 
-        <form onSubmit={handleSubmit} noValidate className="mt-7">
+        <form onSubmit={handleSubmit} noValidate className="mt-6">
           <div className="relative">
             <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--icon-muted)]">
               <IconMail className="h-[19px] w-[19px]" />
@@ -105,9 +102,7 @@ export default function ForgotPasswordPage() {
               }}
               autoComplete="email"
               aria-invalid={Boolean(error)}
-              className={`h-[44px] w-full rounded-[var(--radius-md)] border bg-[var(--surface)] pl-11 pr-4 type-input text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none transition-colors ${
-                error ? "border-[var(--danger)]" : "border-[var(--border-control)] focus:border-[var(--accent)]"
-              }`}
+              className={`input input-with-leading ${error ? "input-error" : ""}`}
             />
           </div>
 
@@ -125,7 +120,7 @@ export default function ForgotPasswordPage() {
         </form>
 
         <p className="mt-6 text-center type-body">
-          <Link href="/" className="text-[var(--accent-text)] transition-colors hover:text-[var(--accent-hover)] hover:underline">
+          <Link href="/" className="btn-action">
             返回登录
           </Link>
         </p>

@@ -7,7 +7,7 @@ export const TAG_PALETTE = [
   { name: "Green", bg: "#DCFCE7", text: "#177B45", swatch: "#4ADE80" },
   { name: "Blue", bg: "#DBEAFE", text: "#2065CA", swatch: "#60A5FA" },
   { name: "Purple", bg: "#F3E8FF", text: "#9034C8", swatch: "#C084FC" },
-  { name: "Brown", bg: "#F3E8DD", text: "#91592D", swatch: "#B88154" },
+  { name: "Teal", bg: "#F3E8DD", surface: "#CCF4F1", text: "#086663", swatch: "#22B8AE" },
 ] as const;
 
 export type TagColor = (typeof TAG_PALETTE)[number]["bg"];
@@ -26,6 +26,13 @@ export function requireTagColor(value: string): TagColor {
     throw new Error("report tag color violates database invariant");
   }
   return value;
+}
+
+// 数据库与上传接口以原色值作稳定标识。标签和选择器按同一色板显示。
+export function tagSurfaceColor(key: TagColor): string {
+  const color = TAG_PALETTE.find((c) => c.bg === key);
+  if (!color) throw new Error("report tag color violates palette invariant");
+  return "surface" in color ? color.surface : color.bg;
 }
 
 // 该底色上的文字颜色（用于标签 chip 渲染）

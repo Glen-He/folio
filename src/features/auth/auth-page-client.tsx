@@ -16,6 +16,7 @@ import { PASSWORD_RULE_TEXT } from "@/features/auth/password-policy";
 import { inviteCodeFromFragment } from "@/features/auth/invite-link";
 import { OtpSendField } from "@/features/auth/otp-send-field";
 import { Modal } from "@/shared/ui/modal/modal";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 import {
   IconEye,
   IconEyeOff,
@@ -279,40 +280,24 @@ export function AuthPageClient({
               <h1 className="auth-title">
                 {isSignUp ? "创建账号" : "欢迎回来"}
               </h1>
-              <p className="auth-subtitle">
+              <p className="auth-subtitle" aria-live="polite">
                 {registrationClosed
                   ? "当前暂未开放注册，可使用已有账号或游客登录"
-                  : isSignUp
-                    ? "开始使用工作汇报系统"
-                    : "登录你的账号继续使用工作汇报系统"}
+                  : ""}
               </p>
 
-              {/* 分段切换（登录 / 注册）——滑块按可用宽度计算，天然对称 */}
-              <div className="auth-tabs">
-                <span
-                  aria-hidden
-                  className="auth-tab-indicator"
-                  style={{
-                    transform: isSignUp ? "translateX(100%)" : "translateX(0)",
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => switchMode("signin")}
-                  disabled={authBusy}
-                  className={`auth-tab ${!isSignUp ? "auth-tab-active" : ""}`}
-                >
-                  登录
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchMode("signup")}
-                  disabled={authBusy}
-                  className={`auth-tab ${isSignUp ? "auth-tab-active" : ""}`}
-                >
-                  注册
-                </button>
-              </div>
+              {/* 分段切换（登录 / 注册）——与全站轨道分段切换器同源 */}
+              <SegmentedControl
+                value={mode}
+                onChange={switchMode}
+                ariaLabel="登录或注册"
+                disabled={authBusy}
+                className="auth-tabs"
+                options={[
+                  { value: "signin", label: "登录" },
+                  { value: "signup", label: "注册" },
+                ]}
+              />
 
               <form
                 ref={formRef}
@@ -468,7 +453,7 @@ export function AuthPageClient({
                     ) : (
                       <div className="auth-field auth-login-field">
                         <div className="auth-login-support">
-                          <Link href="/forgot" className="auth-link">
+                          <Link href="/forgot" className="btn-action type-body">
                             忘记密码？
                           </Link>
                         </div>

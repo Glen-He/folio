@@ -91,9 +91,6 @@ export default async function SecurityLogPage() {
                 ))}
               </div>
             )}
-            <p className="mt-3 pl-1 type-caption text-[var(--text-secondary)]">
-              仅展示当前账号最近 50 条敏感操作记录，系统默认按保留策略定期清理历史日志。
-            </p>
           </section>
         </div>
       </div>

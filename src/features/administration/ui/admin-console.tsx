@@ -95,11 +95,9 @@ export function AdminConsole({
           </div>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="mt-2 pl-1 type-caption text-[var(--danger-text)]">
-          {error}
-        </p>
-      )}
+      <p role="alert" className="mt-2 pl-1 field-message">
+        {error}
+      </p>
     </section>
   );
 }

@@ -39,7 +39,7 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 | `title` | 必填，平台上限 ≤ 20 字（全角 1 / 半角 0.5），项目口径 > 10 且 < 16，与 `<title>` 完全一致 |
 | `date` | 必填，`YYYY-MM-DD` |
 | `tag` | ≤ 6 字，只能是靶点或项目名（见下方标签维度约定） |
-| `tagColor` | 只能取色板值：`#FEE2E2` 红、`#FFEDD5` 橙、`#FEF3C7` 黄、`#DCFCE7` 绿、`#DBEAFE` 蓝、`#F3E8FF` 紫、`#F3E8DD` 暖棕（非法值会静默回退红色） |
+| `tagColor` | 只能取色板标识：`#FEE2E2` 红、`#FFEDD5` 橙、`#FEF3C7` 黄、`#DCFCE7` 绿、`#DBEAFE` 蓝、`#F3E8FF` 紫、`#F3E8DD` 青绿。平台按标识显示标签色，上传和台账保留原标识。非法值会静默回退红色。 |
 | `description` | ≤ 200 字，实质概括本份报告核心内容 |
 | `keywords` | ≤ 50 字，逗号分隔核心关键词 |
 

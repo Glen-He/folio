@@ -38,12 +38,16 @@ export function SelectMenu<T extends string | number>({
   options,
   onChange,
   disabled = false,
+  variant = "field",
+  active = false,
 }: {
   id?: string;
   value: T;
   options: Array<SelectMenuOption<T>>;
   onChange: (value: T) => void;
   disabled?: boolean;
+  variant?: "field" | "toolbar" | "panel";
+  active?: boolean;
 }) {
   const generatedId = useId();
   const controlId = id ?? `select-menu-${generatedId}`;
@@ -216,6 +220,28 @@ export function SelectMenu<T extends string | number>({
   }
 
   const selected = options[selectedIndex];
+  const triggerClass =
+    variant === "panel"
+      ? `flex h-[var(--control-height-row)] w-full items-center justify-between gap-2 rounded-[var(--radius-pill)] border px-3 text-left type-control-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] ${
+          open
+            ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--text-primary)]"
+            : active
+              ? "border-transparent bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent-soft-hover)]"
+              : "border-transparent bg-[var(--control-bg)] text-[var(--text-primary)] hover:bg-[var(--control-hover)]"
+        }`
+      : variant === "toolbar"
+        ? `flex h-[var(--control-height)] w-full items-center justify-between gap-2 rounded-[var(--radius-pill)] border px-3.5 text-left type-control outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] ${
+            open
+              ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--text-primary)]"
+              : active
+                ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] enabled:hover:bg-[var(--accent-soft-hover)]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] enabled:hover:border-[var(--border-hover)]"
+          }`
+        : `flex h-[var(--field-height-row)] w-full items-center justify-between rounded-[var(--radius-control)] border bg-[var(--surface)] px-3 text-left type-input text-[var(--text-primary)] outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] ${
+            open
+              ? "border-[var(--accent)]"
+              : "border-[var(--border-control)] hover:border-[var(--border-hover)]"
+          }`;
 
   return (
     <div ref={rootRef} className="relative">
@@ -231,15 +257,15 @@ export function SelectMenu<T extends string | number>({
         disabled={disabled}
         onClick={() => (open ? closeMenu() : openMenu())}
         onKeyDown={onKeyDown}
-        className={`flex h-[40px] w-full items-center justify-between rounded-[var(--radius-md)] border bg-[var(--surface)] px-3 text-left type-input text-[var(--text-primary)] outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] ${
-          open ? "border-[var(--accent)]" : "border-[var(--border-control)] hover:border-[var(--border-hover)]"
-        }`}
+        className={triggerClass}
       >
-        <span>{selected?.label ?? ""}</span>
+        <span className="truncate">{selected?.label ?? ""}</span>
         <IconChevronDown
-          className={`h-[14px] w-[14px] shrink-0 text-[var(--icon-muted)] transition-transform duration-150 ${
-            open ? "rotate-180" : ""
-          }`}
+          className={`h-[14px] w-[14px] shrink-0 transition-transform duration-150 ${
+            (variant === "toolbar" || variant === "panel") && active && !open
+              ? "text-[var(--accent-text)]"
+              : "text-[var(--icon-muted)]"
+          } ${open ? "rotate-180" : ""}`}
         />
       </button>
 
@@ -250,7 +276,7 @@ export function SelectMenu<T extends string | number>({
             id={listboxId}
             role="listbox"
             aria-labelledby={controlId}
-            className="option-list animate-fade-in z-[var(--z-popover)] overflow-y-auto overscroll-none rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
+            className="option-list animate-fade-in z-[var(--z-popover)] overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
             style={{ position: "fixed", ...(pos ?? { visibility: "hidden" }) }}
           >
             {options.map((option, index) => {
@@ -270,11 +296,11 @@ export function SelectMenu<T extends string | number>({
                   }}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => commit(index)}
-                  className={`flex w-full items-center justify-between gap-2 px-2.5 text-left type-control transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2 px-2.5 text-left type-control-sm transition-colors ${
                     isSelected
-                      ? "bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]"
+                      ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-text)]"
                       : isActive
-                        ? "bg-[var(--control-hover)] text-[var(--text-primary)]"
+                        ? "bg-[var(--control-bg)] text-[var(--text-primary)]"
                         : "text-[var(--text-primary)]"
                   }`}
                 >

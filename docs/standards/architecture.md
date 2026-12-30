@@ -53,4 +53,5 @@
 ## 三、变更后必跑验证
 
 - **[MUST]** 结构或依赖变更后运行 `pnpm check:imports` 与 `pnpm check:architecture`（基于真实 TypeScript import graph，严禁用扩大忽略范围绕过检查）。
+- **[MUST]** 修改界面后运行 `pnpm check:ui`。共享控件在实际页面检查窄屏、悬停、键盘和状态切换，汇报按[汇报规范](report-core.md)验收。
 - **[MUST]** 根据改动风险运行对应验证：`pnpm lint`、`pnpm typecheck`、`pnpm test:unit`、`pnpm build`（macOS iCloud 若在 `.next/types/` 生成重复副本文件导致 `tsc` 误报，可先清理 `.next` 后重试）。

@@ -12,7 +12,7 @@ export function CardHead({
 }) {
   return (
     <div className="card-head">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--surface-sunken)] text-[var(--text-primary)]">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--surface-sunken)] text-[var(--text-primary)]">
         {icon}
       </span>
       <div className="min-w-0 flex-1">

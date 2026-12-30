@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
+import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { ShareLinkMenu } from "./share-link-menu";
 import { ShareSettingsModal } from "@/features/sharing/share-settings-modal";
 import { shareClipboardText } from "@/features/sharing/share-copy";
@@ -55,9 +55,8 @@ export function ShareRowActions({
   }
 
   return (
-    <div className="relative flex shrink-0 items-center gap-1.5">
-      <CopyIconButton
-        inline
+    <div className="relative flex shrink-0 justify-end items-center gap-2 max-sm:col-span-2">
+      <CopyPillButton
         text={() =>
           shareClipboardText(
             `${location.origin}/share/${currentToken}`,
@@ -67,10 +66,13 @@ export function ShareRowActions({
         label="复制链接"
         disabled={!active || disabled || revoking}
         onCopyError={() => toast.error("复制失败，请重试")}
-        className="!h-6 !w-6 rounded-full hover:bg-[var(--control-hover)]"
+        className="btn-pill-sm"
       />
       <ShareLinkMenu
         busy={revoking}
+        previewHref={
+          active && !disabled ? `/share/${currentToken}?preview=1` : undefined
+        }
         onSettings={() => setSettingsOpen(true)}
         onRevoke={() => void revoke()}
       />

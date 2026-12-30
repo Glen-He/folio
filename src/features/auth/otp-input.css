@@ -2,10 +2,10 @@
 .otp-field {
   display: flex;
   align-items: center;
-  height: 44px;
+  height: var(--field-height);
   width: 100%;
   border: 1px solid var(--border-control);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: var(--surface);
   overflow: hidden;
   transition:

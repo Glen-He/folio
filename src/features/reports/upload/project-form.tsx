@@ -1,8 +1,10 @@
 "use client";
 
+import { FilePreview } from "./file-preview";
 import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -18,7 +20,7 @@ import {
   IconUpload,
 } from "@/shared/ui/icons";
 import { PageHeader } from "@/shared/ui/page-header";
-import { uploadErrorCopy } from "./upload-errors";
+import { networkFailureCopy, uploadErrorCopy } from "./upload-errors";
 import { LIMITS, charWeight } from "@/features/reports/upload/char-limit";
 import {
   DEFAULT_TAG_COLOR,
@@ -103,6 +105,7 @@ function fieldLimitError(
  * onSubmit 返回错误文案（显示在汇报文件卡内），成功返回 null 并自行跳转。
  */
 export function ProjectForm({
+  impact,
   account,
   heading,
   initial,
@@ -113,6 +116,7 @@ export function ProjectForm({
 }: {
   account: string;
   heading: string;
+  impact?: { links: number; boards: number; open: number };
   initial?: Partial<ProjectFormValues>;
   requireFile: boolean;
   submitLabel: string;
@@ -268,7 +272,7 @@ export function ProjectForm({
   }
 
   function acceptFile(f: File | null | undefined) {
-    if (!f) return;
+    if (loading || !f) return;
     if (!fileKind(f)) {
       setFile(null);
       setErrors((p) => ({ ...p, file: "请选择 ZIP 压缩包或 HTML 文件" }));
@@ -285,7 +289,7 @@ export function ProjectForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (loading) return;
+    if (loading || !ready || done.current) return;
 
     const next: Errors = {};
     if (!title.trim()) next.title = "请输入汇报名称";
@@ -299,16 +303,19 @@ export function ProjectForm({
       next.file = "请上传汇报文件（ZIP 或 HTML）";
     setErrors(next);
     setSubmitError("");
-    if (
-      next.title ||
-      next.date ||
-      next.tag ||
-      next.keywords ||
-      next.description ||
-      next.file
-    )
+    if (Object.values(next).some(Boolean)) {
+      const form = e.currentTarget;
+      requestAnimationFrame(() => {
+        const first = form.querySelector<HTMLElement>(
+          '[aria-invalid="true"], .date-trigger.project-input-error, [data-file-error="true"]',
+        );
+        first?.focus({ preventScroll: true });
+        first?.scrollIntoView({ block: "center", behavior: "instant" });
+      });
       return;
-
+    }
+    setColorOpen(false);
+    setDrag(false);
     setLoading(true);
     try {
       const err = await onSubmit(
@@ -326,36 +333,51 @@ export function ProjectForm({
       if (err) setSubmitError(err);
       else resetDraft();
     } catch {
-      setSubmitError("网络异常，请重试");
+      setSubmitError(networkFailureCopy(requireFile ? "create" : "update"));
     } finally {
-      setLoading(false);
+      if (!done.current) setLoading(false);
     }
   }
 
   return (
     <main className="min-h-svh bg-[var(--page-bg)] text-[var(--text-primary)] antialiased">
       <div className="account-shell">
-        <PageHeader
-          title={heading}
-          actions={
-            <>
-              <Link
-                href={`/guide?from=${encodeURIComponent(pathname)}`}
-                className="btn-light"
-              >
-                <IconLightbulb className="h-[15px] w-[15px]" />
-                制作指南
-              </Link>
-              <Link href="/home" className="btn-light">
-                <IconChevronLeft className="h-[15px] w-[15px]" />
-                返回
-              </Link>
-            </>
-          }
-        />
-
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="project-grid">
+        <div inert={loading}>
+          <PageHeader
+            title={heading}
+            actions={
+              <>
+                <Link
+                  href={`/guide?from=${encodeURIComponent(pathname)}`}
+                  className="btn-light"
+                >
+                  <IconLightbulb className="h-[15px] w-[15px]" />
+                  制作指南
+                </Link>
+                <Link href="/home" className="btn-light">
+                  <IconChevronLeft className="h-[15px] w-[15px]" />
+                  返回
+                </Link>
+              </>
+            }
+          />
+        </div>
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={loading}
+          onDragOver={(e) => {
+            if (loading) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            if (loading) e.preventDefault();
+          }}
+        >
+          <fieldset
+            disabled={loading}
+            inert={loading}
+            className="project-grid min-w-0"
+          >
             {/* ── 基本信息 ── */}
             <section className="project-card">
               <CardHead icon={ICON_INFO} title="基本信息" />
@@ -378,10 +400,13 @@ export function ProjectForm({
                     }));
                   }}
                   aria-invalid={Boolean(errors.title)}
+                  aria-describedby="np-title-error"
                   className={`project-input ${errors.title ? "project-input-error" : ""}`}
                 />
                 {/* 错误槽常驻：报错出现/消失时下方字段零位移 */}
-                <p className="project-error">{errors.title ?? ""}</p>
+                <p className="project-error" id="np-title-error">
+                  {errors.title ?? ""}
+                </p>
               </div>
               <div className="project-basics-row">
                 <div className="project-field">
@@ -443,6 +468,7 @@ export function ProjectForm({
                       }));
                     }}
                     aria-invalid={Boolean(errors.tag)}
+                    aria-describedby="np-tag-error"
                     className={`project-input ${errors.tag ? "project-input-error" : ""}`}
                   />
                   <button
@@ -452,14 +478,14 @@ export function ProjectForm({
                     aria-expanded={colorOpen}
                     onClick={() => setColorOpen((o) => !o)}
                     style={{ backgroundColor: tagSwatchColor(tagColor) }}
-                    className="absolute right-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 cursor-pointer rounded-full border border-[var(--border-hover)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] transition-transform duration-150 hover:scale-110"
+                    className="absolute right-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_var(--border-hover)] transition-transform duration-150 hover:scale-110"
                   />
                   {colorOpen && (
                     <div
                       ref={colorPanelRef}
                       role="dialog"
                       aria-label="标签色板"
-                      className="absolute right-0 top-full z-[var(--z-dropdown)] mt-2 flex gap-[var(--option-gap)] rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-2.5 shadow-[var(--shadow-popover)]"
+                      className="absolute right-0 top-full z-[var(--z-dropdown)] mt-2 flex gap-[var(--option-gap)] rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]"
                     >
                       {TAG_PALETTE.map((c) => (
                         <button
@@ -475,7 +501,7 @@ export function ProjectForm({
                             });
                           }}
                           style={{ backgroundColor: c.swatch }}
-                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border border-[var(--border)] transition-transform duration-150 hover:scale-110"
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[var(--radius-inline)] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] transition-transform duration-150 hover:scale-105"
                         >
                           {tagColor === c.bg && (
                             <IconCheck className="h-3.5 w-3.5 text-[var(--text-on-fill)]" />
@@ -486,7 +512,9 @@ export function ProjectForm({
                   )}
                 </div>
                 {/* 与左侧名称错误槽同结构同高：超长等错误落在此处，同时保证关键词框与日期框对齐 */}
-                <p className="project-error">{errors.tag ?? ""}</p>
+                <p className="project-error" id="np-tag-error">
+                  {errors.tag ?? ""}
+                </p>
               </div>
               <div className="project-field">
                 <label className="project-label" htmlFor="np-keywords">
@@ -507,10 +535,13 @@ export function ProjectForm({
                     }));
                   }}
                   aria-invalid={Boolean(errors.keywords)}
+                  aria-describedby="np-keywords-error"
                   className={`project-input ${errors.keywords ? "project-input-error" : ""}`}
                 />
                 {/* 错误槽常驻：与左侧日期位对应，报错零位移 */}
-                <p className="project-error">{errors.keywords ?? ""}</p>
+                <p className="project-error" id="np-keywords-error">
+                  {errors.keywords ?? ""}
+                </p>
               </div>
             </section>
 
@@ -522,6 +553,7 @@ export function ProjectForm({
                   汇报说明
                 </label>
                 <textarea
+                  {...NO_AUTOFILL_INPUT_PROPS}
                   id="np-desc"
                   placeholder={`${LIMITS.description} 字内`}
                   value={description}
@@ -537,10 +569,13 @@ export function ProjectForm({
                     }));
                   }}
                   aria-invalid={Boolean(errors.description)}
+                  aria-describedby="np-description-error"
                   className={`project-input ${errors.description ? "project-input-error" : ""}`}
                 />
                 {/* 错误槽常驻：与日期、关键词和上传文件的错误槽保持同一位置 */}
-                <p className="project-error">{errors.description ?? ""}</p>
+                <p className="project-error" id="np-description-error">
+                  {errors.description ?? ""}
+                </p>
               </div>
             </section>
 
@@ -560,6 +595,8 @@ export function ProjectForm({
                 requireFile ? (
                   <div
                     role="button"
+                    data-file-error={!!errors.file}
+                    aria-describedby="np-file-error"
                     tabIndex={0}
                     onClick={openPicker}
                     onKeyDown={(e) => {
@@ -606,6 +643,8 @@ export function ProjectForm({
                           openPicker();
                         }}
                         className="btn-action"
+                        data-file-error={!!errors.file}
+                        aria-describedby="np-file-error"
                       >
                         更换文件
                       </button>
@@ -624,6 +663,7 @@ export function ProjectForm({
                     </div>
                   </div>
                   <div className="file-swap">
+                    <FilePreview file={file} />
                     {!requireFile && (
                       <button
                         type="button"
@@ -633,6 +673,8 @@ export function ProjectForm({
                             fileInputRef.current.value = "";
                         }}
                         className="btn-action"
+                        data-file-error={!!errors.file}
+                        aria-describedby="np-file-error"
                       >
                         取消更换
                       </button>
@@ -645,6 +687,8 @@ export function ProjectForm({
                         openPicker();
                       }}
                       className="btn-action"
+                      data-file-error={!!errors.file}
+                      aria-describedby="np-file-error"
                     >
                       更换文件
                     </button>
@@ -653,45 +697,91 @@ export function ProjectForm({
               )}
 
               {/* 错误槽位常驻：与其余三张卡片的底部错误槽保持同一位置 */}
-              <div className="upload-error-slot" role="alert">
-                {errors.file ||
-                  (missingFile && (
-                    <>
-                      请重新选择文件{" "}
-                      {!requireFile && (
-                        <button
-                          type="button"
-                          onClick={() => setMissingFile(false)}
-                        >
-                          保留原文件
-                        </button>
-                      )}
-                    </>
-                  ))}
+              <div
+                id="np-file-error"
+                className="upload-error-slot"
+                role="alert"
+              >
+                {!missingFile ? (
+                  errors.file
+                ) : (
+                  <>
+                    请重新选择文件{" "}
+                    {!requireFile && (
+                      <button
+                        type="button"
+                        className="btn-action type-control-sm"
+                        onClick={() => {
+                          setMissingFile(false);
+                          setErrors((p) => ({ ...p, file: undefined }));
+                        }}
+                      >
+                        保留原文件
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             </section>
-          </div>
+          </fieldset>
 
-          {/* 页面级 Action Row：服务端提交错误落在此处，支持多行展示且不推动上方四卡 */}
+          {/* 页面级 Action Row：服务端提交错误落在此处；编辑态有影响关联时固定预留提示槽避免选文件跳动 */}
+          {impact && impact.links + impact.boards + impact.open > 0 && (
+            <p
+              className="mt-4 min-h-[var(--line-height-caption)] type-caption text-[var(--text-secondary)]"
+              role="status"
+            >
+              {file ? (
+                <>
+                  {[
+                    impact.links > 0 && impact.links + " 条分享链接",
+                    impact.boards > 0 && impact.boards + " 个面板",
+                  ]
+                    .filter(Boolean)
+                    .join("、")}
+                  {impact.links + impact.boards > 0 && "将指向新内容。"}
+                  {impact.open > 0 && impact.open + " 条待处理批注需核对位置。"}
+                </>
+              ) : null}
+            </p>
+          )}
           <div className="page-actions">
             <p className="page-actions-error" role="alert">
               {submitError}
             </p>
             <Link
               href="/home"
+              inert={loading}
               onClick={(event) => {
-                if (dirty) {
+                if (loading || dirty) {
                   event.preventDefault();
-                  setDiscard(true);
+                  if (!loading) setDiscard(true);
                 }
               }}
               className="btn-light"
             >
               取消
             </Link>
-            <button type="submit" disabled={loading} className="btn-primary">
-              {loading && <span className="spinner" aria-hidden />}
-              {loading ? submittingLabel : submitLabel}
+            <button
+              type="submit"
+              disabled={loading || !ready}
+              className="btn-primary"
+            >
+              <StableButtonLabel
+                active={
+                  <>
+                    {loading && <span className="spinner" aria-hidden />}
+                    {loading ? submittingLabel : submitLabel}
+                  </>
+                }
+                states={[
+                  submitLabel,
+                  {
+                    icon: <span className="spinner" aria-hidden />,
+                    text: submittingLabel,
+                  },
+                ]}
+              />
             </button>
           </div>
         </form>
@@ -700,7 +790,7 @@ export function ProjectForm({
           title="放弃未保存的修改？"
           onClose={() => setDiscard(false)}
         >
-          <div className="flex justify-end gap-2">
+          <div className="modal-actions">
             <button
               type="button"
               className="btn-secondary"
@@ -710,7 +800,7 @@ export function ProjectForm({
             </button>
             <button
               type="button"
-              className="btn-danger"
+              className="btn-danger-soft"
               onClick={() => {
                 resetDraft();
                 router.push("/home");

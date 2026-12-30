@@ -12,6 +12,8 @@ export type ReviewQuery = {
   section: string;
   order: "document" | "created";
   previous: boolean;
+  // 按开启时的未读集合浏览，读完一条不会导致当前卡片立即消失。
+  unread?: ReadonlySet<string>;
 };
 
 export function initialQuery(isOwner: boolean): ReviewQuery {
@@ -67,6 +69,7 @@ export function selectReviewItems(
 ) {
   const search = query.text.trim().toLowerCase();
   const filtered = items.filter((item) => {
+    if (query.unread && !query.unread.has(item.id)) return false;
     if (status !== "all" && item.resolution !== status) return false;
     if (
       query.previous &&

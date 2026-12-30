@@ -8,9 +8,18 @@
   cursor: pointer;
 }
 
+.date-trigger:hover:not(:disabled, :focus-visible, .project-input-error) {
+  border-color: var(--border-hover);
+}
+
 .date-trigger svg {
   color: var(--icon-muted);
   flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.date-trigger:hover:not(:disabled) svg {
+  color: var(--text-primary);
 }
 
 .date-pop {
@@ -26,7 +35,7 @@
   padding: var(--calendar-inset);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow-popover);
   overscroll-behavior: none;
   overflow-y: auto; /* 视口过矮时在弹层内部滚动，保证整体不越出视口 */
@@ -47,7 +56,7 @@
   gap: 3px;
   padding: 4px 10px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-inline);
   background: transparent;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
@@ -77,7 +86,7 @@
   width: var(--option-height);
   height: var(--option-height);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-inline);
   background: transparent;
   color: var(--text-secondary);
   transition:
@@ -121,7 +130,7 @@
   width: min(100%, var(--option-height));
   height: var(--option-height);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: transparent;
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -160,7 +169,7 @@
   justify-content: center;
   height: var(--option-height);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-inline);
   background: transparent;
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -191,7 +200,7 @@
   height: 14px;
   border: 2px solid rgba(255, 255, 255, 0.35);
   border-top-color: var(--text-on-fill);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   animation: spin 0.7s linear infinite;
   flex-shrink: 0;
 }

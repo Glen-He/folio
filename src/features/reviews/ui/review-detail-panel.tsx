@@ -13,6 +13,7 @@ import {
   writeClipboardText,
 } from "@/shared/ui/copy-feedback-button";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
   IconClock,
   IconCheck,
@@ -34,6 +35,8 @@ import {
 } from "@/shared/ui/icons";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import { Modal } from "@/shared/ui/modal/modal";
+import { SearchField } from "@/shared/ui/search-field";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { REVIEW_CLIENT_FALLBACK_COPY } from "@/features/reviews/review-errors";
 import {
@@ -136,6 +139,8 @@ export function ReviewDetailPanel({
   showMarks,
   statusFilter,
   query,
+  unread,
+  onCompare,
   onQuery,
   visibleItems,
   chapterMenu,
@@ -155,6 +160,7 @@ export function ReviewDetailPanel({
   draftBody,
   useInlineCanvasComposer,
   submittingItem,
+  fromQueue,
   onBack,
   onClose,
   onToggleShowMarks,
@@ -192,6 +198,8 @@ export function ReviewDetailPanel({
   statusFilter: ReviewStatusFilter;
   visibleItems: ReviewItemView[];
   query: ReviewQuery;
+  unread: ReadonlySet<string>;
+  onCompare: (item: ReviewItemView) => void;
   onQuery: (query: ReviewQuery) => void;
   chapterMenu: ReactNode;
   onStep: (delta: -1 | 1) => void;
@@ -210,6 +218,7 @@ export function ReviewDetailPanel({
   draftBody: string;
   useInlineCanvasComposer: boolean;
   submittingItem: boolean;
+  fromQueue: boolean;
   onBack: () => void;
   onClose: () => void;
   onToggleShowMarks: () => void;
@@ -266,7 +275,11 @@ export function ReviewDetailPanel({
   const [replyError, setReplyError] = useState("");
   const [editSaving, setEditSaving] = useState(false);
 
+  const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const replyingItemId = reply?.itemId;
+  useEffect(() => {
+    if (replyingItemId) replyInputRef.current?.focus();
+  }, [replyingItemId]);
   const replyBody = reply?.body ?? "";
   const [replySaving, setReplySaving] = useState(false);
 
@@ -317,6 +330,8 @@ export function ReviewDetailPanel({
   const resolvedCount = items.filter((i) => i.resolution === "resolved").length;
   const deferred = items.length - openCount - resolvedCount;
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const comparing = items.find((item) => item.id === compareId);
   const previewItem = items.find((item) => item.id === previewId);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const historyItem = review?.items.find((item) => item.id === historyId);
@@ -326,7 +341,8 @@ export function ReviewDetailPanel({
   const older = items.filter(
     (item) => item.versionNumber < version && item.resolution === "open",
   );
-  const filtering = query.section || query.text || query.previous;
+  const filtering =
+    query.section || query.text || query.previous || query.unread;
   const canStep = visibleItems.length > 1;
   // 章节是待选择的维度，计数只排除章节自身的限制。
   const chapterCounts = new Map<string, number>();
@@ -554,13 +570,13 @@ export function ReviewDetailPanel({
           <button
             type="button"
             onClick={onBack}
-            aria-label="返回审阅列表"
+            aria-label={fromQueue ? "返回全部待处理" : "返回审阅列表"}
             className="btn-panel-nav"
           >
             <IconChevronLeft className="size-4" />
           </button>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <h2 className="review-drawer-title" title={displayTitle}>
                 {displayTitle}
               </h2>
@@ -591,7 +607,6 @@ export function ReviewDetailPanel({
                   setActionsTrigger(actionsTrigger ? null : e.currentTarget);
                 }}
                 aria-label="更多审阅操作"
-                title="更多审阅操作"
                 aria-expanded={!!actionsTrigger}
                 aria-haspopup="menu"
                 className="review-icon-btn"
@@ -732,6 +747,37 @@ export function ReviewDetailPanel({
         </div>
       </header>
 
+      {comparing?.preview && (
+        <section className="review-reference">
+          <div className="flex items-center justify-between type-caption">
+            <span>
+              #{comparing.pinNumber} · v{comparing.preview.version}{" "}
+              {comparing.preview.version !== version ? "· 请核对位置" : ""}
+            </span>
+            <button
+              type="button"
+              className="btn-action"
+              onClick={() => setCompareId(null)}
+            >
+              结束对照
+            </button>
+          </div>
+          <button
+            type="button"
+            className="block w-full cursor-zoom-in rounded-[var(--radius-control)] transition-opacity hover:opacity-85"
+            onClick={() => setPreviewId(comparing.id)}
+            aria-label="放大对照截图"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={comparing.preview.url}
+              draggable={false}
+              alt="对照截图"
+              className="w-full max-h-[28dvh] object-contain"
+            />
+          </button>
+        </section>
+      )}
       <div className="review-drawer-body">
         {/* 审阅总评（仅填写时展示） */}
         {review && (review.verdict !== "none" || review.summary) && (
@@ -810,6 +856,7 @@ export function ReviewDetailPanel({
               draftAnchor.anchorType === "document") && (
               <SelectMenu<string>
                 id="review-draft-scope"
+                variant="panel"
                 value={
                   draftAnchor.anchorType === "document"
                     ? "__doc__"
@@ -849,6 +896,7 @@ export function ReviewDetailPanel({
 
             <div className="review-editor">
               <textarea
+                {...NO_AUTOFILL_INPUT_PROPS}
                 ref={draftInputRef}
                 aria-label="输入批注内容"
                 aria-invalid={Boolean(draftError)}
@@ -917,151 +965,152 @@ export function ReviewDetailPanel({
 
         {/* 状态筛选 */}
         {items.length > 0 && (
-          <div
+          <SegmentedControl
+            value={statusFilter}
+            onChange={onStatusFilterChange}
+            ariaLabel="按处理状态筛选"
+            size="compact"
             className="review-segment"
-            role="group"
-            aria-label="按处理状态筛选"
-          >
-            <button
-              type="button"
-              aria-pressed={statusFilter === "open"}
-              onClick={() => onStatusFilterChange("open")}
-              className="review-segment-btn tabular-nums"
-            >
-              待处理 {openCount}
-            </button>
-            <button
-              type="button"
-              aria-pressed={statusFilter === "resolved"}
-              onClick={() => onStatusFilterChange("resolved")}
-              className="review-segment-btn tabular-nums"
-            >
-              已解决 {resolvedCount}
-            </button>
-            {(deferred > 0 || statusFilter === "wontfix") && (
-              <button
-                type="button"
-                aria-pressed={statusFilter === "wontfix"}
-                onClick={() => onStatusFilterChange("wontfix")}
-                className="review-segment-btn tabular-nums"
-              >
-                暂不调整 {deferred}
-              </button>
-            )}
-            <button
-              type="button"
-              aria-pressed={statusFilter === "all"}
-              onClick={() => onStatusFilterChange("all")}
-              className="review-segment-btn tabular-nums"
-            >
-              全部 {items.length}
-            </button>
-          </div>
+            optionClassName="tabular-nums"
+            options={[
+              { value: "open", label: `待处理 ${openCount}` },
+              { value: "resolved", label: `已解决 ${resolvedCount}` },
+              ...(deferred > 0 || statusFilter === "wontfix"
+                ? [{ value: "wontfix" as const, label: `暂不调整 ${deferred}` }]
+                : []),
+              { value: "all", label: `全部 ${items.length}` },
+            ]}
+          />
         )}
 
-        {items.length > 0 && (items.length > 1 || filtering || filterOpen) && (
-          <>
-            <div className="review-navigation type-caption">
-              <button
-                type="button"
-                aria-expanded={filterOpen}
-                onClick={() => setFilterOpen(!filterOpen)}
-                className="btn-action"
-              >
-                {query.previous
-                  ? "旧版复核"
-                  : filtering
-                    ? "已筛选"
-                    : "筛选与排序"}
-              </button>
-              {filtering && (
+        {items.length > 0 &&
+          (items.length > 1 || unread.size > 0 || filtering || filterOpen) && (
+            <>
+              <div className="review-navigation type-caption">
                 <button
                   type="button"
+                  aria-expanded={filterOpen}
+                  onClick={() => setFilterOpen(!filterOpen)}
                   className="btn-action"
-                  onClick={() =>
-                    onQuery({ ...initialQuery(isOwner), order: query.order })
-                  }
                 >
-                  清除
-                </button>
-              )}
-              <div className="ml-auto flex items-center tabular-nums">
-                <button
-                  aria-label="上一条批注"
-                  aria-keyshortcuts="["
-                  disabled={!canStep}
-                  onClick={() => onStep(-1)}
-                  className="review-icon-btn"
-                >
-                  <IconChevronLeft className="h-4 w-4" />
-                </button>
-                <span aria-live="polite">
-                  {currentIndex < 0
-                    ? "0 条"
-                    : `${currentIndex + 1} / ${visibleItems.length}`}
-                </span>
-                <button
-                  aria-label="下一条批注"
-                  aria-keyshortcuts="]"
-                  disabled={!canStep}
-                  onClick={() => onStep(1)}
-                  className="review-icon-btn"
-                >
-                  <IconChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            {filterOpen && (
-              <div className="grid gap-2">
-                <div className="flex items-center justify-between type-control">
-                  连续审阅
-                  <ToggleSwitch
-                    label="连续审阅"
-                    checked={continuous}
-                    onChange={onContinuous}
+                  <StableButtonLabel
+                    active={
+                      query.previous
+                        ? "旧版复核"
+                        : filtering
+                          ? "已筛选"
+                          : "筛选与排序"
+                    }
+                    states={["筛选与排序", "旧版复核", "已筛选"]}
                   />
-                </div>
-                <input
-                  {...NO_AUTOFILL_INPUT_PROPS}
-                  aria-label="搜索批注"
-                  placeholder="搜索批注、原文或回复"
-                  className="review-search type-caption"
-                  value={query.text}
-                  onChange={(e) => onQuery({ ...query, text: e.target.value })}
-                />
-                {chapterNames.length > 1 && (
-                  <SelectMenu
-                    value={query.section}
-                    options={[
-                      { value: "", label: "所有章节" },
-                      ...chapterNames.map((value) => {
-                        const n = chapterCounts.get(value) ?? 0;
-                        return { value, label: value + " · " + n };
-                      }),
-                    ]}
-                    onChange={(section) => onQuery({ ...query, section })}
-                  />
+                </button>
+                {filtering && (
+                  <button
+                    type="button"
+                    className="btn-action"
+                    onClick={() =>
+                      onQuery({ ...initialQuery(isOwner), order: query.order })
+                    }
+                  >
+                    清除
+                  </button>
                 )}
-                <div
-                  className="review-segment"
-                  role="group"
-                  aria-label="批注顺序"
-                >
-                  {(["document", "created"] as const).map((order) => (
-                    <button
-                      key={order}
-                      aria-pressed={order === query.order}
-                      className="review-segment-btn"
-                      onClick={() => onQuery({ ...query, order })}
-                    >
-                      {order === "document" ? "正文顺序" : "创建顺序"}
-                    </button>
-                  ))}
+                <div className="ml-auto flex items-center tabular-nums">
+                  <button
+                    type="button"
+                    aria-label="上一条批注"
+                    aria-keyshortcuts="["
+                    disabled={!canStep}
+                    onClick={() => onStep(-1)}
+                    className="review-icon-btn"
+                  >
+                    <IconChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span aria-live="polite">
+                    {currentIndex < 0
+                      ? "0 条"
+                      : `${currentIndex + 1} / ${visibleItems.length}`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="下一条批注"
+                    aria-keyshortcuts="]"
+                    disabled={!canStep}
+                    onClick={() => onStep(1)}
+                    className="review-icon-btn"
+                  >
+                    <IconChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
-            )}
-          </>
-        )}
+              {filterOpen && (
+                <div className="grid gap-2">
+                  <div className="flex items-center justify-between type-control">
+                    连续审阅
+                    <ToggleSwitch
+                      label="连续审阅"
+                      checked={continuous}
+                      onChange={onContinuous}
+                    />
+                  </div>
+                  <SearchField
+                    variant="panel"
+                    ariaLabel="搜索批注"
+                    placeholder="搜索批注、原文或回复"
+                    value={query.text}
+                    onChange={(text) => onQuery({ ...query, text })}
+                  />
+                  {chapterNames.length > 1 && (
+                    <SelectMenu
+                      variant="panel"
+                      active={Boolean(query.section)}
+                      value={query.section}
+                      options={[
+                        { value: "", label: "所有章节" },
+                        ...chapterNames.map((value) => {
+                          const n = chapterCounts.get(value) ?? 0;
+                          return { value, label: value + " · " + n };
+                        }),
+                      ]}
+                      onChange={(section) => onQuery({ ...query, section })}
+                    />
+                  )}
+                  <SegmentedControl
+                    value={query.order}
+                    onChange={(order) => onQuery({ ...query, order })}
+                    ariaLabel="批注顺序"
+                    size="compact"
+                    className="review-segment"
+                    options={[
+                      { value: "document", label: "正文顺序" },
+                      { value: "created", label: "创建顺序" },
+                    ]}
+                  />
+                  {(unread.size > 0 || query.unread) && (
+                    <button
+                      type="button"
+                      className="btn-action self-start"
+                      aria-pressed={!!query.unread}
+                      onClick={() =>
+                        onQuery({
+                          ...query,
+                          previous: false,
+                          unread: query.unread ? undefined : new Set(unread),
+                        })
+                      }
+                    >
+                      <StableButtonLabel
+                        active={
+                          query.unread ? "仅未读" : "只看未读 " + unread.size
+                        }
+                        states={["只看未读 " + Math.max(unread.size, 9), "仅未读"]}
+                      />
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
 
         {/* 批注列表 */}
         {visibleItems.length === 0 ? (
@@ -1135,6 +1184,13 @@ export function ReviewDetailPanel({
                       >
                         #{item.pinNumber}
                       </span>
+                      {unread.has(item.id) && (
+                        <span
+                          role="img"
+                          aria-label="未读"
+                          className="review-unread-dot"
+                        />
+                      )}
                       {showOldVersion && (
                         <span
                           className="type-compact review-badge tabular-nums"
@@ -1163,19 +1219,34 @@ export function ReviewDetailPanel({
                         className={
                           item.resolution === "resolved"
                             ? "review-resolved-pill"
-                            : "btn-pill-sm"
+                            : isActive || isHovered
+                              ? "btn-pill-sm"
+                              : "btn-pill-sm btn-pill-sunken"
                         }
                       >
-                        {item.resolution === "wontfix" ? (
-                          "暂不调整"
-                        ) : isResolved ? (
-                          <>
-                            <IconCheck className="h-3.5 w-3.5" />
-                            已解决
-                          </>
-                        ) : (
-                          "标记解决"
-                        )}
+                        <StableButtonLabel
+                          className="gap-1"
+                          active={
+                            item.resolution === "wontfix" ? (
+                              "暂不调整"
+                            ) : isResolved ? (
+                              <>
+                                <IconCheck className="h-3.5 w-3.5" />
+                                已解决
+                              </>
+                            ) : (
+                              "标记解决"
+                            )
+                          }
+                          states={[
+                            "标记解决",
+                            "暂不调整",
+                            {
+                              icon: <IconCheck className="h-3.5 w-3.5" />,
+                              text: "已解决",
+                            },
+                          ]}
+                        />
                       </button>
                     )}
                   </div>
@@ -1204,13 +1275,14 @@ export function ReviewDetailPanel({
                       className="type-caption text-[var(--accent-text)]"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <summary className="cursor-pointer">
+                      <summary className="btn-action type-control-sm w-fit cursor-pointer">
+                        <IconChevronRight aria-hidden="true" className="size-3.5" />
                         局部截图 · v{item.preview.version}
                       </summary>
                       <button
                         type="button"
                         aria-label="放大局部截图"
-                        className="mt-2 block w-full cursor-zoom-in rounded-[var(--radius-control)]"
+                        className="mt-2 block w-full cursor-zoom-in rounded-[var(--radius-control)] transition-opacity hover:opacity-85"
                         onClick={() => setPreviewId(item.id)}
                       >
                         {/* 截图使用本地编码，不经过外部图片服务。 */}
@@ -1231,6 +1303,7 @@ export function ReviewDetailPanel({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <textarea
+                        {...NO_AUTOFILL_INPUT_PROPS}
                         ref={editInputRef}
                         value={editBody}
                         aria-describedby="review-edit-error"
@@ -1282,7 +1355,7 @@ export function ReviewDetailPanel({
                       {item.createdByName} · {formatReviewTime(item.createdAt)}
                     </span>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       {isOrphaned &&
                         canEdit &&
                         item.anchorType !== "document" && (
@@ -1306,13 +1379,28 @@ export function ReviewDetailPanel({
                       {(canEdit || isOwner) && (
                         <button
                           type="button"
+                          aria-expanded={isReplying}
+                          aria-controls={isReplying ? "review-reply-input" : undefined}
+                          disabled={replySaving}
                           onClick={() => {
-                            if (!isReplying)
+                            if (isReplying && !replyBody.trim()) {
+                              setReplyError("");
+                              onReplyChange(null);
+                              return;
+                            }
+                            if (!isReplying) {
+                              setReplyError("");
                               onReplyChange({ itemId: item.id, body: "" });
+                            } else {
+                              replyInputRef.current?.focus();
+                            }
                           }}
                           className="btn-action type-compact"
                         >
-                          {isReplying ? "回复中" : "回复"}
+                          <StableButtonLabel
+                            active={isReplying ? "回复中" : "回复"}
+                            states={["回复", "回复中"]}
+                          />
                         </button>
                       )}
                       <div className="relative">
@@ -1332,7 +1420,7 @@ export function ReviewDetailPanel({
                                   },
                             );
                           }}
-                          className="review-icon-btn !h-7 !w-7"
+                          className="review-icon-btn review-icon-sm"
                         >
                           <IconMoreHorizontal className="h-4 w-4" />
                         </button>
@@ -1486,6 +1574,7 @@ export function ReviewDetailPanel({
                     >
                       {item.replies.length > 2 && !query.text.trim() && (
                         <button
+                          type="button"
                           className="btn-action type-compact"
                           aria-expanded={expanded.has(item.id)}
                           onClick={() =>
@@ -1530,7 +1619,7 @@ export function ReviewDetailPanel({
                                     if (err) toast.error(err);
                                   })
                                 }
-                                className="review-icon-btn !h-6 !w-6 hover:!text-[var(--danger-text)]"
+                                className="review-icon-btn review-icon-xs review-icon-danger"
                               >
                                 <IconClose className="h-3 w-3" />
                               </button>
@@ -1551,6 +1640,9 @@ export function ReviewDetailPanel({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <textarea
+                        {...NO_AUTOFILL_INPUT_PROPS}
+                        ref={replyInputRef}
+                        id="review-reply-input"
                         value={replyBody}
                         aria-describedby="review-reply-error"
                         disabled={replySaving}
@@ -1636,10 +1728,23 @@ export function ReviewDetailPanel({
             alt="局部截图大图"
             className="mx-auto max-h-[62dvh] w-full object-contain"
           />
-          <div className="mt-4 flex justify-end">
+          <div className="modal-actions">
             <button
+              type="button"
               className="btn-secondary"
               onClick={() => {
+                setCompareId(previewItem.id);
+                setPreviewId(null);
+                requestAnimationFrame(() => onCompare(previewItem));
+              }}
+            >
+              对照原文
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setCompareId(null);
                 setPreviewId(null);
                 requestAnimationFrame(() => onSelectItem(previewItem));
               }}
@@ -1717,7 +1822,10 @@ export function ReviewDetailPanel({
             onClick={() => void confirmDeleteItem()}
             className="btn-danger"
           >
-            {deletingItem ? "删除中…" : "确认删除"}
+            <StableButtonLabel
+              active={deletingItem ? "删除中…" : "确认删除"}
+              states={["确认删除", "删除中…"]}
+            />
           </button>
         </div>
       </Modal>

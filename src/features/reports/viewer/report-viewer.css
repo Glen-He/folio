@@ -74,7 +74,7 @@
   height: min(76vh, 820px);
   min-height: 520px;
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 
@@ -124,7 +124,7 @@
   height: 28px;
   border: 3px solid var(--accent-border);
   border-top-color: var(--accent);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   animation: spin 0.75s linear infinite;
 }
 

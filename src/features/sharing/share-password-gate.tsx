@@ -79,6 +79,8 @@ export function SharePasswordGate({
         </p>
         <input
           type="text"
+          aria-label="提取码"
+          aria-invalid={Boolean(error)}
           value={password}
           onChange={(e) => {
             setPassword(
@@ -91,7 +93,7 @@ export function SharePasswordGate({
           maxLength={4}
           autoCapitalize="characters"
           {...NO_AUTOFILL_INPUT_PROPS}
-          className="mt-5 h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-4 text-center type-input tabular-nums tracking-[0.24em] placeholder:tracking-normal text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
+          className={`input mt-5 text-center tabular-nums tracking-[0.24em] placeholder:tracking-normal ${error ? "input-error" : ""}`}
         />
         {/* 错误行固定占位：避免密码错误提示出现时卡片高度跳变 */}
         <p role="alert" className="mt-2 text-center field-message">{error}</p>

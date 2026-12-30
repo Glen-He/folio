@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
 import { IconEye, IconEyeOff } from "@/shared/ui/icons";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import type { ApiTokenInfo } from "@/features/account/api-tokens";
 
 // API 令牌设置行 + 管理弹窗：列表层直接提供掩码摘要与一键复制，
@@ -160,7 +161,10 @@ export function ApiTokensCard({
                 onClick={() => void handleRevoke()}
                 className="btn-danger"
               >
-                {busy ? "撤销中…" : "确认撤销"}
+                <StableButtonLabel
+                  active={busy ? "撤销中…" : "确认撤销"}
+                  states={["确认撤销", "撤销中…"]}
+                />
               </button>
             </div>
           </div>
@@ -168,7 +172,7 @@ export function ApiTokensCard({
           <div className="animate-step">
             {token ? (
               <>
-                <div className="flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] px-4 py-3.5">
+                <div className="flex items-center gap-1 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] px-4 py-3.5">
                   <code className="min-w-0 flex-1 truncate font-mono type-code text-[var(--text-primary)]">
                     {token.token
                       ? revealed
@@ -182,7 +186,7 @@ export function ApiTokensCard({
                         type="button"
                         aria-label={revealed ? "隐藏令牌" : "显示令牌"}
                         onClick={() => setRevealed((v) => !v)}
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-bg)] hover:text-[var(--accent)]"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-inline)] text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-sunken)] hover:text-[var(--accent)]"
                       >
                         {revealed ? (
                           <IconEyeOff className="h-[15px] w-[15px]" />
@@ -196,6 +200,7 @@ export function ApiTokensCard({
                         text={token.token}
                         label="复制令牌"
                         copiedLabel="令牌已复制"
+                        className="h-7 w-7 hover:bg-[var(--control-sunken)]"
                         onCopyError={() => setError("复制失败，请稍后重试")}
                       />
                     </>
@@ -226,7 +231,7 @@ export function ApiTokensCard({
               >
                 API 使用说明
               </Link>
-              <div className="flex items-center gap-2.5">
+              <div className="action-pair">
                 {token ? (
                   <>
                     <button
@@ -246,7 +251,10 @@ export function ApiTokensCard({
                       onClick={() => void mutate("PATCH")}
                       className="btn-primary"
                     >
-                      {busy ? "处理中…" : "更换令牌"}
+                      <StableButtonLabel
+                        active={busy ? "处理中…" : "更换令牌"}
+                        states={["更换令牌", "处理中…"]}
+                      />
                     </button>
                   </>
                 ) : (
@@ -256,7 +264,10 @@ export function ApiTokensCard({
                     onClick={() => void mutate("POST")}
                     className="btn-primary"
                   >
-                    {busy ? "创建中…" : "新建令牌"}
+                    <StableButtonLabel
+                      active={busy ? "创建中…" : "新建令牌"}
+                      states={["新建令牌", "创建中…"]}
+                    />
                   </button>
                 )}
               </div>

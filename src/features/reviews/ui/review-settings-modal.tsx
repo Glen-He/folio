@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import type { ReviewDetailView } from "@/features/reviews/review-types";
@@ -123,7 +124,8 @@ export function ReviewSettingsModal({
               setTitle(e.target.value);
               setError("");
             }}
-            className="input"
+            aria-invalid={Boolean(error && !title.trim())}
+            className={`input ${error && !title.trim() ? "input-error" : ""}`}
           />
         </div>
 
@@ -186,7 +188,10 @@ export function ReviewSettingsModal({
                 onClick={() => void handleDelete()}
                 className="btn-pill-sm-danger"
               >
-                {deleting ? "删除中…" : "确认删除"}
+                <StableButtonLabel
+                  active={deleting ? "删除中…" : "确认删除"}
+                  states={["确认删除", "删除中…"]}
+                />
               </button>
               <button
                 type="button"
@@ -213,7 +218,10 @@ export function ReviewSettingsModal({
               onClick={() => void handleSave()}
               className="btn-primary"
             >
-              {saving ? "保存中…" : "保存"}
+              <StableButtonLabel
+                active={saving ? "保存中…" : "保存"}
+                states={["保存", "保存中…"]}
+              />
             </button>
           </div>
         </div>

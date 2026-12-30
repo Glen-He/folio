@@ -6,8 +6,10 @@ import { ShareListViewport } from "./share-list-viewport";
 import { availability, expiryLabel } from "./share-expiry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { Modal } from "@/shared/ui/modal/modal";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { SharePasscodeControl } from "@/features/sharing/share-passcode-control";
 import { ShareListPlaceholder } from "@/features/sharing/share-list-placeholder";
@@ -164,7 +166,7 @@ function ShareDialog({
       <ShareListPlaceholder>
         加载失败
         <button
-          className="ml-2 text-[var(--accent-text)]"
+          className="ml-2 btn-action type-control-sm"
           onClick={() => void reload(kind)}
         >
           重试
@@ -340,63 +342,37 @@ function ShareDialog({
         !!revokingId ||
         !!changingBoardId
       }
+      bodyClassName="security-modal-body-flush"
       title={position ? "分享当前位置" : `分享 · ${title}`}
     >
       {!position && (
-        <div
+        <SegmentedControl
           role="tablist"
-          aria-label="分享方式"
-          className="relative mb-5 grid h-[36px] grid-cols-2 rounded-full bg-[var(--control-bg)] p-[3px]"
-        >
-          <span
-            aria-hidden
-            data-testid="share-tab-indicator"
-            className="absolute bottom-[3px] left-[3px] top-[3px] rounded-full bg-[var(--surface)]"
-            style={{
-              width: "calc((100% - 6px) / 2)",
-              transform:
-                tab === "boards" ? "translateX(0)" : "translateX(100%)",
-              transition: "transform 300ms cubic-bezier(0.4, 0, 0.2, 1)",
-              boxShadow:
-                "0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.05)",
-            }}
-          />
-          <button
-            type="button"
-            role="tab"
-            id="share-tab-boards"
-            aria-selected={tab === "boards"}
-            aria-controls="share-panel-boards"
-            disabled={savingNotes > 0}
-            onClick={() => setTab("boards")}
-            className={`relative z-10 h-[30px] rounded-full type-control transition-colors ${
-              tab === "boards"
-                ? "font-semibold! text-[var(--text-primary)]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            分享面板
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="share-tab-links"
-            aria-selected={tab === "links"}
-            aria-controls="share-panel-links"
-            onClick={() => setTab("links")}
-            className={`relative z-10 h-[30px] rounded-full type-control transition-colors ${
-              tab === "links"
-                ? "font-semibold! text-[var(--text-primary)]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            分享链接
-          </button>
-        </div>
+          ariaLabel="分享方式"
+          value={tab}
+          onChange={setTab}
+          className="mb-5"
+          indicatorTestId="share-tab-indicator"
+          options={[
+            {
+              value: "boards",
+              label: "分享面板",
+              id: "share-tab-boards",
+              controls: "share-panel-boards",
+              disabled: savingNotes > 0,
+            },
+            {
+              value: "links",
+              label: "分享链接",
+              id: "share-tab-links",
+              controls: "share-panel-links",
+            },
+          ]}
+        />
       )}
 
-      {/* 两个面板共用固定内容高度；切换时外层弹窗尺寸不变，列表只在内部滚动。 */}
-      <div className="h-[304px] max-sm:h-[384px]">
+      {/* 两个面板共用固定内容高度；列表直抵弹窗底缘，内部保留底缓冲，消除裁切线下方空白死区。 */}
+      <div className="h-[366px] max-sm:h-[444px]">
         {tab === "boards" ? (
           <div
             id="share-panel-boards"
@@ -404,8 +380,8 @@ function ShareDialog({
             aria-labelledby="share-tab-boards"
             className="flex h-full flex-col gap-5"
           >
-            <div className="shrink-0 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] p-4">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="shrink-0 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="new-share-board-name"
@@ -427,7 +403,8 @@ function ShareDialog({
                     }
                     maxLength={40}
                     placeholder="课题组周会"
-                    className="h-[var(--field-height-row)] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] px-3 type-input text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
+                    aria-invalid={Boolean(boardError)}
+                    className={`input input-row ${boardError ? "input-error" : ""}`}
                   />
                 </div>
                 <SharePasscodeControl
@@ -455,7 +432,10 @@ function ShareDialog({
                   }
                   className="btn-primary"
                 >
-                  {creatingBoard ? "创建中…" : "新建并加入"}
+                  <StableButtonLabel
+                    active={creatingBoard ? "创建中…" : "新建并加入"}
+                    states={["新建并加入", "创建中…"]}
+                  />
                 </button>
               </div>
             </div>
@@ -472,7 +452,7 @@ function ShareDialog({
                 ) : boards.length === 0 ? (
                   <ShareListPlaceholder>暂无面板</ShareListPlaceholder>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="space-y-2 pb-5">
                     {boards.map((board) => {
                       const status = availability(board);
                       const boardStatus =
@@ -493,7 +473,7 @@ function ShareDialog({
                       return (
                         <li
                           key={board.id}
-                          className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                          className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
                         >
                           <span
                             className={`rounded-full px-2.5 py-0.5 type-badge ${boardStatus.cls}`}
@@ -505,7 +485,7 @@ function ShareDialog({
                               {board.title}
                             </span>
                           </span>
-                          <span className="ml-auto flex items-center gap-1.5">
+                          <span className="ml-auto flex items-center gap-2">
                             <CopyPillButton
                               text={() =>
                                 shareClipboardText(
@@ -533,11 +513,16 @@ function ShareDialog({
                                   : "btn-pill-sm"
                               }
                             >
-                              {changingBoardId === board.id
-                                ? "更新中…"
-                                : board.included
-                                  ? "移出面板"
-                                  : "加入面板"}
+                              <StableButtonLabel
+                                active={
+                                  changingBoardId === board.id
+                                    ? "更新中…"
+                                    : board.included
+                                      ? "移出面板"
+                                      : "加入面板"
+                                }
+                                states={["移出面板", "加入面板", "更新中…"]}
+                              />
                             </button>
                           </span>
                         </li>
@@ -556,8 +541,8 @@ function ShareDialog({
             className="flex h-full flex-col gap-5"
           >
             {/* 创建区 */}
-            <div className="shrink-0 rounded-[var(--radius-md)] bg-[var(--surface-sunken)] p-4">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="shrink-0 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="share-link-expiry"
@@ -601,7 +586,10 @@ function ShareDialog({
                   disabled={loading || linksFailed || creating || limitReached}
                   className="btn-primary"
                 >
-                  {creating ? "创建中…" : "生成链接"}
+                  <StableButtonLabel
+                    active={creating ? "创建中…" : "生成链接"}
+                    states={["生成链接", "创建中…"]}
+                  />
                 </button>
               </div>
             </div>
@@ -620,14 +608,14 @@ function ShareDialog({
                 ) : shares.length === 0 ? (
                   <ShareListPlaceholder>暂无链接</ShareListPlaceholder>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="space-y-2 pb-5">
                     {shares.map((s) => {
                       const st = statusOf(s);
                       const active = st.label === "生效中";
                       return (
                         <li
                           key={s.id}
-                          className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                          className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
                         >
                           <span
                             className={`rounded-full px-2.5 py-0.5 type-badge ${st.cls}`}
@@ -636,7 +624,6 @@ function ShareDialog({
                           </span>
                           <SharePurpose
                             id={s.id}
-                            token={s.token}
                             note={s.note}
                             editor={{
                               draft: notes[s.id],
@@ -654,8 +641,6 @@ function ShareDialog({
                                   ),
                                 ),
                             }}
-                            active={active}
-                            position={position}
                           />
                           {s.expiresAt && (
                             <time
@@ -665,7 +650,7 @@ function ShareDialog({
                               {expiryLabel(s.expiresAt)}
                             </time>
                           )}
-                          <span className="ml-auto flex items-center gap-1.5">
+                          <span className="ml-auto flex items-center gap-2">
                             <CopyPillButton
                               text={() =>
                                 shareClipboardText(
@@ -684,6 +669,11 @@ function ShareDialog({
                             />
                             <ShareLinkMenu
                               busy={!!rotatingId || !!revokingId}
+                              previewHref={
+                                active
+                                  ? `/share/${s.token}?preview=1${position ? `&at=${encodeURIComponent(position)}` : ""}`
+                                  : undefined
+                              }
                               onRotate={
                                 active ? () => void rotate(s.id) : undefined
                               }

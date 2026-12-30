@@ -33,6 +33,7 @@ export const REVIEW_THEME_ROLES = [
   "radius-inline",
   "reading-scrim",
   "radius-pill",
+  "radius-circle",
   "radius-control",
   "radius-panel",
   "control-height-compact",
@@ -193,6 +194,8 @@ export type ReviewOverlayItem = {
 };
 
 export type ReadingPosition = {
+  /** 仅本机续读或讲解使用，不写入分享位置。 */
+  searches?: string[];
   label?: string;
   state?: string;
   sectionIndex: number;
@@ -215,9 +218,21 @@ export type ReviewParentCommand =
       step?: number;
       interactive?: boolean;
     }
+  | { type: "open-source"; id: string }
+  | { type: "locate-issue"; key: string }
+  | { type: "find-page"; page: number }
+  | { type: "open-entry"; id: string }
+  | { type: "preflight" }
   | { type: "watch-reading-entry" }
   | { type: "return-position" }
-  | { type: "resume-position"; position: ReadingPosition; automatic?: boolean }
+  | { type: "scroll-top" }
+  | { type: "reveal-document" }
+  | {
+      type: "resume-position";
+      position: ReadingPosition;
+      automatic?: boolean;
+      recordReturn?: boolean;
+    }
   | {
       type: "sync-state";
       theme?: Record<string, string>;
@@ -260,9 +275,69 @@ export type ReviewParentCommand =
       type: "scroll-section";
       sectionIndex: number;
       sectionTitle: string;
+    }
+  | {
+      type: "set-presentation";
+      active: boolean;
+      trackPointer: boolean;
+      trackScroll: boolean;
+    }
+  | {
+      type: "scroll-by";
+      dx: number;
+      dy: number;
+    }
+  | {
+      type: "probe-focus-target";
+      x: number;
+      y: number;
+    }
+  | {
+      type: "step-card";
+      delta?: -1 | 1;
+      index?: number;
     };
 
+export type PresentationRect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
 export type ReviewIframeEvent =
+  | {
+      type: "present-pointer";
+      x: number;
+      y: number;
+      altKey: boolean;
+      shiftKey: boolean;
+    }
+  | {
+      type: "present-scroll";
+      x: number;
+      y: number;
+    }
+  | {
+      type: "focus-target";
+      rect: PresentationRect | null;
+      scrollX: number;
+      scrollY: number;
+    }
+  | {
+      type: "presentation-cards";
+      current: number;
+      total: number;
+    }
+  | {
+      type: "present-key";
+      key: string;
+      shiftKey: boolean;
+      metaKey: boolean;
+      ctrlKey: boolean;
+      altKey: boolean;
+      kind: "down" | "up";
+    }
   | {
       type: "reading-position";
       position: ReadingPosition;
@@ -273,10 +348,15 @@ export type ReviewIframeEvent =
     }
   | {
       type: "find-result";
+      rows: string[];
       current: number;
       total: number;
       filtersChanged: boolean;
     }
+  | { type: "find-page"; page: number; rows: string[] }
+  | { type: "chapter-key"; key: string }
+  | { type: "source-missing" }
+  | { type: "preflight-result"; issues: string[] }
   | { type: "talk-step"; step: 1 | -1 }
   | { type: "open-find" }
   | { type: "close-find" }
@@ -625,6 +705,21 @@ export function isReviewIframeMessage(
       )
     );
   }
+  if (obj.type === "chapter-key")
+    return (
+      typeof obj.key === "string" &&
+      /^(?:[0-9]|Enter|Escape|Backspace)$/.test(obj.key)
+    );
+  if (obj.type === "find-result" || obj.type === "find-page") {
+    if (
+      !Array.isArray(obj.rows) ||
+      obj.rows.length > 40 ||
+      !obj.rows.every((v) => typeof v === "string" && v.length <= 120)
+    )
+      return false;
+    if (obj.type === "find-page")
+      return Number.isSafeInteger(obj.page) && Number(obj.page) >= 0;
+  }
   if (obj.type === "find-result")
     return (
       typeof obj.filtersChanged === "boolean" &&
@@ -633,14 +728,88 @@ export function isReviewIframeMessage(
       Number(obj.current) >= 0 &&
       Number(obj.total) >= Number(obj.current)
     );
+  if (obj.type === "source-missing") return true;
+  if (obj.type === "preflight-result")
+    return (
+      Array.isArray(obj.issues) &&
+      obj.issues.length <= 60 &&
+      obj.issues.every((k) => typeof k === "string" && k.length <= 72)
+    );
   if (obj.type === "talk-step") return obj.step === 1 || obj.step === -1;
   if (obj.type === "open-find" || obj.type === "close-find") return true;
   if (obj.type === "reading-dismiss" || obj.type === "reading-enter")
     return true;
+  if (obj.type === "present-pointer") {
+    return (
+      typeof obj.x === "number" &&
+      Number.isFinite(obj.x) &&
+      typeof obj.y === "number" &&
+      Number.isFinite(obj.y) &&
+      typeof obj.altKey === "boolean" &&
+      typeof obj.shiftKey === "boolean"
+    );
+  }
+  if (obj.type === "present-scroll") {
+    return (
+      typeof obj.x === "number" &&
+      Number.isFinite(obj.x) &&
+      typeof obj.y === "number" &&
+      Number.isFinite(obj.y)
+    );
+  }
+  if (obj.type === "focus-target") {
+    const rect = obj.rect as PresentationRect | null | undefined;
+    const validRect =
+      rect === null ||
+      (typeof rect === "object" &&
+        rect !== null &&
+        typeof rect.left === "number" &&
+        Number.isFinite(rect.left) &&
+        typeof rect.top === "number" &&
+        Number.isFinite(rect.top) &&
+        typeof rect.right === "number" &&
+        Number.isFinite(rect.right) &&
+        typeof rect.bottom === "number" &&
+        Number.isFinite(rect.bottom));
+    return (
+      validRect &&
+      typeof obj.scrollX === "number" &&
+      Number.isFinite(obj.scrollX) &&
+      typeof obj.scrollY === "number" &&
+      Number.isFinite(obj.scrollY)
+    );
+  }
+  if (obj.type === "presentation-cards") {
+    return (
+      Number.isInteger(obj.current) &&
+      Number(obj.current) >= 0 &&
+      Number.isInteger(obj.total) &&
+      Number(obj.total) >= 0 &&
+      Number(obj.total) <= 2000
+    );
+  }
+  if (obj.type === "present-key") {
+    return (
+      typeof obj.key === "string" &&
+      obj.key.length > 0 &&
+      obj.key.length <= 24 &&
+      typeof obj.shiftKey === "boolean" &&
+      typeof obj.metaKey === "boolean" &&
+      typeof obj.ctrlKey === "boolean" &&
+      typeof obj.altKey === "boolean" &&
+      (obj.kind === "down" || obj.kind === "up")
+    );
+  }
   if (obj.type === "reading-position") {
     const pos = obj.position as ReadingPosition | undefined;
     return Boolean(
       pos &&
+      (pos.searches === undefined ||
+        (Array.isArray(pos.searches) &&
+          pos.searches.length <= 32 &&
+          pos.searches.every(
+            (q) => typeof q === "string" && q.length <= 240,
+          ))) &&
       (pos.label === undefined ||
         (typeof pos.label === "string" && pos.label.length <= 40)) &&
       Number.isInteger(pos.sectionIndex) &&

@@ -45,6 +45,7 @@
 - **[MUST] 代码分发**。Mac 成功推送到 GitHub 后，才从 GitHub 更新 zjpt 到对应提交。Orion 生产代码只从 GitHub 拉取。
 
 ### 2. 自动化、提交与代码洁净
+- **[MUST] 最佳实践优先**：解决问题优先采用官方标准或业内成熟的根因架构方案，拒绝投机取巧或临时补丁；不追求最小修改，允许按需大范围重构以保持实现干净可靠。
 - **[MUST] 禁用 GitHub 自动化**：禁止新增 `.github/workflows/*.yml`（含 CI 流水线）与 `.github/dependabot.yml`；所有 lint / typecheck / test / build 均在本地手动运行。
 - **[MUST] 提交信息格式**：commit message 只写单行英文 conventional commits（`feat` / `fix` / `refactor` / `docs` / `chore` / `test` / `perf` + 一句话说明），不加 body、不写中文、不写多行。
 - **[MUST] 零过时兼容代码**：无真实调用方、无受支持环境需求或已被新能力替代的旧 props、兼容分支、废弃样式、无用导出与测试一律直接删除，不保留历史包袱。

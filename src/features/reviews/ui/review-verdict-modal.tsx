@@ -1,7 +1,9 @@
 "use client";
 
+import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
   REVIEW_VERDICT_META,
   type ReviewDetailView,
@@ -58,7 +60,7 @@ export function ReviewVerdictModal({
       busy={saving}
       dirty={verdict !== review.verdict || summary !== review.summary}
     >
-      <div className="flex flex-col gap-4">
+      <div className="review-verdict-form flex flex-col gap-4">
         <div
           className="review-verdict-group"
           role="group"
@@ -91,6 +93,7 @@ export function ReviewVerdictModal({
             审阅总评
           </label>
           <textarea
+            {...NO_AUTOFILL_INPUT_PROPS}
             id="review-verdict-summary"
             rows={4}
             maxLength={2000}
@@ -115,7 +118,7 @@ export function ReviewVerdictModal({
           {error}
         </p>
 
-        <div className="modal-actions !mt-0">
+        <div className="modal-actions">
           <button
             type="button"
             disabled={saving}
@@ -130,7 +133,10 @@ export function ReviewVerdictModal({
             onClick={() => void handleSave()}
             className="btn-primary"
           >
-            {saving ? "保存中…" : "保存"}
+            <StableButtonLabel
+              active={saving ? "保存中…" : "保存"}
+              states={["保存", "保存中…"]}
+            />
           </button>
         </div>
       </div>

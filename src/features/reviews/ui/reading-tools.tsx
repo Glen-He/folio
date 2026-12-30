@@ -4,16 +4,26 @@ import {
   COPY_FEEDBACK_MS,
   writeClipboardText,
 } from "@/shared/ui/copy-feedback-button";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { REPORT_SHARE_REQUEST_EVENT } from "@/features/reports/viewer/report-frame";
 import { toast } from "sonner";
+import { showReviewUndo } from "./review-undo";
 import { ReadingFind } from "./reading-find";
-import { ReadingPointer, type PointerMode } from "./reading-pointer";
-import { ReadingSpotlight } from "./reading-spotlight";
 import {
+  PRESENT_PEN_COLORS,
+  ReadingPointer,
+  type PresentTool,
+} from "./reading-pointer";
+import { ReadingSpotlight, type SpotlightMode } from "./reading-spotlight";
+import { PresenterDock } from "./presenter-dock";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconArrowUpToLine,
   IconClose,
   IconContents,
-  IconLaserPointer,
-  IconSpotlight,
+  IconMessageSquare,
+  IconPresentation,
   IconPin,
   IconCheck,
   IconUndo,
@@ -30,12 +40,24 @@ import {
   type Ref,
 } from "react";
 import type {
+  PresentationRect,
   ProjectReport,
   ReadingPosition,
   ReviewIframeEvent,
   ReviewParentCommand,
   ReviewSectionOutline,
 } from "@/features/reports/viewer/report-review-protocol";
+
+const checkLabels: Record<string, string> = {
+  resource: "资源缺失",
+  image: "图片加载失败",
+  script: "页面脚本异常",
+  link: "章节跳转失效",
+  source: "来源缺失",
+  chart: "图表加载失败",
+  webgl: "三维预览不可用",
+  timeout: "检查未完成，请重试",
+};
 
 type ReadingEvent = Extract<
   ReviewIframeEvent,
@@ -46,26 +68,46 @@ type ReadingEvent = Extract<
       | "reading-enter"
       | "open-find"
       | "close-find"
+      | "chapter-key"
+      | "find-page"
       | "talk-step"
-      | "find-result";
+      | "source-missing"
+      | "preflight-result"
+      | "find-result"
+      | "present-pointer"
+      | "present-scroll"
+      | "focus-target"
+      | "presentation-cards"
+      | "present-key";
   }
 >;
 export type ReadingHandle = { receive: (event: ReadingEvent) => void };
-// 返回要给读者留出核对目标的时间。续读提示只在刚打开时使用。
-const shortcutTiming = {
-  restart: { idle: 6000, screens: 0.2 },
-  back: { idle: 20000, screens: 1.5, minimum: 8000, settle: 3000 },
+// 返回要给读者留出核对目标的时间。
+const backTiming = {
+  idle: 20000,
+  screens: 1.5,
+  minimum: 8000,
+  settle: 3000,
 };
 
-type ReadingShortcut =
-  { kind: "restart" } | { kind: "back"; minimumUntil: number; far: boolean };
+type BackShortcut = { minimumUntil: number; far: boolean };
 
-const pointers = [
-  { mode: "laser", label: "激光笔", Icon: IconLaserPointer },
-  { mode: "spotlight", label: "聚焦", Icon: IconSpotlight },
-] as const;
+function backToTopThreshold(): number {
+  return Math.max(320, Math.round(window.innerHeight * 0.45));
+}
 
-function savedReadingPosition(key: string): ReadingPosition | null {
+function frameOffset(): { left: number; top: number } {
+  const rect = document
+    .querySelector(".report-frame")
+    ?.getBoundingClientRect();
+  return rect ? { left: rect.left, top: rect.top } : { left: 0, top: 0 };
+}
+
+export function readingStorageKey(revisionId: string, owner: boolean): string {
+  return `surge:reading:${owner ? "" : "guest:"}${revisionId}`;
+}
+
+export function savedReadingPosition(key: string): ReadingPosition | null {
   if (location.hash || new URLSearchParams(location.search).has("at"))
     return null;
   try {
@@ -75,7 +117,10 @@ function savedReadingPosition(key: string): ReadingPosition | null {
     if (
       saved &&
       Number.isSafeInteger(saved.y) &&
-      saved.y > 0 &&
+      (saved.y > 0 ||
+        (saved.y === 0 &&
+          Array.isArray(saved.searches) &&
+          saved.searches.some(Boolean))) &&
       saved.y < 1e7 &&
       Number.isSafeInteger(saved.sectionIndex) &&
       saved.sectionIndex >= 0 &&
@@ -103,6 +148,8 @@ export function ReadingTools({
   index,
   back,
   skipResume,
+  reviewOpen = false,
+  onToggleReview,
   revealReading,
   send,
 }: {
@@ -115,28 +162,108 @@ export function ReadingTools({
   index: number;
   back: boolean;
   skipResume: boolean;
+  reviewOpen?: boolean;
+  onToggleReview?: () => void;
   revealReading: () => void;
   send: (cmd: ReviewParentCommand) => void;
 }) {
   const reviewing = view === "review";
+  // 直达只供临时核对，包含后续自动滚动和试探性浏览。
+  const temporary = useRef(skipResume);
+  const [checking, setChecking] = useState(false);
+  const [passed, setPassed] = useState(false);
+  useEffect(() => {
+    if (!passed) return;
+    const timer = window.setTimeout(() => setPassed(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [passed]);
+  const [issues, setIssues] = useState<string[]>([]);
+  useEffect(() => {
+    if (!checking) return;
+    const timer = window.setTimeout(() => {
+      setChecking(false);
+      setIssues(["timeout"]);
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [checking]);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const storageKey = `surge:reading:${revisionId}`;
+  const storageKey = readingStorageKey(revisionId, owner);
+  const sendRef = useRef(send);
+  useEffect(() => {
+    sendRef.current = send;
+  }, [send]);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"contents" | "project" | "marks">("contents");
   const project = tab === "project";
   const bookmarks = tab === "marks";
-  const [awayFromTop, setAwayFromTop] = useState(false);
-  const [shortcut, setShortcut] = useState<ReadingShortcut | null>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [backShortcut, setBackShortcut] = useState<BackShortcut | null>(null);
   const shortcutButton = useRef<HTMLButtonElement>(null);
   const hoveredButton = useRef<HTMLButtonElement | null>(null);
   const previousDepth = useRef(0);
-  const [pointer, setPointer] = useState<PointerMode | null>(null);
+  const returning = useRef(false);
+  // 正交演讲与指示状态：演示模式、指针工具（操作/激光/画笔）与视觉聚焦互不互斥。
+  const [presenting, setPresenting] = useState(false);
+  const [tool, setTool] = useState<PresentTool>("browse");
+  const [penColor, setPenColor] = useState<string>(PRESENT_PEN_COLORS[0].value);
+  const [quickLaser, setQuickLaser] = useState(false);
+  const [spotlightActive, setSpotlightActive] = useState(false);
+  const [spotlightMode, setSpotlightMode] = useState<SpotlightMode>("area");
+  const [spotlightPicking, setSpotlightPicking] = useState(false);
+  const [followRadius, setFollowRadius] = useState(165);
+  const [followPoint, setFollowPoint] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
+  const [probe, setProbe] = useState<{
+    rect: PresentationRect | null;
+    scroll: { x: number; y: number };
+  }>({ rect: null, scroll: { x: 0, y: 0 } });
+  const [cards, setCards] = useState({ current: 0, total: 0 });
+  const [blackout, setBlackout] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
   const [copied, setCopied] = useState(false);
   const undoInk = useRef<(() => boolean) | null>(null);
+  const clearInk = useRef<(() => void) | null>(null);
   const [canUndoInk, setCanUndoInk] = useState(false);
-  const showInkUndo =
-    pointer === "laser" || (pointer === "spotlight" && canUndoInk);
+  const hasOverlay =
+    presenting &&
+    (tool !== "browse" || spotlightActive || canUndoInk || quickLaser);
+
+  // 仅在启用演示、聚焦或笔迹时通知 iframe 同步坐标/滚动与隐藏顶栏，日常零开销。
+  const needPointerEcho =
+    presenting ||
+    (spotlightActive && spotlightMode === "follow") ||
+    quickLaser;
+  const needScrollSync =
+    presenting || spotlightActive || tool !== "browse" || canUndoInk;
+  useEffect(() => {
+    sendRef.current({
+      type: "set-presentation",
+      active: presenting,
+      trackPointer: needPointerEcho,
+      trackScroll: needScrollSync,
+    });
+  }, [presenting, needPointerEcho, needScrollSync]);
+
+  useEffect(() => {
+    if (!needPointerEcho) return;
+    const onMove = (e: PointerEvent) => {
+      setFollowPoint({ x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [needPointerEcho]);
+
+  useEffect(() => {
+    const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
   const latest = useRef<ReadingPosition | null>(null);
   const resume = useRef<{ position: ReadingPosition; sent: boolean } | null>(
     null,
@@ -153,8 +280,9 @@ export function ReadingTools({
     const timeout = window.setTimeout(() => {
       if (!resume.current) return;
       resume.current = null;
+      sendRef.current({ type: "reveal-document" });
       revealReading();
-    }, 5000);
+    }, 4000);
     return () => {
       window.clearTimeout(timeout);
       resume.current = null;
@@ -163,7 +291,52 @@ export function ReadingTools({
   const [filtersChanged, setFiltersChanged] = useState(false);
   const [finding, setFinding] = useState(false);
   const [count, setCount] = useState("");
-  const [marks, setMarks] = useState<ReadingPosition[]>([]);
+  type Mark = ReadingPosition & { markId: string };
+  const [marks, setMarks] = useState<Mark[]>([]);
+  const savedMarks = useRef<Mark[]>([]);
+  const [results, setResults] = useState<{
+    rows: string[];
+    page: number;
+    total: number;
+  }>({ rows: [], page: 0, total: 0 });
+  const [digits, setDigits] = useState("");
+  const [detour, setDetour] = useState(false);
+  const enteringMark = useRef(false);
+  useEffect(() => {
+    if (!digits) return;
+    const timer = setTimeout(() => setDigits(""), 2200);
+    return () => clearTimeout(timer);
+  }, [digits]);
+  function chapter(key: string) {
+    if (
+      view !== "read" ||
+      open ||
+      presenting ||
+      tool !== "browse" ||
+      spotlightActive ||
+      finding ||
+      !sections.length
+    )
+      return false;
+    if (/^[0-9]$/.test(key)) {
+      setDigits((prev) => (prev + key).slice(-4));
+      return true;
+    }
+    if (!digits) return false;
+    if (key === "Enter") {
+      const idx = Number(digits) - 1;
+      if (sections[idx])
+        send({
+          type: "scroll-section",
+          sectionIndex: idx,
+          sectionTitle: sections[idx].sectionTitle,
+        });
+      setDigits("");
+    } else if (key === "Backspace") setDigits(digits.slice(0, -1));
+    else if (key === "Escape") setDigits("");
+    else return false;
+    return true;
+  }
   const [editingMarks, editMarks] = useState(false);
   const [start, setStart] = useState<ReadingPosition | null>(null);
   const drag = useRef(-1);
@@ -173,7 +346,11 @@ export function ReadingTools({
     next.splice(to, 0, ...next.splice(from, 1));
     saveMarks(next);
   }
-  const [cursor, setCursor] = useState(-1);
+  const [activeMark, selectMark] = useState<string>();
+  const cursor = marks.findIndex((m) => m.markId === activeMark);
+  function setCursor(i: number) {
+    selectMark(marks[i]?.markId);
+  }
   const marksKey = "surge:talk:" + revisionId;
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -181,13 +358,15 @@ export function ReadingTools({
         const saved = JSON.parse(localStorage.getItem(marksKey) ?? "[]");
         if (Array.isArray(saved))
           setMarks(
-            saved.filter(
-              (m) =>
-                (m?.label === undefined || typeof m.label === "string") &&
-                Number.isSafeInteger(m?.sectionIndex) &&
-                Number.isFinite(m.y) &&
-                Number.isFinite(m.offset),
-            ),
+            (savedMarks.current = saved
+              .filter(
+                (m) =>
+                  (m?.label === undefined || typeof m.label === "string") &&
+                  Number.isSafeInteger(m?.sectionIndex) &&
+                  Number.isFinite(m.y) &&
+                  Number.isFinite(m.offset),
+              )
+              .map((m) => ({ ...m, markId: m.markId || crypto.randomUUID() }))),
           );
       } catch {}
     });
@@ -200,18 +379,20 @@ export function ReadingTools({
       (m) =>
         m.sectionIndex === pos.sectionIndex &&
         m.y === pos.y &&
-        m.state === pos.state,
+        m.state === pos.state &&
+        JSON.stringify(m.searches) === JSON.stringify(pos.searches),
     );
     if (index >= 0) {
       setCursor(index);
       return;
     }
-    saveMarks([...marks, pos]);
-    setCursor(marks.length);
+    const mark = { ...pos, markId: crypto.randomUUID() };
+    saveMarks([...marks, mark]);
+    selectMark(mark.markId);
   }
-  function saveMarks(next: ReadingPosition[]) {
+  function saveMarks(next: Mark[]) {
+    savedMarks.current = next;
     setMarks(next);
-    setCursor(-1);
     try {
       localStorage.setItem(marksKey, JSON.stringify(next));
     } catch {
@@ -221,15 +402,193 @@ export function ReadingTools({
   function jumpToMark(i: number) {
     const position = marks[i];
     if (!position) return;
-    setPointer(null);
+    if (!presenting) {
+      setTool("browse");
+      setSpotlightActive(false);
+      setSpotlightPicking(false);
+    }
     if (!start) setStart(latest.current);
+    enteringMark.current = true;
+    setDetour(false);
     setCursor(i);
     setOpen(false);
     send({ type: "resume-position", position });
   }
+  function enterPresentation() {
+    setOpen(false);
+    setFinding(false);
+    setBlackout(false);
+    setPresenting(true);
+  }
+  function exitPresentation() {
+    setPresenting(false);
+    setBlackout(false);
+    setQuickLaser(false);
+    setTool("browse");
+    setSpotlightActive(false);
+    setSpotlightPicking(false);
+    clearInk.current?.();
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }
+  function toggleSpotlight() {
+    setOpen(false);
+    setFinding(false);
+    if (spotlightActive) {
+      setSpotlightActive(false);
+      setSpotlightPicking(false);
+      setProbe({ rect: null, scroll: scrollPos });
+    } else {
+      setSpotlightActive(true);
+      setSpotlightPicking(spotlightMode === "area");
+    }
+  }
+  function switchSpotlightMode(nextMode: SpotlightMode) {
+    setSpotlightMode(nextMode);
+    setSpotlightActive(true);
+    setSpotlightPicking(nextMode === "area");
+  }
+  function stepPresentation(delta: -1 | 1) {
+    if (owner && marks.length > 0) {
+      const base = cursor < 0 ? (delta > 0 ? -1 : marks.length) : cursor;
+      const next = Math.max(0, Math.min(marks.length - 1, base + delta));
+      if (next !== cursor) jumpToMark(next);
+      return;
+    }
+    send({ type: "step-card", delta });
+  }
+  function adjustFollowRadius(delta: number) {
+    setFollowRadius((r) => Math.max(90, Math.min(320, r + delta)));
+  }
+  const handleWheelForward = useCallback(
+    (dx: number, dy: number, shiftKey: boolean) => {
+      if (spotlightActive && spotlightMode === "follow" && shiftKey) {
+        adjustFollowRadius(dy < 0 ? 20 : -20);
+        return;
+      }
+      sendRef.current({ type: "scroll-by", dx, dy });
+    },
+    [spotlightActive, spotlightMode],
+  );
+  function handlePresentKeyEvent(e: {
+    key: string;
+    shiftKey: boolean;
+    metaKey: boolean;
+    ctrlKey: boolean;
+    altKey: boolean;
+    kind: "down" | "up";
+  }): boolean {
+    if (e.kind === "up") {
+      if (e.key === "Alt") setQuickLaser(false);
+      return false;
+    }
+    if (e.key === "Alt" && presenting && tool === "browse" && !open && !blackout) {
+      setQuickLaser(true);
+      return false;
+    }
+    if (
+      (e.metaKey || e.ctrlKey) &&
+      !e.shiftKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === "z" &&
+      (presenting || hasOverlay)
+    ) {
+      return Boolean(undoInk.current?.());
+    }
+    if (e.key === "Escape") {
+      if (blackout) {
+        setBlackout(false);
+        return true;
+      }
+      if (open) {
+        if (editingMarks && bookmarks) editMarks(false);
+        else setOpen(false);
+        return true;
+      }
+      if (spotlightActive && spotlightPicking) {
+        setSpotlightActive(false);
+        setSpotlightPicking(false);
+        return true;
+      }
+      if (tool !== "browse" || spotlightActive || canUndoInk) {
+        setTool("browse");
+        setSpotlightActive(false);
+        setSpotlightPicking(false);
+        setQuickLaser(false);
+        clearInk.current?.();
+        return true;
+      }
+      if (presenting) {
+        exitPresentation();
+        return true;
+      }
+      return false;
+    }
+    if (!presenting || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const lower = e.key.toLowerCase();
+    if (lower === "v") {
+      setTool("browse");
+      return true;
+    }
+    if (lower === "l") {
+      setTool((cur) => (cur === "laser" ? "browse" : "laser"));
+      return true;
+    }
+    if (lower === "p") {
+      setTool((cur) => (cur === "pen" ? "browse" : "pen"));
+      return true;
+    }
+    if (lower === "s") {
+      if (e.shiftKey) {
+        switchSpotlightMode(spotlightMode === "area" ? "follow" : "area");
+      } else {
+        toggleSpotlight();
+      }
+      return true;
+    }
+    if (lower === "e") {
+      clearInk.current?.();
+      return true;
+    }
+    if (lower === "b") {
+      setBlackout((b) => !b);
+      return true;
+    }
+    if (lower === "f") {
+      toggleFullscreen();
+      return true;
+    }
+    if (e.key === "[") {
+      adjustFollowRadius(-25);
+      return true;
+    }
+    if (e.key === "]") {
+      adjustFollowRadius(25);
+      return true;
+    }
+    if (e.key === "ArrowLeft" || e.key === "PageUp") {
+      stepPresentation(-1);
+      return true;
+    }
+    if (e.key === "ArrowRight" || e.key === "PageDown") {
+      stepPresentation(1);
+      return true;
+    }
+    return false;
+  }
   function openFind() {
     setOpen(false);
-    setPointer(null);
+    setTool("browse");
+    setSpotlightActive(false);
+    setSpotlightPicking(false);
     if (!finding) {
       setFiltersChanged(false);
       setCount("");
@@ -241,7 +600,28 @@ export function ReadingTools({
   }
   useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"]') || e.isComposing) return;
+      if (
+        document.querySelector(
+          '[role="dialog"],[role="listbox"],[role="menu"]',
+        ) ||
+        e.isComposing ||
+        e.defaultPrevented
+      )
+        return;
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !(
+          e.target instanceof Element &&
+          e.target.closest("input,textarea,button,a,[contenteditable]")
+        ) &&
+        chapter(e.key)
+      ) {
+        e.preventDefault();
+        return;
+      }
       if (
         (e.ctrlKey || e.metaKey) &&
         !e.shiftKey &&
@@ -253,18 +633,21 @@ export function ReadingTools({
         return;
       }
       if (
-        pointer &&
-        (e.metaKey || e.ctrlKey) &&
-        !e.shiftKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === "z" &&
         !(
           e.target instanceof Element &&
           e.target.closest("input,textarea,[contenteditable]")
-        )
+        ) &&
+        !e.repeat &&
+        handlePresentKeyEvent({
+          key: e.key,
+          shiftKey: e.shiftKey,
+          metaKey: e.metaKey,
+          ctrlKey: e.ctrlKey,
+          altKey: e.altKey,
+          kind: "down",
+        })
       ) {
-        // 直接读取画布中的笔迹，避免快捷键早于按钮状态更新。
-        if (!e.repeat && undoInk.current?.()) e.preventDefault();
+        e.preventDefault();
         return;
       }
       if (
@@ -294,16 +677,20 @@ export function ReadingTools({
       )
         return;
       e.preventDefault();
-      jumpToMark(
-        e.key === "ArrowDown"
-          ? (cursor + 1) % marks.length
-          : cursor <= 0
-            ? marks.length - 1
-            : cursor - 1,
-      );
+      jumpToMark(cursor + (e.key === "ArrowDown" ? 1 : -1));
     };
+    const keyUp = (e: KeyboardEvent) => {
+      if (e.key === "Alt") setQuickLaser(false);
+    };
+    const blur = () => setQuickLaser(false);
     window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("blur", blur);
+    };
   });
   const current = reports.findIndex((it) => it.current);
   const hasProject = reports.length > 1 && current >= 0;
@@ -311,6 +698,41 @@ export function ReadingTools({
   const next = reports[current - 1];
   useImperativeHandle(ref, () => ({
     receive(event) {
+      if (event.type === "present-pointer") {
+        const off = frameOffset();
+        setFollowPoint({ x: event.x + off.left, y: event.y + off.top });
+        if (presenting && tool === "browse") {
+          setQuickLaser(event.altKey);
+        }
+        return;
+      }
+      if (event.type === "present-scroll") {
+        setScrollPos({ x: event.x, y: event.y });
+        return;
+      }
+      if (event.type === "focus-target") {
+        const off = frameOffset();
+        setProbe({
+          rect: event.rect
+            ? {
+                left: event.rect.left + off.left,
+                top: event.rect.top + off.top,
+                right: event.rect.right + off.left,
+                bottom: event.rect.bottom + off.top,
+              }
+            : null,
+          scroll: { x: event.scrollX, y: event.scrollY },
+        });
+        return;
+      }
+      if (event.type === "presentation-cards") {
+        setCards({ current: event.current, total: event.total });
+        return;
+      }
+      if (event.type === "present-key") {
+        handlePresentKeyEvent(event);
+        return;
+      }
       if (event.type === "reading-enter") {
         hoveredButton.current = null;
         return;
@@ -319,15 +741,16 @@ export function ReadingTools({
         setOpen(false);
         return;
       }
+      if (event.type === "find-page") {
+        setResults((prev) => ({ ...prev, page: event.page, rows: event.rows }));
+        return;
+      }
+      if (event.type === "chapter-key") {
+        chapter(event.key);
+        return;
+      }
       if (event.type === "talk-step") {
-        if (owner && !reviewing && marks.length)
-          jumpToMark(
-            event.step === 1
-              ? (cursor + 1) % marks.length
-              : cursor <= 0
-                ? marks.length - 1
-                : cursor - 1,
-          );
+        if (owner && !reviewing && !finding) jumpToMark(cursor + event.step);
         return;
       }
       if (event.type === "open-find") {
@@ -338,17 +761,40 @@ export function ReadingTools({
         setFinding(false);
         return;
       }
+      if (event.type === "source-missing") {
+        toast.info("未找到该来源，请重新搜索");
+        return;
+      }
+      if (event.type === "preflight-result") {
+        setChecking(false);
+        setIssues(event.issues);
+        setPassed(event.issues.length === 0);
+        return;
+      }
       if (event.type === "find-result") {
+        setResults({ rows: event.rows, page: 0, total: event.total });
         setFiltersChanged(event.filtersChanged);
         setCount(
           event.total && event.current
             ? event.current + " / " + event.total
-            : "未找到",
+            : event.total
+              ? event.total + " 项"
+              : "未找到",
         );
         if (!finding && !event.current) toast.info("未能定位原文");
         return;
       }
       const pos = event.position;
+      if (enteringMark.current) {
+        if (!event.jumped) enteringMark.current = false;
+      } else if (
+        start &&
+        cursor >= 0 &&
+        (event.jumped ||
+          pos.sectionIndex !== marks[cursor].sectionIndex ||
+          Math.abs(pos.y - marks[cursor].y) > window.innerHeight * 0.7)
+      )
+        setDetour(true);
       const pending = resume.current;
       if (pending) {
         // 原生历史恢复优先。主动恢复期间不把篇首或中间帧当作新进度。
@@ -363,13 +809,17 @@ export function ReadingTools({
         }
         if (pending.sent && !event.restored && !event.jumped) return;
         resume.current = null;
-        if (pos.y > 0) setShortcut({ kind: "restart" });
+        if (!event.restored) send({ type: "reveal-document" });
         revealReading();
       }
       if (!latest.current && !skipResume) {
         const url = new URL(location.href);
         const at = url.searchParams.get("at");
-        const find = new URLSearchParams(url.hash.slice(1)).get("find");
+        const params = new URLSearchParams(url.hash.slice(1));
+        const find = params.get("find"),
+          source = params.get("source");
+        const entry = params.get("entry");
+        temporary.current = !!(at || find || source || entry);
         if (at) {
           const [rev, section, offset, y, ...extra] = at.split(":");
           const dest = {
@@ -389,9 +839,17 @@ export function ReadingTools({
             dest.y >= 0 &&
             dest.y < 1e7
           ) {
-            send({ type: "resume-position", position: dest });
+            send({
+              type: "resume-position",
+              position: dest,
+              recordReturn: false,
+            });
           } else toast.info("原位置已失效");
-        } else if (find && find.length <= 120)
+        } else if (entry && entry.length <= 160)
+          send({ type: "open-entry", id: entry });
+        else if (source && source.length <= 160)
+          send({ type: "open-source", id: source });
+        else if (find && find.length <= 120)
           send({
             type: "find-text",
             text: find,
@@ -401,36 +859,53 @@ export function ReadingTools({
       try {
         const previous = latest.current;
         if (
+          !temporary.current &&
+          view === "read" &&
+          !finding &&
           previous &&
-          (previous.y !== pos.y || previous.state !== pos.state)
+          (previous.y !== pos.y ||
+            previous.state !== pos.state ||
+            JSON.stringify(previous.searches) !== JSON.stringify(pos.searches))
         ) {
-          if (pos.y === 0) localStorage.removeItem(storageKey);
+          if (pos.y === 0 && !pos.searches?.some(Boolean))
+            localStorage.removeItem(storageKey);
           else localStorage.setItem(storageKey, JSON.stringify(pos));
         }
       } catch {
         /* 禁用本地存储时仍可阅读。 */
       }
-      setAwayFromTop(pos.y > 0);
-      if (event.jumped || event.depth !== previousDepth.current) {
-        setShortcut(
+      setShowBackToTop(pos.y >= backToTopThreshold());
+      const popped = event.depth < previousDepth.current;
+      const wasReturning = returning.current;
+      if (popped) returning.current = false;
+      if (event.jumped) {
+        returning.current = false;
+        setBackShortcut(
           event.depth && !reviewing
             ? {
-                kind: "back",
-                minimumUntil: performance.now() + shortcutTiming.back.minimum,
+                minimumUntil: performance.now() + backTiming.minimum,
                 far: false,
               }
             : null,
         );
-      } else if (!event.depth && !pos.y && latest.current?.y) {
-        setShortcut(null);
+      } else if (popped) {
+        setBackShortcut(
+          wasReturning && event.depth && !reviewing
+            ? {
+                minimumUntil: performance.now() + backTiming.minimum,
+                far: false,
+              }
+            : null,
+        );
+      } else if (!event.depth) {
+        setBackShortcut(null);
       } else if (event.scrollScreens !== null && latest.current?.y !== pos.y) {
         const distance = event.scrollScreens;
-        setShortcut((current) => {
-          if (!current) return null;
-          if (current.kind === "restart")
-            return distance >= shortcutTiming.restart.screens ? null : current;
-          return { ...current, far: distance >= shortcutTiming.back.screens };
-        });
+        setBackShortcut((current) =>
+          current
+            ? { ...current, far: distance >= backTiming.screens }
+            : null,
+        );
       }
       previousDepth.current = event.depth;
       latest.current = pos;
@@ -438,7 +913,7 @@ export function ReadingTools({
   }));
   // 快捷入口与返回栈分离。使用鼠标或键盘操作时保留当前目标。
   useEffect(() => {
-    if (!shortcut || finding) return;
+    if (!backShortcut || finding) return;
     let timer: number;
     function expire() {
       const button = shortcutButton.current;
@@ -448,58 +923,63 @@ export function ReadingTools({
       ) {
         timer = window.setTimeout(expire, 500);
       } else {
-        setShortcut(null);
+        setBackShortcut(null);
       }
     }
-    const delay =
-      shortcut.kind === "back" && shortcut.far
-        ? Math.max(
-            shortcut.minimumUntil - performance.now(),
-            shortcutTiming.back.settle,
-          )
-        : shortcutTiming[shortcut.kind].idle;
+    const delay = backShortcut.far
+      ? Math.max(
+          backShortcut.minimumUntil - performance.now(),
+          backTiming.settle,
+        )
+      : backTiming.idle;
     timer = window.setTimeout(expire, delay);
     return () => window.clearTimeout(timer);
-  }, [shortcut, finding]);
+  }, [backShortcut, finding]);
   useEffect(() => {
-    if (!open && !pointer) return;
+    if (!open) return;
     const dismiss = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (editingMarks && open && bookmarks) {
-        editMarks(false);
+      // 点击浮层外的撤销提示时，保留正在整理的列表和输入焦点。
+      if (
+        editingMarks &&
+        event.target instanceof Element &&
+        event.target.closest("[data-sonner-toast]")
+      )
         return;
+      if (!root.current?.contains(event.target as Node)) {
+        setOpen(false);
       }
-      setOpen(false);
-      if (!open) setPointer(null);
-      trigger.current?.focus();
     };
     const tools = root.current;
     const list = tools?.querySelector<HTMLElement>(".reading-list");
     const release = tools && list ? bindScrollBoundary(tools, list) : undefined;
     document.addEventListener("pointerdown", dismiss);
-    window.addEventListener("keydown", escape, true);
     root.current
       ?.querySelector<HTMLElement>('[aria-current="true"]')
       ?.scrollIntoView({ block: "nearest" });
     return () => {
       release?.();
       document.removeEventListener("pointerdown", dismiss);
-      window.removeEventListener("keydown", escape, true);
     };
-  }, [open, pointer, project, reviewing, bookmarks, editingMarks]);
+  }, [open, project, reviewing, bookmarks, editingMarks]);
   const [lastView, setLastView] = useState(view);
+  const issuePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (issuePanel.current) return bindScrollBoundary(issuePanel.current);
+  }, [open, bookmarks, project, issues]);
   if (lastView !== view) {
     setLastView(view);
-    setShortcut(null);
+    setDigits("");
+    setBackShortcut(null);
     setOpen(false);
-    setPointer(null);
+    setPresenting(false);
+    setBlackout(false);
+    setTool("browse");
+    setSpotlightActive(false);
+    setSpotlightPicking(false);
+    setQuickLaser(false);
     setFinding(false);
     setTab("contents");
   }
-  const exit = useCallback(() => setPointer(null), []);
   async function sharePosition() {
     const pos = latest.current;
     if (!pos) return;
@@ -535,43 +1015,60 @@ export function ReadingTools({
     const timeout = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     return () => window.clearTimeout(timeout);
   }, [copied]);
-  function activate(mode: PointerMode) {
+  function returnToPrevious() {
     setOpen(false);
-    setTab("contents");
-    setFinding(false);
-    setPointer((active) => (active === mode ? null : mode));
-  }
-  function navigateReading(action: "restart" | "back") {
-    setOpen(false);
-    setPointer(null);
-    setShortcut(null);
+    returning.current = true;
+    setBackShortcut(null);
     trigger.current?.focus({ preventScroll: true });
-    if (action === "back") {
-      send({ type: "return-position" });
-      return;
-    }
+    send({ type: "return-position" });
+  }
+  function scrollToTop() {
+    setOpen(false);
+    returning.current = false;
+    trigger.current?.focus({ preventScroll: true });
     try {
-      localStorage.removeItem(storageKey);
+      if (!temporary.current && view === "read")
+        localStorage.removeItem(storageKey);
     } catch {
-      /* 存储不可用时仍可回到开头。 */
+      /* 存储不可用时仍可回到顶部。 */
     }
-    send({
-      type: "resume-position",
-      position: { sectionIndex: 0, offset: 0, y: 0 },
-    });
+    send({ type: "scroll-top" });
   }
   const pad = (num: number) => String(num).padStart(2, "0");
+  // 返回刚才的位置与回到顶部共用底栏左侧唯一圆钮槽位，互不挤占、零跳动。
+  const navMode =
+    !reviewing && !presenting && !open && !finding && !spotlightPicking
+      ? backShortcut
+        ? "back"
+        : showBackToTop
+          ? "top"
+          : null
+      : null;
+  const effectiveTool: PresentTool =
+    spotlightActive && spotlightPicking ? "browse" : tool;
+  const useMarksPaging = owner && marks.length > 0;
   return (
-    <div className="reading-tools type-caption" ref={root} data-view={view}>
+    <div
+      className="reading-tools type-caption"
+      ref={root}
+      data-view={view}
+      data-presenting={presenting || undefined}
+    >
+      {digits && (
+        <span className="reading-pill chapter-jump" role="status">
+          {digits}　{sections[Number(digits) - 1]?.sectionTitle ?? "无此章节"}
+        </span>
+      )}
       {finding && (
         <ReadingFind
+          results={results}
           send={send}
           count={count}
           restore={
             filtersChanged && back
               ? () => {
                   setFinding(false);
-                  navigateReading("back");
+                  returnToPrevious();
                 }
               : undefined
           }
@@ -580,85 +1077,158 @@ export function ReadingTools({
       )}
       {!reviewing && (
         <>
-          {shortcut && !open && !pointer && !finding && (
+          {spotlightActive && (
+            <ReadingSpotlight
+              mode={spotlightMode}
+              picking={spotlightPicking}
+              interactiveGrips={tool === "browse"}
+              followPoint={followPoint}
+              followRadius={followRadius}
+              scroll={scrollPos}
+              probeRect={probe.rect}
+              probeScroll={probe.scroll}
+              onLock={() => setSpotlightPicking(false)}
+              onStartPick={() => setSpotlightPicking(true)}
+              onExit={() => {
+                setSpotlightActive(false);
+                setSpotlightPicking(false);
+              }}
+              onProbe={(x, y) => {
+                const off = frameOffset();
+                send({
+                  type: "probe-focus-target",
+                  x: x - off.left,
+                  y: y - off.top,
+                });
+              }}
+              onWheelForward={handleWheelForward}
+            />
+          )}
+          {hasOverlay && (
+            <ReadingPointer
+              tool={effectiveTool}
+              quickLaser={quickLaser && tool === "browse"}
+              penColor={penColor}
+              echoPoint={followPoint}
+              scroll={scrollPos}
+              undoRef={undoInk}
+              clearRef={clearInk}
+              onInkChange={setCanUndoInk}
+              onWheelForward={handleWheelForward}
+            />
+          )}
+          {navMode && (
             <button
               ref={shortcutButton}
               onPointerEnter={(event) => {
-                hoveredButton.current = event.currentTarget;
-                send({ type: "watch-reading-entry" });
+                if (navMode === "back") {
+                  hoveredButton.current = event.currentTarget;
+                  send({ type: "watch-reading-entry" });
+                }
               }}
               onPointerLeave={() => {
                 hoveredButton.current = null;
               }}
               type="button"
               className="reading-pill"
-              aria-label={
-                shortcut.kind === "back" ? "返回刚才的位置" : undefined
-              }
-              data-hint={
-                shortcut.kind === "back" ? "返回刚才的位置" : undefined
-              }
-              onClick={() => navigateReading(shortcut.kind)}
+              aria-label={navMode === "back" ? "返回刚才的位置" : "回到顶部"}
+              data-hint={navMode === "back" ? "返回刚才的位置" : "回到顶部"}
+              onClick={navMode === "back" ? returnToPrevious : scrollToTop}
             >
-              {shortcut.kind === "back" ? (
+              {navMode === "back" ? (
                 <IconUndo className="size-4" />
               ) : (
-                "从头阅读"
+                <IconArrowUpToLine className="size-4" />
               )}
             </button>
           )}
-          {pointer && (
-            <ReadingPointer
-              mode={pointer}
-              exit={exit}
-              undoRef={undoInk}
-              onUndoChange={setCanUndoInk}
-            />
-          )}
-          {pointer === "spotlight" && <ReadingSpotlight exit={exit} />}
-          <div className="reading-dock" role="group" aria-label="阅读与讲解">
-            {showInkUndo && (
-              <button
-                type="button"
-                aria-label="撤销上一笔"
-                aria-keyshortcuts="Meta+Z Control+Z"
-                data-hint="撤销上一笔"
-                disabled={!canUndoInk}
-                className="review-tool-icon-btn"
-                onClick={() => undoInk.current?.()}
-              >
-                <IconUndo className="size-4" />
-              </button>
-            )}
-            {pointers.map(({ mode, label, Icon }) => (
-              <button
-                key={mode}
-                type="button"
-                aria-label={label}
-                data-hint={label}
-                aria-pressed={pointer === mode}
-                className="review-tool-icon-btn"
-                onClick={() => activate(mode)}
-              >
-                <Icon className="size-4" />
-              </button>
-            ))}
-            <button
-              type="button"
-              className="review-tool-icon-btn"
-              data-hint={open ? undefined : "目录"}
-              ref={trigger}
-              aria-expanded={open}
-              aria-label="阅读目录"
-              onClick={() => {
+          {presenting ? (
+            <PresenterDock
+              tool={tool}
+              onToolChange={(next) => {
+                setOpen(false);
+                setTool(next);
+              }}
+              penColor={penColor}
+              onPenColorChange={setPenColor}
+              spotlightActive={spotlightActive}
+              spotlightMode={spotlightMode}
+              spotlightLocked={!spotlightPicking}
+              onToggleSpotlight={toggleSpotlight}
+              onSpotlightModeChange={switchSpotlightMode}
+              onReselectSpotlight={() => setSpotlightPicking(true)}
+              hasInk={canUndoInk}
+              onUndoInk={() => {
+                undoInk.current?.();
+              }}
+              onClearInk={() => {
+                clearInk.current?.();
+              }}
+              pageCurrent={
+                useMarksPaging ? Math.max(0, cursor) : cards.current
+              }
+              pageTotal={useMarksPaging ? marks.length : cards.total}
+              pageKind={useMarksPaging ? "marks" : "cards"}
+              onStep={stepPresentation}
+              contentsOpen={open}
+              onToggleContents={() => {
                 setFinding(false);
                 if (!open) setTab("contents");
                 setOpen(!open);
               }}
-            >
-              <IconContents className="size-4" />
-            </button>
-          </div>
+              blackout={blackout}
+              onToggleBlackout={() => {
+                setOpen(false);
+                setBlackout((b) => !b);
+              }}
+              fullscreen={fullscreen}
+              onToggleFullscreen={toggleFullscreen}
+              onExit={exitPresentation}
+            />
+          ) : (
+            <div className="reading-dock" role="group" aria-label="阅读与讲解">
+              <button
+                type="button"
+                aria-label="演讲模式"
+                data-hint="演讲模式"
+                className="review-tool-icon-btn"
+                onClick={enterPresentation}
+              >
+                <IconPresentation className="size-4" />
+              </button>
+              {onToggleReview && (
+                <button
+                  type="button"
+                  aria-label="审阅"
+                  data-hint="审阅"
+                  aria-pressed={reviewOpen}
+                  className="review-tool-icon-btn"
+                  onClick={() => {
+                    setOpen(false);
+                    setFinding(false);
+                    onToggleReview();
+                  }}
+                >
+                  <IconMessageSquare className="size-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                className="review-tool-icon-btn"
+                data-hint={open ? undefined : "目录"}
+                ref={trigger}
+                aria-expanded={open}
+                aria-label="阅读目录"
+                onClick={() => {
+                  setFinding(false);
+                  if (!open) setTab("contents");
+                  setOpen(!open);
+                }}
+              >
+                <IconContents className="size-4" />
+              </button>
+            </div>
+          )}
           {open && (
             <div className="reading-pop" role="region" aria-label="阅读导航">
               <div className="reading-actions">
@@ -690,8 +1260,26 @@ export function ReadingTools({
                   aria-label={copied ? "已复制" : "分享当前位置"}
                   onClick={sharePosition}
                 >
-                  {copied ? <IconCheck /> : <IconPin />}
-                  {copied ? "已复制" : "分享位置"}
+                  <StableButtonLabel
+                    className="gap-[var(--space-1)]"
+                    active={
+                      copied ? (
+                        <>
+                          <IconCheck />
+                          已复制
+                        </>
+                      ) : (
+                        <>
+                          <IconPin />
+                          分享位置
+                        </>
+                      )
+                    }
+                    states={[
+                      { icon: <IconPin />, text: "分享位置" },
+                      { icon: <IconCheck />, text: "已复制" },
+                    ]}
+                  />
                 </button>
               </div>
               <div className="reading-list option-list" data-density="compact">
@@ -718,23 +1306,25 @@ export function ReadingTools({
                         {editingMarks ? (
                           <div className="flex gap-1 items-center">
                             <button
+                              type="button"
                               className="mark-move"
                               disabled={!i}
                               aria-label={"上移标记 " + (i + 1)}
                               onClick={() => moveMark(i, i - 1)}
                             >
-                              ↑
+                              <IconArrowUp className="size-3.5" />
                             </button>
                             <button
+                              type="button"
                               className="mark-move"
                               disabled={i === marks.length - 1}
                               aria-label={"下移标记 " + (i + 1)}
                               onClick={() => moveMark(i, i + 1)}
                             >
-                              ↓
+                              <IconArrowDown className="size-3.5" />
                             </button>
                             <input
-                              className="input min-w-0 flex-1"
+                              className="reading-mark-input min-w-0 flex-1"
                               {...NO_AUTOFILL_INPUT_PROPS}
                               aria-label={"标记名称 " + (i + 1)}
                               maxLength={40}
@@ -755,6 +1345,7 @@ export function ReadingTools({
                           </div>
                         ) : (
                           <button
+                            type="button"
                             aria-current={cursor === i}
                             onClick={() => jumpToMark(i)}
                           >
@@ -764,14 +1355,46 @@ export function ReadingTools({
                               "讲解标记"}
                           </button>
                         )}
-                        <button
-                          aria-label={"移除讲解标记 " + (i + 1)}
-                          onClick={() =>
-                            saveMarks(marks.filter((_, j) => j !== i))
-                          }
-                        >
-                          <IconClose className="size-4" />
-                        </button>
+                        {editingMarks && (
+                          <>
+                            <button
+                              type="button"
+                              className="mark-refresh"
+                              aria-label={"更新为当前位置 " + (i + 1)}
+                              onClick={() => {
+                                const pos = latest.current;
+                                if (!pos) return;
+                                saveMarks(
+                                  marks.map((m) =>
+                                    m === mark
+                                      ? {
+                                          ...pos,
+                                          markId: mark.markId,
+                                          label: mark.label,
+                                        }
+                                      : m,
+                                  ),
+                                );
+                                toast.success("已更新标记");
+                              }}
+                            >
+                              更新
+                            </button>
+                            <button
+                              aria-label={"移除讲解标记 " + (i + 1)}
+                              onClick={() => {
+                                saveMarks(marks.filter((m) => m !== mark));
+                                showReviewUndo("已移除标记", () => {
+                                  const next = [...savedMarks.current];
+                                  next.splice(i, 0, mark);
+                                  saveMarks(next);
+                                });
+                              }}
+                            >
+                              <IconClose className="size-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     ))
                   : project
@@ -790,7 +1413,10 @@ export function ReadingTools({
                           key={i}
                           aria-current={index === i}
                           onClick={() => {
-                            setPointer(null);
+                            if (!presenting) {
+                              setTool("browse");
+                              setSpotlightActive(false);
+                            }
                             send({
                               type: "scroll-section",
                               sectionIndex: i,
@@ -810,25 +1436,87 @@ export function ReadingTools({
               </div>
               {!bookmarks && !project && (
                 <div className="reading-actions">
+                  {owner && (
+                    <button
+                      disabled={checking}
+                      aria-busy={checking}
+                      onClick={() => {
+                        setIssues([]);
+                        setPassed(false);
+                        setChecking(true);
+                        send({ type: "preflight" });
+                      }}
+                    >
+                      <StableButtonLabel
+                        active={checking ? "检查中…" : passed ? "检查完成" : "会前自检"}
+                        states={["会前自检", "检查中…", "检查完成"]}
+                      />
+                    </button>
+                  )}
+                  {start && detour && cursor >= 0 && !reviewing && (
+                    <button onClick={() => jumpToMark(cursor)}>继续讲解</button>
+                  )}
                   {back && (
-                    <button onClick={() => navigateReading("back")}>
+                    <button onClick={returnToPrevious}>
                       <IconUndo className="size-4" />
                       返回刚才的位置
                     </button>
                   )}
-                  {awayFromTop && (
-                    <button onClick={() => navigateReading("restart")}>
-                      从头阅读
-                    </button>
-                  )}
                   <button
                     onClick={() => {
-                      setPointer(null);
+                      if (!presenting) {
+                        setTool("browse");
+                        setSpotlightActive(false);
+                      }
                       send({ type: "reset-section", sectionIndex: index });
                       setOpen(false);
                     }}
                   >
                     恢复本节
+                  </button>
+                </div>
+              )}
+              {!project && !bookmarks && owner && issues.length > 0 && (
+                <div ref={issuePanel} className="reading-issues" role="status">
+                  {issues.map((key) => {
+                    const [kind, section] = key.split(":");
+                    return (
+                      <button
+                        key={key}
+                        disabled={!section}
+                        onClick={() => {
+                          send({ type: "locate-issue", key });
+                          setOpen(false);
+                        }}
+                      >
+                        {checkLabels[kind] ?? "检查未完成"}
+                        {section && " · 第 " + (Number(section) + 1) + " 节"}
+                      </button>
+                    );
+                  })}
+                  <button
+                    onClick={async () => {
+                      try {
+                        await writeClipboardText(
+                          issues
+                            .map((key) => {
+                              const [kind, section] = key.split(":");
+                              return [
+                                checkLabels[kind],
+                                sections[Number(section)]?.sectionTitle,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ");
+                            })
+                            .join("\n"),
+                        );
+                        toast.success("已复制");
+                      } catch {
+                        toast.error("复制失败，请重试");
+                      }
+                    }}
+                  >
+                    复制清单
                   </button>
                 </div>
               )}
@@ -849,7 +1537,10 @@ export function ReadingTools({
                           onClick={() => {
                             send({ type: "resume-position", position: start });
                             setStart(null);
-                            setPointer(null);
+                            if (!presenting) {
+                              setTool("browse");
+                              setSpotlightActive(false);
+                            }
                             setCursor(-1);
                             setOpen(false);
                           }}
@@ -860,22 +1551,18 @@ export function ReadingTools({
                       {marks.length > 0 && (
                         <>
                           <button
-                            data-hint="⌥ ↑"
+                            type="button"
                             aria-keyshortcuts="Alt+ArrowUp"
-                            onClick={() =>
-                              jumpToMark(
-                                cursor <= 0 ? marks.length - 1 : cursor - 1,
-                              )
-                            }
+                            disabled={cursor <= 0}
+                            onClick={() => jumpToMark(cursor - 1)}
                           >
                             上一个
                           </button>
                           <button
-                            data-hint="⌥ ↓"
+                            type="button"
                             aria-keyshortcuts="Alt+ArrowDown"
-                            onClick={() =>
-                              jumpToMark((cursor + 1) % marks.length)
-                            }
+                            disabled={cursor >= marks.length - 1}
+                            onClick={() => jumpToMark(cursor + 1)}
                           >
                             下一个
                           </button>

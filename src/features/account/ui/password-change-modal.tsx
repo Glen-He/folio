@@ -3,28 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/shared/ui/modal/modal";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 import {
   IconCheck,
   IconChevronLeft,
   IconEye,
   IconEyeOff,
-  IconLock,
-  IconMail,
 } from "@/shared/ui/icons";
-import { StepIndicator } from "@/features/account/ui/step-indicator";
 import { showGuestOtpFromResponse } from "@/features/auth/guest/guest-otp-store";
 import {
   PASSWORD_RULE_TEXT,
   passwordPolicyError,
 } from "@/features/auth/password-policy";
-import { applyOtpRetry, useOtpCooldown } from "@/features/auth/use-otp-cooldown";
+import {
+  applyOtpRetry,
+  useOtpCooldown,
+} from "@/features/auth/use-otp-cooldown";
 import { OtpSendField } from "@/features/auth/otp-send-field";
 import { isOtpCode } from "@/features/auth/otp-code";
 
-// 状态机：选择方式 → 验证（密码 / 邮箱验证码）→ 设置新密码 → 完成
-type Mode = "select" | "password" | "otp" | "new-password" | "success";
-
-const STEPS = ["选择验证方式", "设置新密码", "完成"];
+// 状态机：验证（密码 / 邮箱验证码）→ 设置新密码 → 完成
+type Mode = "password" | "otp" | "new-password" | "success";
 
 // 轻量强度评估：弱 / 一般 / 强
 function passwordStrength(pw: string): 0 | 1 | 2 | 3 {
@@ -46,9 +46,6 @@ const STRENGTH_META = {
   3: { label: "强", color: "var(--success-text)" },
 } as const;
 
-const ICON_LOCK = <IconLock className="h-[18px] w-[18px]" />;
-const ICON_MAIL = <IconMail className="h-[18px] w-[18px]" />;
-
 function EyeToggle({
   shown,
   onToggle,
@@ -61,12 +58,12 @@ function EyeToggle({
       type="button"
       onClick={onToggle}
       aria-label={shown ? "隐藏密码" : "显示密码"}
-      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--icon-muted)] transition-colors hover:text-[var(--text-primary)]"
+      className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-[var(--radius-inline)] text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-bg)] hover:text-[var(--text-primary)]"
     >
       {shown ? (
-        <IconEyeOff className="h-5 w-5" />
+        <IconEyeOff className="h-[19px] w-[19px]" />
       ) : (
-        <IconEye className="h-5 w-5" />
+        <IconEye className="h-[19px] w-[19px]" />
       )}
     </button>
   );
@@ -74,13 +71,17 @@ function EyeToggle({
 
 function BackLink({
   onClick,
-  label = "返回选择方式",
+  label = "返回验证",
 }: {
   onClick: () => void;
   label?: string;
 }) {
   return (
-    <button type="button" onClick={onClick} className="btn-action self-start mb-4">
+    <button
+      type="button"
+      onClick={onClick}
+      className="btn-action self-start mb-4"
+    >
       <IconChevronLeft className="h-4 w-4" />
       {label}
     </button>
@@ -97,9 +98,7 @@ export function PasswordChangeModal({
   currentEmail: string;
 }) {
   if (!open) return null;
-  return (
-    <PasswordChangeDialog onClose={onClose} currentEmail={currentEmail} />
-  );
+  return <PasswordChangeDialog onClose={onClose} currentEmail={currentEmail} />;
 }
 
 function PasswordChangeDialog({
@@ -109,7 +108,7 @@ function PasswordChangeDialog({
   onClose: () => void;
   currentEmail: string;
 }) {
-  const [mode, setMode] = useState<Mode>("select");
+  const [mode, setMode] = useState<Mode>("password");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -170,6 +169,9 @@ function PasswordChangeDialog({
   }
 
   function onVerified(token: string) {
+    setShowPassword(false);
+    setCurrentPassword("");
+    setOtp("");
     setPasswordChangeToken(token);
     setMsg(null);
     setMode("new-password");
@@ -286,70 +288,46 @@ function PasswordChangeDialog({
       lockHeight
       bodyClassName="security-modal-body-step"
     >
-      {mode === "select" && (
-        <div key="select" className="animate-step security-step">
-          <StepIndicator steps={STEPS} current={0} />
-
-          <div className="security-step-center">
-            <p className="type-subtitle text-[var(--text-primary)]">
-              选择身份验证方式
-            </p>
-
-            <div className="verify-methods mt-4">
-              <button
-                type="button"
-                onClick={() => setMode("password")}
-                className="verify-method"
-              >
-                <span className="verify-method-icon">{ICON_LOCK}</span>
-                <span className="type-label text-[var(--text-primary)]">
-                  当前密码
-                </span>
-                <span className="mt-0.5 type-caption text-[var(--text-secondary)]">
-                  使用登录密码验证
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("otp")}
-                className="verify-method"
-              >
-                <span className="verify-method-icon">{ICON_MAIL}</span>
-                <span className="type-label text-[var(--text-primary)]">
-                  邮箱验证码
-                </span>
-                <span className="break-email mt-0.5 type-caption text-[var(--text-secondary)]">
-                  发送至 {currentEmail}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+      {(mode === "password" || mode === "otp") && (
+        <SegmentedControl
+          value={mode}
+          ariaLabel="验证方式"
+          disabled={busy}
+          className="mb-5"
+          onChange={(method) => {
+            if (method === mode) return;
+            setShowPassword(false);
+            setMsg(null);
+            setMode(method);
+          }}
+          options={[
+            { value: "password", label: "当前密码" },
+            { value: "otp", label: "邮箱验证码" },
+          ]}
+        />
       )}
-
       {mode === "password" && (
-        <div key="password" className="animate-step security-step">
-          <BackLink onClick={() => setMode("select")} />
-
-          <div className="security-step-center">
-            <p className="type-subtitle text-[var(--text-primary)]">
-              验证当前密码
-            </p>
-
-            <label className="mb-2 mt-4 block type-label text-[var(--text-primary)]">
-              当前密码
-            </label>
+        <form
+          key="password"
+          className="animate-step"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void verifyByPassword();
+          }}
+        >
+          <div>
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
-                placeholder="••••••••"
+                placeholder="输入当前密码"
+                aria-label="当前密码"
                 value={currentPassword}
                 onChange={(e) => {
                   setCurrentPassword(e.target.value);
                   setPasswordError("");
                 }}
                 autoComplete="current-password"
-                className={`input pr-12 ${passwordError ? "input-error" : ""}`}
+                className={`input input-with-trailing ${passwordError ? "input-error" : ""}`}
               />
               <EyeToggle
                 shown={showPassword}
@@ -357,31 +335,28 @@ function PasswordChangeDialog({
               />
             </div>
             <p className="field-error">{passwordError}</p>
-            <Link href="/forgot" className="btn-action self-start mt-2.5">
-              忘记密码？
-            </Link>
-
-            <div className="modal-actions">
+            <div className="mt-4 flex justify-between items-center gap-3">
+              <Link href="/forgot" className="btn-action">
+                忘记密码？
+              </Link>
               <button
-                type="button"
-                onClick={verifyByPassword}
-                disabled={loading || !currentPassword}
+                type="submit"
+                disabled={busy || !currentPassword}
                 className="btn-primary"
               >
-                {loading ? "验证中…" : "验证身份"}
+                <StableButtonLabel
+                  active={loading ? "验证中…" : "验证身份"}
+                  states={["验证身份", "验证中…"]}
+                />
               </button>
             </div>
           </div>
-        </div>
+        </form>
       )}
-
       {mode === "otp" && (
-        <div key="otp" className="animate-step security-step">
-          <BackLink onClick={() => setMode("select")} />
-
-          <div className="security-step-center">
-            <p className="type-subtitle text-[var(--text-primary)]">验证邮箱</p>
-            <p className="mt-1 type-body text-[var(--text-secondary)]">
+        <div key="otp" className="animate-step">
+          <div>
+            <p className="type-body text-[var(--text-secondary)]">
               验证码将发送至{" "}
               <span className="break-email font-medium text-[var(--text-primary)]">
                 {currentEmail}
@@ -408,11 +383,13 @@ function PasswordChangeDialog({
               className="mt-4"
             />
             <p className="mt-2 type-caption text-[var(--text-secondary)]">
-              验证码 6 位数字，输入后自动验证，5 分钟内有效
+              输入 6 位验证码后自动验证，5 分钟内有效
             </p>
-            <p className="field-error">{msg && !msg.ok ? msg.text : ""}</p>
-            <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--text-secondary)]">
-              {loading ? "验证中…" : ""}
+            <p
+              role="status"
+              className={`field-error ${loading ? "text-[var(--text-secondary)]" : ""}`}
+            >
+              {loading ? "验证中…" : msg?.text}
             </p>
           </div>
         </div>
@@ -422,19 +399,17 @@ function PasswordChangeDialog({
         <div key="new-password" className="animate-step security-step">
           <BackLink
             onClick={() => {
-              setMode("select");
+              setMode("password");
               setPasswordChangeToken("");
             }}
           />
-          <StepIndicator steps={STEPS} current={1} />
 
-          <p className="type-subtitle text-[var(--text-primary)]">设置新密码</p>
-
-          <label className="mb-2 mt-4 block type-label text-[var(--text-primary)]">
-            新密码
+          <label htmlFor="account-new-password" className="mb-2 type-label">
+            设置新密码
           </label>
           <div className="relative">
             <input
+              id="account-new-password"
               type={newShow ? "text" : "password"}
               placeholder={PASSWORD_RULE_TEXT}
               value={newPassword}
@@ -443,7 +418,7 @@ function PasswordChangeDialog({
                 setNewPasswordError("");
               }}
               autoComplete="new-password"
-              className={`input pr-12 ${newPasswordError ? "input-error" : ""}`}
+              className={`input input-with-trailing ${newPasswordError ? "input-error" : ""}`}
             />
             <EyeToggle shown={newShow} onToggle={() => setNewShow((v) => !v)} />
           </div>
@@ -469,11 +444,15 @@ function PasswordChangeDialog({
             </span>
           </div>
 
-          <label className="mb-2 mt-4 block type-label text-[var(--text-primary)]">
+          <label
+            htmlFor="account-confirm-password"
+            className="mb-2 mt-4 block type-label"
+          >
             确认新密码
           </label>
           <div className="relative">
             <input
+              id="account-confirm-password"
               type={confirmShow ? "text" : "password"}
               placeholder="请再次输入新密码"
               value={confirmPassword}
@@ -482,7 +461,7 @@ function PasswordChangeDialog({
                 setNewPasswordError("");
               }}
               autoComplete="new-password"
-              className={`input pr-12 ${newPasswordError ? "input-error" : ""}`}
+              className={`input input-with-trailing ${newPasswordError ? "input-error" : ""}`}
             />
             <EyeToggle
               shown={confirmShow}
@@ -498,7 +477,10 @@ function PasswordChangeDialog({
               disabled={loading || !newPassword || !confirmPassword}
               className="btn-primary"
             >
-              {loading ? "保存中…" : "更新密码"}
+              <StableButtonLabel
+                active={loading ? "保存中…" : "更新密码"}
+                states={["更新密码", "保存中…"]}
+              />
             </button>
           </div>
         </div>

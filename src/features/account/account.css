@@ -45,7 +45,7 @@
 .settings-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   overflow: hidden;
   min-width: 0;
@@ -141,7 +141,7 @@
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -192,7 +192,7 @@
   height: 80px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -221,8 +221,8 @@
   width: min(100%, 288px);
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: #1d1d1f;
+  border-radius: var(--radius-panel);
+  background: var(--media-backdrop);
 }
 
 .avatar-zoom-row {
@@ -244,7 +244,7 @@
 
 .avatar-zoom-slider::-webkit-slider-runnable-track {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-control);
 }
 
@@ -254,14 +254,14 @@
   height: 18px;
   margin-top: -7.5px;
   border: 1px solid var(--border-control);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 .avatar-zoom-slider::-moz-range-track {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-control);
 }
 
@@ -269,7 +269,7 @@
   width: 18px;
   height: 18px;
   border: 1px solid var(--border-control);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
@@ -283,7 +283,7 @@
 .storage-bar {
   width: 100%;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--control-bg);
   overflow: hidden;
 }
@@ -303,45 +303,6 @@
   background: var(--danger);
 }
 
-/* 存储明细排序分段器（复用灰底轨道 + 白底激活滑块，零描边） */
-.storage-sort-track {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--control-bg);
-}
-
-.storage-sort-btn {
-  height: 28px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: 1;
-  font-weight: var(--font-weight-medium);
-  white-space: nowrap;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.storage-sort-btn:hover {
-  color: var(--text-primary);
-}
-
-.storage-sort-btn[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.1),
-    0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
 /* 用户中心页底操作栏：退出登录与页头「返回」(.btn-light) 及全站弹窗按钮严格统一 36px */
 .settings-page-actions {
   display: flex;
@@ -355,7 +316,7 @@
   width: 7px;
   height: 7px;
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--icon-muted);
 }
 
@@ -381,7 +342,7 @@
   align-items: center;
   flex: none;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--font-size-caption);
   line-height: 1.2;
   font-weight: var(--font-weight-medium);
@@ -419,7 +380,7 @@
   justify-content: center;
   padding: 6px 12px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-inline);
   background: transparent;
   color: var(--text-disabled);
   font-size: var(--font-size-caption);

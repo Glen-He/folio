@@ -1055,8 +1055,8 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
   }));
-  await page.getByRole("button", { name: /当前密码/ }).click();
-  await expect(page.getByText("验证当前密码", { exact: true })).toBeVisible();
+  await expect(passwordModal.getByRole("button", {name:"当前密码"})).toHaveAttribute("aria-pressed", "true");
+  await expect(passwordModal.getByLabel("当前密码", {exact:true})).toBeVisible();
   await page.waitForTimeout(220);
   expect(
     await passwordModal.evaluate((element) => ({
@@ -1069,7 +1069,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     .fill(fixture.password);
   await page.getByRole("button", { name: "验证身份" }).click();
   await expect(
-    passwordModal.locator("p").filter({ hasText: /^设置新密码$/ }),
+    passwordModal.getByLabel("设置新密码"),
   ).toBeVisible();
   const newPasswordInputs = passwordModal.locator(
     'input[autocomplete="new-password"]',
@@ -1085,9 +1085,9 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
       .evaluate((element) => element.getBoundingClientRect().top),
   ).toBe(confirmPasswordTopBefore);
   await newPasswordInputs.first().fill("");
-  await page.getByRole("button", { name: "返回选择方式" }).click();
+  await page.getByRole("button", { name: "返回验证" }).click();
   await page.getByRole("button", { name: /邮箱验证码/ }).click();
-  await expect(page.getByText("验证邮箱", { exact: true })).toBeVisible();
+  await expect(passwordModal.getByLabel("验证码", { exact: true })).toBeVisible();
   await page.waitForTimeout(220);
   expect(
     await passwordModal.evaluate((element) => ({
@@ -1146,7 +1146,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(copyTokenButton).toHaveAccessibleName("复制 API 令牌");
   await copyTokenButton.click();
   await expect(copyTokenButton).toHaveAttribute("data-copy-state", "copied");
-  await expect(copyTokenButton).toHaveCSS("color", "rgb(52, 199, 89)");
+  await expect(copyTokenButton).toHaveCSS("color", "rgb(25, 128, 71)");
   await expect(copyTokenButton).toHaveAccessibleName("令牌已复制");
   await apiTokenRow.getByRole("button", { name: "管理" }).click();
   await page.getByRole("button", { name: "显示令牌" }).click();
@@ -1176,7 +1176,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const copyInviteButton = invitationRow.locator('[data-copy-variant="icon"]');
   await copyInviteButton.click();
   await expect(copyInviteButton).toHaveAttribute("data-copy-state", "copied");
-  await expect(copyInviteButton).toHaveCSS("color", "rgb(52, 199, 89)");
+  await expect(copyInviteButton).toHaveCSS("color", "rgb(25, 128, 71)");
   await expect(copyInviteButton).toHaveAccessibleName("邀请链接已复制");
   const registrationToggle = page.getByRole("switch", {
     name: "允许用户注册",
@@ -1412,6 +1412,8 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   expect(boardSizeAgain).toEqual(boardSize);
 
   await page.goto("/account/shared");
+  await expect(page.getByRole("button", {name:"分享面板",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button", {name:"分享链接",exact:true}).click();
   await expect(page.locator("table")).toHaveCount(0);
   const shareLinksGrid = page.locator("[data-share-links-grid]");
   await expect(shareLinksGrid).toBeVisible();
@@ -1419,7 +1421,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     await shareLinksGrid.evaluate(
       (element) => getComputedStyle(element).gridTemplateColumns.split(" ").length,
     ),
-  ).toBe(2);
+  ).toBe(1);
   const managedShareLink = page
     .locator("[data-share-link-card]")
     .filter({ hasText: fixture.reportTitle })
@@ -1427,13 +1429,13 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(managedShareLink).toBeVisible();
   const managedShareItem = managedShareLink.locator("[data-share-item]").first();
   const copyShareLink = managedShareItem.locator(
-    '[data-copy-variant="icon"]',
+    '[data-copy-variant="pill"]',
   );
   const more = managedShareItem.getByRole("button", { name: "更多链接操作" });
   const [copyShareBox, moreBox] = await Promise.all([copyShareLink.boundingBox(), more.boundingBox()]);
-  expect(copyShareBox!.width).toBeCloseTo(moreBox!.width, 0);
+  await expect(copyShareLink).toHaveText("复制链接");
   expect(copyShareBox!.height).toBe(moreBox!.height);
-  expect(moreBox!.x - (copyShareBox!.x + copyShareBox!.width)).toBeCloseTo(6, 0);
+  expect(moreBox!.x - (copyShareBox!.x + copyShareBox!.width)).toBeCloseTo(8, 0);
   await expect(managedShareLink).toHaveCSS("border-radius", "22px");
   await more.click();
   await page.getByRole("menuitem", { name: "分享设置" }).click();
@@ -1465,23 +1467,35 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(shareSettingsModal).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("sharing-radius.png"), fullPage: true });
 
+  await page.getByRole("button", {name:"分享面板",exact:true}).click();
   const managedBoard = page.locator("article").filter({ hasText: "带密码的测试面板" });
+  const addBoardReport = managedBoard.getByRole("button", { name: /添加汇报/ });
   const copyBoardLink = managedBoard.locator('[data-copy-variant="pill"]');
+  const moreBoardActions = managedBoard.getByRole("button", { name: /更多面板操作/ });
   await expect(copyBoardLink).toHaveAccessibleName("复制链接");
-  const openBoardLink = managedBoard.getByRole("link", { name: "打开面板" });
-  const [copyBox, openBox] = await Promise.all([
+  const [addBox, copyBox, moreBoardBox] = await Promise.all([
+    addBoardReport.boundingBox(),
     copyBoardLink.boundingBox(),
-    openBoardLink.boundingBox(),
+    moreBoardActions.boundingBox(),
   ]);
-  expect(openBox!.x).toBeGreaterThan(copyBox!.x);
-  expect(Math.abs(openBox!.y - copyBox!.y)).toBeLessThan(1);
-  expect(openBox!.height).toBe(copyBox!.height);
-  expect(openBox!.width).toBe(copyBox!.width);
-  expect(openBox!.x - (copyBox!.x + copyBox!.width)).toBeGreaterThanOrEqual(12);
+  expect(copyBox!.x).toBeGreaterThan(addBox!.x);
+  expect(moreBoardBox!.x).toBeGreaterThan(copyBox!.x);
+  expect(Math.abs(addBox!.y - copyBox!.y)).toBeLessThan(1);
+  expect(Math.abs(moreBoardBox!.y - copyBox!.y)).toBeLessThan(1);
+  expect(addBox!.height).toBe(copyBox!.height);
+  expect(moreBoardBox!.height).toBe(copyBox!.height);
+  expect(addBox!.width).toBe(copyBox!.width);
+  expect(copyBox!.x - (addBox!.x + addBox!.width)).toBeCloseTo(8, 0);
+  expect(moreBoardBox!.x - (copyBox!.x + copyBox!.width)).toBeCloseTo(8, 0);
+  await moreBoardActions.click();
+  await expect(page.getByRole("menuitem", { name: "打开面板" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "面板设置" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "删除面板" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await copyBoardLink.click();
   await expect(copyBoardLink).toHaveText("已复制");
-  await expect(copyBoardLink).toHaveCSS("background-color", "rgb(52, 199, 89)");
-  await expect(copyBoardLink).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(copyBoardLink).toHaveCSS("background-color", "rgb(234, 249, 238)");
+  await expect(copyBoardLink).toHaveCSS("color", "rgb(25, 128, 71)");
   expect(await copyBoardLink.boundingBox()).toEqual(copyBox);
 
   const mobileContext = await browser.newContext({
@@ -1492,6 +1506,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const mobilePage = await mobileContext.newPage();
   try {
     await mobilePage.goto("/account/shared");
+    await mobilePage.getByRole("button", {name:"分享链接",exact:true}).click();
     const mobileShareLinksGrid = mobilePage.locator("[data-share-links-grid]");
     expect(
       await mobileShareLinksGrid.evaluate(
@@ -1565,4 +1580,59 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(visitor.getByPlaceholder("4 位提取码")).toBeHidden();
   expect(new URL(visitor.url()).hash).toBe("");
   await visitorContext.close();
+});
+
+test("窄屏导航与文档不横滚，复制反馈不改变布局", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => {
+          if (document.body.dataset.copyTest === "failure") throw new Error("Clipboard blocked");
+          document.body.dataset.copied = value;
+        },
+      },
+    });
+    document.execCommand = () => { throw new Error("Copy blocked"); };
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("auth-form")).toHaveAttribute("data-hydrated", "true");
+  await page.getByLabel("邮箱").fill(fixture.email);
+  await page.getByLabel("密码", { exact: true }).fill(fixture.password);
+  await page.locator("form").getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+
+  for (const route of ["/home", "/guide", "/account/api-usage"]) {
+    await page.goto(route);
+    await page.locator("h1").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      if (route === "/home") {
+        const tops = await page.locator(".page-header-actions .btn-light").evaluateAll(
+          nodes => nodes.map(node => node.getBoundingClientRect().top),
+        );
+        expect(tops).toHaveLength(3);
+        expect(new Set(tops).size).toBe(1);
+      }
+    }
+    if (route === "/home") continue;
+    const button = page.locator('[data-copy-variant="pill"]').first();
+    await button.scrollIntoViewIfNeeded();
+    const bounds = await button.boundingBox();
+    expect(bounds).toMatchObject({ width: 48, height: 28 });
+    await button.click();
+    await expect(button).toHaveAccessibleName("已复制");
+    expect(await page.locator("body").getAttribute("data-copied")).toEqual(
+      await page.locator("pre").first().textContent(),
+    );
+    expect(await button.boundingBox()).toEqual(bounds);
+    await page.evaluate(() => { document.body.dataset.copyTest = "failure"; });
+    // 键盘触发有明确的焦点归属，鼠标点击在不同浏览器中不一定聚焦按钮。
+    await button.press("Enter");
+    await expect(button).toHaveAccessibleName("复制失败，请重试");
+    await expect(page.locator("textarea")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    expect(await button.boundingBox()).toEqual(bounds);
+  }
 });

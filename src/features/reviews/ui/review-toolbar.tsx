@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { ActionMenu } from "@/shared/ui/action-menu";
+import { useRef, useState, type ReactNode } from "react";
 import {
   type ReviewDrawTool,
   type ReviewMarkColor,
@@ -9,9 +8,12 @@ import {
 import {
   IconArrowUpRight,
   IconBookmark,
+  IconCheck,
+  IconChevronDown,
   IconEllipse,
   IconEye,
   IconEyeOff,
+  IconLogOut,
   IconMoreHorizontal,
   IconPen,
   IconPin,
@@ -21,59 +23,38 @@ import {
   IconTrash,
   IconUndo,
 } from "@/shared/ui/icons";
+import { DockMenu } from "./dock-menu";
 import { ReviewColorPicker } from "./review-color-picker";
 
-const shortcuts: Partial<Record<ReviewDrawTool, string>> = {
-  rect: "R",
-  ellipse: "O",
-  arrow: "A",
-  freehand: "P",
-  pin: "M",
-};
+type ShapeToolId = "rect" | "ellipse";
+type ReviewPopover = "shape" | "more" | null;
 
-const SELECT_TOOL: {
-  id: ReviewDrawTool;
+const SHAPE_OPTIONS: ReadonlyArray<{
+  id: ShapeToolId;
   label: string;
-  icon: ReactNode;
-} = {
-  id: "pointer",
-  label: "选择",
-  icon: <IconPointer className="h-4 w-4 shrink-0" />,
-};
-
-const SHAPE_TOOLS: {
-  id: ReviewDrawTool;
-  label: string;
-  icon: ReactNode;
-}[] = [
+  icon: (className?: string) => ReactNode;
+}> = [
   {
     id: "rect",
     label: "方框",
-    icon: <IconRect className="h-4 w-4 shrink-0" />,
+    icon: (cls = "size-4") => <IconRect className={cls} />,
   },
   {
     id: "ellipse",
     label: "圆圈",
-    icon: <IconEllipse className="h-4 w-4 shrink-0" />,
-  },
-  {
-    id: "arrow",
-    label: "箭头",
-    icon: <IconArrowUpRight className="h-4 w-4 shrink-0" />,
-  },
-  {
-    id: "freehand",
-    label: "画笔",
-    icon: <IconPen className="h-4 w-4 shrink-0" />,
-  },
-  {
-    id: "pin",
-    label: "图钉",
-    icon: <IconPin className="h-4 w-4 shrink-0" />,
+    icon: (cls = "size-4") => <IconEllipse className={cls} />,
   },
 ];
 
-/** 底部居中截图式标注工具条：连续绘制、单圆点色板、撤销/重做、清除与标注显隐。 */
+function isShapeTool(tool: ReviewDrawTool): tool is ShapeToolId {
+  return tool === "rect" || tool === "ellipse";
+}
+
+/**
+ * 底部居中审阅标注工具栏（与演讲模式控场栏共用 Figma / Apple Freeform 悬浮工具栏体系）：
+ * - 左侧与演讲控场栏一致配备 `[ ‹ 01 / 09 › ]` 章节翻页与页码目录入口，纯白短阴影无外描边、全程 0 px 跳动；
+ * - 形状（方框 / 圆圈）折叠为左开关 + 右箭头菜单；箭头独立成钮便于扩展；末端配备退出审阅图标。
+ */
 export function ReviewDrawingToolbar({
   tool,
   color,
@@ -90,6 +71,7 @@ export function ReviewDrawingToolbar({
   onRedo,
   onClearDraft,
   onAddSectionComment,
+  onExitReview,
 }: {
   tool: ReviewDrawTool;
   color: ReviewMarkColor;
@@ -106,8 +88,28 @@ export function ReviewDrawingToolbar({
   onRedo: () => void;
   onClearDraft: () => void;
   onAddSectionComment: () => void;
+  onExitReview: () => void;
 }) {
-  const [more, setMore] = useState<HTMLButtonElement | null>(null);
+  const [lastShape, setLastShape] = useState<ShapeToolId>("rect");
+  const [openMenu, setOpenMenu] = useState<ReviewPopover>(null);
+  const shapeCaretRef = useRef<HTMLButtonElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const shapeActive = isShapeTool(tool);
+  const activeShapeId: ShapeToolId = shapeActive ? tool : lastShape;
+  const activeShape =
+    SHAPE_OPTIONS.find((item) => item.id === activeShapeId) ?? SHAPE_OPTIONS[0];
+
+  function toggleMenu(next: Exclude<ReviewPopover, null>) {
+    setOpenMenu((current) => (current === next ? null : next));
+  }
+
+  function pickShape(next: ShapeToolId) {
+    setLastShape(next);
+    onToolChange(next);
+    setOpenMenu(null);
+  }
+
   return (
     <div
       className="review-toolbar"
@@ -115,117 +117,261 @@ export function ReviewDrawingToolbar({
       role="toolbar"
       aria-label="审阅标注工具栏"
     >
-      <button
-        type="button"
-        data-hint="选择 · V"
-        aria-pressed={tool === SELECT_TOOL.id}
-        onClick={() => onToolChange(SELECT_TOOL.id)}
-        className="review-tool-btn"
-      >
-        {SELECT_TOOL.icon}
-        <span>{SELECT_TOOL.label}</span>
-      </button>
-
-      <span className="review-tool-divider" aria-hidden="true" />
-
-      {SHAPE_TOOLS.map((item) => (
-        <button
-          key={item.id}
-          data-hint={`${item.label} · ${shortcuts[item.id]}`}
-          type="button"
-          aria-pressed={tool === item.id}
-          onClick={() => onToolChange(item.id)}
-          className="review-tool-btn"
-        >
-          {item.icon}
-          <span>{item.label}</span>
-        </button>
-      ))}
-
-      <span className="review-tool-divider" aria-hidden="true" />
-
-      <ReviewColorPicker color={color} onChange={onColorChange} />
-
-      <span className="review-tool-divider" aria-hidden="true" />
-
-      <button
-        type="button"
-        disabled={!canUndo}
-        onClick={onUndo}
-        data-hint="撤销 · ⌘/Ctrl Z"
-        aria-label="撤销"
-        className="review-tool-icon-btn"
-      >
-        <IconUndo className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        disabled={!canRedo}
-        onClick={onRedo}
-        data-hint="重做 · ⇧ ⌘/Ctrl Z"
-        aria-label="重做"
-        className="review-tool-icon-btn"
-      >
-        <IconRedo className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        aria-label="更多标注操作"
-        aria-haspopup="menu"
-        aria-expanded={!!more}
-        data-hint={showMarks ? "更多操作 · 按住 H 查看原文" : "标注已隐藏"}
-        className="review-tool-icon-btn"
-        onClick={(e) => setMore(more ? null : e.currentTarget)}
-      >
-        {showMarks ? (
-          <IconMoreHorizontal className="h-4 w-4" />
-        ) : (
-          <IconEyeOff className="h-4 w-4" />
-        )}
-      </button>
-      {more && (
-        <ActionMenu anchor={more} close={() => setMore(null)}>
-          <button
-            type="button"
-            role="menuitem"
-            className="action-menu-item"
-            onClick={() => {
-              setMore(null);
-              onToggleShowMarks();
-            }}
-          >
-            {showMarks ? <IconEyeOff /> : <IconEye />}
-            {showMarks ? "隐藏页面标注" : "显示页面标注"}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={!hasDraft}
-            className="action-menu-item"
-            data-tone="danger"
-            onClick={() => {
-              setMore(null);
-              onClearDraft();
-            }}
-          >
-            <IconTrash />
-            清除当前标注
-          </button>
-        </ActionMenu>
+      {/* 左侧：章节翻页与页码目录（与演讲控场栏同源） */}
+      {chapterMenu && (
+        <>
+          {chapterMenu}
+          <span className="dock-divider" aria-hidden="true" />
+        </>
       )}
 
-      <span className="review-tool-divider" aria-hidden="true" />
+      {/* 标注工具组：指针 + 形状折叠（方框/圆圈） + 独立箭头 + 画笔 + 图钉 + 色点 */}
+      <div className="dock-group">
+        <button
+          type="button"
+          aria-label="选择"
+          data-hint="选择"
+          aria-pressed={tool === "pointer"}
+          onClick={() => {
+            setOpenMenu(null);
+            onToolChange("pointer");
+          }}
+          className="review-tool-icon-btn"
+        >
+          <IconPointer className="size-4" />
+        </button>
 
-      <button
-        type="button"
-        data-hint="章节 / 整篇"
-        onClick={onAddSectionComment}
-        className="review-tool-btn review-section-action"
-      >
-        <IconBookmark className="h-4 w-4 shrink-0" />
-        <span>章节 / 整篇</span>
-      </button>
-      {chapterMenu}
+        <div className="dock-anchor">
+          {openMenu === "shape" && (
+            <DockMenu
+              label="形状工具"
+              triggerRef={shapeCaretRef}
+              onClose={() => setOpenMenu(null)}
+            >
+              {SHAPE_OPTIONS.map((item) => {
+                const selected = tool === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    className="dock-menu-item"
+                    onClick={() => pickShape(item.id)}
+                  >
+                    {item.icon("dock-menu-icon")}
+                    <span className="dock-menu-label">{item.label}</span>
+                    <IconCheck
+                      className={`dock-menu-check${selected ? "" : " invisible"}`}
+                    />
+                  </button>
+                );
+              })}
+            </DockMenu>
+          )}
+          <div
+            className="dock-split"
+            data-active={shapeActive || undefined}
+            data-open={openMenu === "shape" || undefined}
+          >
+            <button
+              type="button"
+              className="dock-split-main"
+              aria-label={activeShape.label}
+              aria-pressed={shapeActive}
+              data-hint={openMenu === "shape" ? undefined : activeShape.label}
+              onClick={() => {
+                setOpenMenu(null);
+                onToolChange(shapeActive ? "pointer" : activeShapeId);
+              }}
+            >
+              {activeShape.icon("size-4")}
+            </button>
+            <button
+              ref={shapeCaretRef}
+              type="button"
+              className="dock-split-caret"
+              aria-label="切换形状工具"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "shape"}
+              onClick={() => toggleMenu("shape")}
+            >
+              <IconChevronDown className="size-3" />
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          aria-label="箭头"
+          data-hint="箭头"
+          aria-pressed={tool === "arrow"}
+          onClick={() => {
+            setOpenMenu(null);
+            onToolChange(tool === "arrow" ? "pointer" : "arrow");
+          }}
+          className="review-tool-icon-btn"
+        >
+          <IconArrowUpRight className="size-4" />
+        </button>
+
+        <button
+          type="button"
+          aria-label="画笔"
+          data-hint="画笔"
+          aria-pressed={tool === "freehand"}
+          onClick={() => {
+            setOpenMenu(null);
+            onToolChange(tool === "freehand" ? "pointer" : "freehand");
+          }}
+          className="review-tool-icon-btn"
+        >
+          <IconPen className="size-4" />
+        </button>
+
+        <button
+          type="button"
+          aria-label="图钉"
+          data-hint="图钉"
+          aria-pressed={tool === "pin"}
+          onClick={() => {
+            setOpenMenu(null);
+            onToolChange(tool === "pin" ? "pointer" : "pin");
+          }}
+          className="review-tool-icon-btn"
+        >
+          <IconPin className="size-4" />
+        </button>
+
+        <ReviewColorPicker color={color} onChange={onColorChange} />
+      </div>
+
+      <span className="dock-divider" aria-hidden="true" />
+
+      {/* 编辑历史组：撤销 + 重做 */}
+      <div className="dock-group">
+        <button
+          type="button"
+          disabled={!canUndo}
+          onClick={() => {
+            setOpenMenu(null);
+            onUndo();
+          }}
+          data-hint={canUndo ? "撤销" : undefined}
+          aria-label="撤销"
+          className="review-tool-icon-btn"
+        >
+          <IconUndo className="size-4" />
+        </button>
+        <button
+          type="button"
+          disabled={!canRedo}
+          onClick={() => {
+            setOpenMenu(null);
+            onRedo();
+          }}
+          data-hint={canRedo ? "重做" : undefined}
+          aria-label="重做"
+          className="review-tool-icon-btn"
+        >
+          <IconRedo className="size-4" />
+        </button>
+      </div>
+
+      <span className="dock-divider" aria-hidden="true" />
+
+      {/* 章节批注、更多操作与退出审阅 */}
+      <div className="dock-group">
+        <button
+          type="button"
+          aria-label="章节 / 整篇"
+          data-hint="章节 / 整篇"
+          onClick={() => {
+            setOpenMenu(null);
+            onAddSectionComment();
+          }}
+          className="review-tool-icon-btn"
+        >
+          <IconBookmark className="size-4" />
+        </button>
+        <div className="dock-anchor">
+          {openMenu === "more" && (
+            <DockMenu
+              label="更多标注操作"
+              align="end"
+              triggerRef={moreTriggerRef}
+              onClose={() => setOpenMenu(null)}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="dock-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onToggleShowMarks();
+                }}
+              >
+                {showMarks ? (
+                  <IconEyeOff className="dock-menu-icon" />
+                ) : (
+                  <IconEye className="dock-menu-icon" />
+                )}
+                <span className="dock-menu-label">
+                  {showMarks ? "隐藏页面标注" : "显示页面标注"}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!hasDraft}
+                data-tone="danger"
+                className="dock-menu-item"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onClearDraft();
+                }}
+              >
+                <IconTrash className="dock-menu-icon" />
+                <span className="dock-menu-label">清除当前标注</span>
+              </button>
+            </DockMenu>
+          )}
+          <button
+            ref={moreTriggerRef}
+            type="button"
+            aria-label="更多标注操作"
+            aria-haspopup="menu"
+            aria-expanded={openMenu === "more"}
+            data-hint={
+              openMenu === "more"
+                ? undefined
+                : showMarks
+                  ? "更多操作"
+                  : "标注已隐藏"
+            }
+            className="review-tool-icon-btn"
+            onClick={() => toggleMenu("more")}
+          >
+            {showMarks ? (
+              <IconMoreHorizontal className="size-4" />
+            ) : (
+              <IconEyeOff className="size-4" />
+            )}
+          </button>
+        </div>
+        <button
+          type="button"
+          className="review-tool-icon-btn"
+          aria-label="退出审阅"
+          data-hint="退出审阅"
+          onClick={() => {
+            setOpenMenu(null);
+            onExitReview();
+          }}
+        >
+          <IconLogOut className="size-4" />
+        </button>
+      </div>
     </div>
   );
 }

@@ -88,13 +88,13 @@ function ResetPasswordForm() {
               }}
               autoComplete="new-password"
               aria-invalid={Boolean(error)}
-              className="h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] pl-11 pr-11 type-input text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none transition-colors focus:border-[var(--accent)]"
+              className={`input input-with-leading input-with-trailing ${error ? "input-error" : ""}`}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? "隐藏密码" : "显示密码"}
-              className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[var(--radius-sm)] text-[var(--icon-muted)] transition-colors hover:text-[var(--text-primary)]"
+              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[var(--radius-inline)] text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-bg)] hover:text-[var(--text-primary)]"
             >
               {showPassword ? (
                 <IconEyeOff className="h-[19px] w-[19px]" />
@@ -119,7 +119,7 @@ function ResetPasswordForm() {
               }}
               autoComplete="new-password"
               aria-invalid={Boolean(error)}
-              className="h-[44px] w-full rounded-[var(--radius-md)] border border-[var(--border-control)] bg-[var(--surface)] pl-11 pr-4 type-input text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none transition-colors focus:border-[var(--accent)]"
+              className={`input input-with-leading ${error ? "input-error" : ""}`}
             />
           </div>
 
@@ -137,7 +137,7 @@ function ResetPasswordForm() {
         </form>
 
         <p className="mt-6 text-center type-body">
-          <Link href="/" className="text-[var(--accent-text)] transition-colors hover:text-[var(--accent-hover)] hover:underline">
+          <Link href="/" className="btn-action">
             返回登录
           </Link>
         </p>

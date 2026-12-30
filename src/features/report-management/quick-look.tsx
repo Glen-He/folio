@@ -1,5 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  matchFragment,
+  remainingTerms,
+  type ReportMatch,
+} from "@/features/reports/data/report-query";
 import Link from "next/link";
 import type { ReportCardView as Report } from "@/features/reports/data/report-cards";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -30,39 +35,39 @@ export function Shortcuts({
   reports,
   account,
   dismiss,
-  focusSearch,
-}: Props & { focusSearch: () => void; dismiss: () => void }) {
+  trigger,
+}: Props & {
+  trigger: RefObject<HTMLInputElement | null>;
+  dismiss: () => void;
+}) {
   const key = "surge:pins:" + account;
   const [pins, setPins] = useState(() => ids(key));
   const recent = ids("surge:recent:" + account)
     .filter((id) => !pins.includes(id))
     .slice(0, 5);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (ref.current) return bindScrollBoundary(ref.current);
-  }, []);
+  const focusSearch = () => trigger.current?.focus({ preventScroll: true });
   function group(label: string, list: string[]) {
     const items = list
       .map((id) => reports.find((r) => r.slug === id))
       .filter((r) => !!r);
     return items.length ? (
       <section className="grid gap-[var(--option-gap)]">
-        <h3 className="px-3 py-1 type-caption text-[var(--text-secondary)]">
+        <h3 className="px-2.5 py-1 type-caption text-[var(--text-secondary)]">
           {label}
         </h3>
         {items.map((r) => (
           <div
-            className="flex items-center rounded-[var(--radius-inline)] hover:bg-[var(--control-bg)]"
+            className="flex min-h-[var(--option-height-compact)] items-center rounded-[var(--radius-inline)] transition-colors hover:bg-[var(--control-bg)]"
             key={r.slug}
           >
             <Link
-              className="min-w-0 flex-1 truncate px-3 py-1.5 type-control-sm"
+              className="min-w-0 flex-1 [overflow-wrap:anywhere] px-2.5 py-1 type-control-sm"
               href={"/view/" + r.slug}
             >
               {r.title}
             </Link>
             <button
-              className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-inline)] hover:bg-[var(--control-hover)]"
+              className="grid size-[var(--option-height-compact)] shrink-0 place-items-center rounded-[var(--radius-inline)] transition-colors hover:bg-[var(--control-hover)]"
               onMouseDown={(e) => e.preventDefault()}
               aria-label={
                 (pins.includes(r.slug) ? "取消常用 " : "设为常用 ") + r.title
@@ -94,14 +99,23 @@ export function Shortcuts({
     bottom = group("最近访问", recent);
   return top || bottom ? (
     <div
-      ref={ref}
+      ref={(panel) => {
+        if (!panel) return;
+        const releasePanel = bindScrollBoundary(panel);
+        const releaseTrigger =
+          trigger.current && bindScrollBoundary(trigger.current, panel);
+        return () => {
+          releaseTrigger?.();
+          releasePanel();
+        };
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           focusSearch();
           dismiss();
         }
       }}
-      className="absolute inset-x-0 top-full z-[var(--z-dropdown)] mt-2 max-h-[50vh] overflow-y-auto rounded-[var(--radius-panel)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]"
+      className="absolute inset-x-0 top-full z-[var(--z-dropdown)] mt-2 max-h-[50vh] overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
     >
       {top}
       {bottom}
@@ -109,10 +123,24 @@ export function Shortcuts({
   ) : null;
 }
 
-export function QuickLook({ account, reports }: Props) {
+export function QuickLook({
+  account,
+  reports,
+  query,
+  matches,
+}: Props & { query: string; matches?: Record<string, ReportMatch[]> }) {
   const [slug, set] = useState("");
   const index = reports.findIndex((r) => r.slug === slug),
     current = reports[index];
+  const link = useRef<HTMLAnchorElement>(null);
+  const match = matches?.[slug]?.[0];
+  const fragment =
+    current?.displayMode === "frame" && match
+      ? matchFragment(
+          match,
+          remainingTerms(current, query)[0] ?? query.split(/\s+/)[0]!,
+        )
+      : "";
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const click = (e: MouseEvent) => {
@@ -138,6 +166,23 @@ export function QuickLook({ account, reports }: Props) {
         e.repeat
       )
         return;
+      if (
+        current &&
+        e.target instanceof Element &&
+        !e.target.closest("input,textarea,button,a,select,[contenteditable]") &&
+        e.target.closest('[role="dialog"]')?.contains(box.current)
+      ) {
+        if (e.code === "Space") {
+          e.preventDefault();
+          set("");
+          return;
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          link.current?.click();
+          return;
+        }
+      }
       if (current && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
         set(reports[index + (e.key === "ArrowLeft" ? -1 : 1)]?.slug ?? slug);
@@ -194,7 +239,12 @@ export function QuickLook({ account, reports }: Props) {
             zoom: "var(--scale)",
             height: "calc(60vh / var(--scale,1))",
           }}
-          src={"/view/" + slug + "/preview"}
+          src={
+            "/view/" +
+            slug +
+            "/preview" +
+            (fragment ? fragment + "&quick=1" : "")
+          }
         />
       </div>
       <div className="mt-4 flex items-center gap-2">
@@ -214,7 +264,11 @@ export function QuickLook({ account, reports }: Props) {
         >
           <IconChevronRight className="size-4" />
         </button>
-        <Link href={"/view/" + slug} className="btn-primary ml-auto">
+        <Link
+          ref={link}
+          href={"/view/" + slug + fragment}
+          className="btn-primary ml-auto"
+        >
           打开汇报
         </Link>
       </div>

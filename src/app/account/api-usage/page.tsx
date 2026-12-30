@@ -53,26 +53,26 @@ export default async function ApiUsagePage() {
         />
 
         {/* 1 快速开始 */}
-        <section className="mb-7 rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] px-9 py-9 shadow-[var(--shadow-card)] md:px-14">
+        <section className="doc-section">
           <SectionTitle no={1}>快速开始</SectionTitle>
           <ol className="flex list-none flex-col gap-3.5">
             {[
-              "在「用户中心 → API 令牌」新建令牌（每账号一个），可一键复制或在管理弹窗中查看与更换。",
-              "把要上传的文件准备好：单个 report.html，或自包含全部依赖脚本与数据的 zip 压缩包（下载后可直接离线双击打开）。",
-              "用下面的命令上传，成功后返回 {\"ok\":true,\"slug\":\"r_xxxxxxxx\",\"versionNumber\":1,\"snapshotId\":\"a3f9c21d\",\"contentSha256\":\"...\"}。",
+              "在「用户中心 → API 令牌」创建或复制令牌，每个账号一个。",
+              "准备单个 report.html，或包含全部资源、可离线打开的 ZIP 文件。",
+              "按下方示例上传。成功后保留返回的 slug，后续更新同一份汇报时使用。",
             ].map((t, i) => (
               <li key={i} className="flex items-start gap-3 type-body text-[var(--text-body)]">
                 <span className="mt-[2px] flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full bg-[var(--control-bg)] type-badge tabular-nums text-[var(--text-secondary)]">
                   {i + 1}
                 </span>
-                {t}
+                <span className="min-w-0 [overflow-wrap:anywhere]">{t}</span>
               </li>
             ))}
           </ol>
         </section>
 
         {/* 2 接口详情 */}
-        <section className="mb-7 rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] px-9 py-9 shadow-[var(--shadow-card)] md:px-14">
+        <section className="doc-section">
           <SectionTitle no={2}>接口详情</SectionTitle>
 
           <h3 className="type-subtitle text-[var(--text-primary)]">
@@ -80,6 +80,12 @@ export default async function ApiUsagePage() {
           </h3>
           <div className="mt-3">
             <CodeBlock label="POST /api/v1/reports" code={uploadExample} />
+            <p className="mt-3 type-caption text-[var(--text-secondary)]">
+              返回示例
+            </p>
+            <pre className="mt-1 whitespace-pre-wrap font-mono type-code text-[var(--text-body)]">
+              {JSON.stringify({ ok: true, slug: "r_xxxxxxxx", versionNumber: 1, snapshotId: "a3f9c21d", contentSha256: "..." }, null, 2)}
+            </pre>
           </div>
 
           <h3 className="mt-8 type-subtitle text-[var(--text-primary)]">
@@ -120,7 +126,7 @@ export default async function ApiUsagePage() {
         </section>
 
         {/* 3 注意事项 */}
-        <section className="rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] px-9 py-9 shadow-[var(--shadow-card)] md:px-14">
+        <section className="doc-section mb-0">
           <SectionTitle no={3}>注意事项</SectionTitle>
           <div className="flex flex-col gap-3 type-body text-[var(--text-secondary)]">
             <p>令牌在令牌卡片中默认打码显示，点眼睛图标可随时查看明文或一键复制；疑似泄露时点「更换令牌」即可让旧值立即失效。</p>

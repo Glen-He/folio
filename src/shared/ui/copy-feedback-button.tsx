@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconCheck, IconCopy } from "@/shared/ui/icons";
+import { IconAlertTriangle, IconCheck, IconCopy } from "@/shared/ui/icons";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 
 export const COPY_FEEDBACK_MS = 2_000;
 const CLIPBOARD_TIMEOUT_MS = 800;
@@ -44,14 +45,18 @@ export async function writeClipboardText(value: string): Promise<void> {
     textarea.readOnly = true;
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand("copy");
-    textarea.remove();
-    if (activeElement instanceof HTMLElement) {
-      activeElement.focus({ preventScroll: true });
+    // 原生弹窗外的节点不可聚焦，回退选区必须放在当前弹窗内。
+    const host = activeElement?.closest("dialog[open]") ?? document.body;
+    host.appendChild(textarea);
+    try {
+      textarea.select();
+      if (!document.execCommand("copy")) throw new Error("clipboard fallback failed");
+    } finally {
+      textarea.remove();
+      if (activeElement instanceof HTMLElement) {
+        activeElement.focus({ preventScroll: true });
+      }
     }
-    if (!copied) throw new Error("clipboard fallback failed");
   }
 }
 
@@ -59,38 +64,36 @@ function useCopyFeedback({
   text,
   onCopyError,
 }: Pick<CopyFeedbackProps, "text" | "onCopyError">) {
-  const [copied, setCopied] = useState(false);
-  const resetTimerRef = useRef<number | null>(null);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const request = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-      }
-    };
+  useEffect(() => () => {
+    request.current++;
+    window.clearTimeout(timer.current);
   }, []);
 
   const copy = useCallback(async () => {
+    const id = ++request.current;
+    window.clearTimeout(timer.current);
     try {
       await writeClipboardText(typeof text === "function" ? text() : text);
-      setCopied(true);
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-      }
-      resetTimerRef.current = window.setTimeout(() => {
-        setCopied(false);
-        resetTimerRef.current = null;
-      }, COPY_FEEDBACK_MS);
+      if (id !== request.current) return;
+      setState("copied");
     } catch {
-      setCopied(false);
+      if (id !== request.current) return;
+      setState("failed");
       onCopyError?.();
     }
+    timer.current = window.setTimeout(() => setState("idle"), COPY_FEEDBACK_MS);
   }, [onCopyError, text]);
 
-  return { copied, copy };
+  return { state, copy };
 }
 
-/** 胶囊复制按钮：成功后尺寸不变，统一显示绿色“已复制”2 秒。 */
+const failureLabel = "复制失败，请重试";
+
+/** 胶囊复制按钮：双字操作只切换图标，较长操作就地反馈，宽度不变。 */
 export function CopyPillButton({
   text,
   label,
@@ -99,27 +102,36 @@ export function CopyPillButton({
   className = "",
   onCopyError,
 }: CopyFeedbackProps) {
-  const { copied, copy } = useCopyFeedback({ text, onCopyError });
+  const { state, copy } = useCopyFeedback({ text, onCopyError });
+  const compactIcon = label.length <= 2;
+  const activeNode =
+    state === "idle" ? (
+      label
+    ) : compactIcon ? (
+      state === "copied" ? (
+        <IconCheck className="size-4" />
+      ) : (
+        <IconAlertTriangle className="size-4" />
+      )
+    ) : state === "copied" ? (
+      copiedLabel
+    ) : (
+      "复制失败"
+    );
+  const candidateStates = compactIcon
+    ? [label, { icon: <IconCheck className="size-4" /> }]
+    : [label, copiedLabel, "复制失败"];
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => void copy()}
-      aria-label={copied ? copiedLabel : label}
+      aria-label={state === "failed" ? failureLabel : state === "copied" ? copiedLabel : label}
       data-copy-variant="pill"
-      data-copy-state={copied ? "copied" : "idle"}
+      data-copy-state={state}
       className={className}
-      style={
-        copied
-          ? {
-              backgroundColor: "var(--success)",
-              borderColor: "var(--success)",
-              color: "var(--text-on-fill)",
-            }
-          : undefined
-      }
     >
-      {copied ? copiedLabel : label}
+      <StableButtonLabel active={activeNode} states={candidateStates} />
     </button>
   );
 }
@@ -134,25 +146,23 @@ export function CopyIconButton({
   onCopyError,
   inline = false,
 }: CopyFeedbackProps & { inline?: boolean }) {
-  const { copied, copy } = useCopyFeedback({ text, onCopyError });
+  const { state, copy } = useCopyFeedback({ text, onCopyError });
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => void copy()}
-      aria-label={copied ? copiedLabel : label}
+      aria-label={state === "failed" ? failureLabel : state === "copied" ? copiedLabel : label}
       data-copy-variant="icon"
-      data-copy-state={copied ? "copied" : "idle"}
-      className={`${inline ? "" : "ml-1"} inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-bg)] hover:text-[var(--accent)] focus-visible:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] ${className}`}
-      style={copied ? { color: "var(--success)" } : undefined}
+      data-copy-state={state}
+      className={`${inline ? "" : "ml-1"} inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-inline)] text-[var(--icon-muted)] transition-colors enabled:hover:bg-[var(--control-bg)] enabled:hover:text-[var(--accent)] focus-visible:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)] ${className}`}
     >
-      {/* 两个图标必须同尺寸：按钮是 inline-flex（默认 baseline 对齐），内联元素的基线
-          取自身内容底边，图标高度一变，外层文字行高就会跟着变 0.5px，导致整行文字与
-          下方元素上下跳动。对号放大到 15px 并等比减细描边（2.2 ≈ 原 14px/2.4 的视觉粗细）。 */}
-      {copied ? (
-        <IconCheck className="h-[15px] w-[15px]" />
+      {state === "failed" ? (
+        <IconAlertTriangle className="size-[15px]" />
+      ) : state === "copied" ? (
+        <IconCheck className="size-[15px]" />
       ) : (
-        <IconCopy className="h-[15px] w-[15px]" />
+        <IconCopy className="size-[15px]" />
       )}
     </button>
   );

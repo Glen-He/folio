@@ -89,7 +89,8 @@ export function ReviewUnlockPanel({
             autoCapitalize="characters"
             {...NO_AUTOFILL_INPUT_PROPS}
             aria-label="审阅记录 4 位密码"
-            className="input mt-5 text-center tabular-nums tracking-[0.24em] placeholder:tracking-normal"
+            aria-invalid={Boolean(error)}
+            className={`input mt-5 text-center tabular-nums tracking-[0.24em] placeholder:tracking-normal ${error ? "input-error" : ""}`}
           />
           <p role="alert" className="mt-2 text-center field-error">
             {error}

@@ -1,3 +1,5 @@
+import { getSharingImpact } from "@/features/sharing/report-share";
+import { getOpenReviewCountsForReports } from "@/features/reviews/review-store";
 import { redirect } from "next/navigation";
 import { EditReportForm } from "@/features/reports/editing/edit-report-form";
 import { requireSession } from "@/features/session/session";
@@ -20,8 +22,14 @@ export default async function EditReportPage({
     redirect("/home");
   }
 
+  const [impact, open] = await Promise.all([
+    getSharingImpact(report.id),
+    getOpenReviewCountsForReports([report.id], { includeOwnerOnly: true }),
+  ]);
   return (
-    <EditReportForm account={session.user.id}
+    <EditReportForm
+      impact={{ ...impact, open: open.get(report.id) ?? 0 }}
+      account={session.user.id}
       slug={report.slug}
       initial={{
         title: report.title,

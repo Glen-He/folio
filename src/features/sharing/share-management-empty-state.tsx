@@ -14,7 +14,7 @@ export function ShareManagementEmptyState({
       : "flex min-h-[154px] flex-col items-center justify-center px-6 py-10";
   return (
     <div
-      className={`${layout} rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] text-center shadow-[var(--shadow-card)]`}
+      className={`${layout} rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--surface)] text-center shadow-[var(--shadow-card)]`}
     >
       <p className="type-subtitle">{title}</p>
       {hint && <p className="mt-2 type-caption text-[var(--text-secondary)]">{hint}</p>}

@@ -6,7 +6,8 @@
 import { networkFailureCopy, uploadErrorCopy } from "./upload-errors";
 import type { ProjectFormValues } from "./project-form";
 
-export type ReportSubmitResult = { ok: true } | { ok: false; message: string };
+export type ReportSubmitResult =
+  { ok: true; slug: string } | { ok: false; message: string };
 
 /** 表单值与文件装配为 multipart 请求体；编辑不传文件时保留原报告。 */
 function buildFormData(values: ProjectFormValues, file: File | null): FormData {
@@ -27,18 +28,32 @@ async function submitReport(
   method: "POST" | "PATCH",
   values: ProjectFormValues,
   file: File | null,
-  action: "create" | "update",
+  target?: string,
 ): Promise<ReportSubmitResult> {
   try {
     const res = await fetch(url, { method, body: buildFormData(values, file) });
     if (!res.ok) {
       // 服务端已按错误码翻译成中文；响应体不可解析时退回领域文案。
       const data = await res.json().catch(() => ({}));
-      return { ok: false, message: data.error ?? uploadErrorCopy("SAVE_FAILED") };
+      return {
+        ok: false,
+        message: data.error ?? uploadErrorCopy("SAVE_FAILED"),
+      };
     }
-    return { ok: true };
+    const data = await res.json();
+    const slug = data.slug ?? target;
+    if (
+      data.ok !== true ||
+      typeof slug !== "string" ||
+      !/^r_[a-f0-9]{8}$/.test(slug)
+    )
+      return { ok: false, message: uploadErrorCopy("SAVE_FAILED") };
+    return { ok: true, slug };
   } catch {
-    return { ok: false, message: networkFailureCopy(action) };
+    return {
+      ok: false,
+      message: networkFailureCopy(target ? "update" : "create"),
+    };
   }
 }
 
@@ -47,7 +62,7 @@ export function createReport(
   values: ProjectFormValues,
   file: File | null,
 ): Promise<ReportSubmitResult> {
-  return submitReport("/api/reports", "POST", values, file, "create");
+  return submitReport("/api/reports", "POST", values, file);
 }
 
 /** 更新既有项目（PATCH /api/reports/{slug}）；不传文件即仅改元信息。 */
@@ -56,5 +71,5 @@ export function updateReport(
   values: ProjectFormValues,
   file: File | null,
 ): Promise<ReportSubmitResult> {
-  return submitReport(`/api/reports/${slug}`, "PATCH", values, file, "update");
+  return submitReport(`/api/reports/${slug}`, "PATCH", values, file, slug);
 }

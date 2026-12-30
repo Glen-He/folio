@@ -1,20 +1,20 @@
-import {getReportCards} from "@/features/reports/data/report-cards";
+import { getReportCards } from "@/features/reports/data/report-cards";
 import Link from "next/link";
 import { PageHeader } from "@/shared/ui/page-header";
 import { IconChevronLeft } from "@/shared/ui/icons";
-import { listAllShares } from "@/features/sharing/report-share";
+import { ShareManagement } from "@/features/sharing/share-management";
+import { listAllShares, shareStatus } from "@/features/sharing/report-share";
 import { requireSession } from "@/features/session/session";
 import { listShareBoardsWithItems } from "@/features/sharing/share-board";
-import { ShareBoardsManager } from "@/features/sharing/share-boards-manager";
-import { ShareLinksManager } from "@/features/sharing/share-links-manager";
 
 export default async function SharesPage() {
   // 未登录 → 登录页；游客沙箱到期 → 销毁并回登录页
   const session = await requireSession();
 
-  const [rows,boards,reports] = await Promise.all([
+  const [rows, boards, reports] = await Promise.all([
     listAllShares(session.user.id),
-    listShareBoardsWithItems(session.user.id),getReportCards(session.user.id),
+    listShareBoardsWithItems(session.user.id),
+    getReportCards(session.user.id),
   ]);
 
   return (
@@ -30,25 +30,43 @@ export default async function SharesPage() {
           }
         />
 
-        <ShareBoardsManager reports={reports.map(({slug,title,date,tag})=>({slug,title,date,tag}))}
-          initialBoards={boards.map((board) => ({
-            id: board.id,
-            token: board.token,
-            title: board.title,
-            hasPassword: board.hasPassword,
-            passcode: board.passcode,
-            disabled: board.disabled,
-            viewCount: board.viewCount,
-            itemCount: board.itemCount,
-            expiresAt: board.expiresAt?.toISOString() ?? null,
-            items: board.items.map((item) => ({
-              ...item,
-              sharedAt: item.sharedAt.toISOString(),
-            })),
-          }))}
-        />
+        <ShareManagement
+            reports={reports.map(({ slug, title, date, tag }) => ({
+              slug,
+              title,
+              date,
+              tag,
+            }))}
+            initialBoards={boards.map((board) => ({
+              id: board.id,
+              token: board.token,
+              title: board.title,
+              hasPassword: board.hasPassword,
+              passcode: board.passcode,
+              disabled: board.disabled,
+              viewCount: board.viewCount,
+              itemCount: board.itemCount,
+              expiresAt: board.expiresAt?.toISOString() ?? null,
+              items: board.items.map((item) => ({
+                ...item,
+                sharedAt: item.sharedAt.toISOString(),
+              })),
+            }))}
 
-        <ShareLinksManager rows={rows} />
+            rows={rows.map((row) => ({
+              id: row.id,
+              token: row.token,
+              note: row.note,
+              passcode: row.passcode,
+              expires_at: row.expires_at,
+              view_count: row.view_count,
+              created_at: row.created_at,
+              report_title: row.report_title,
+              report_slug: row.report_slug,
+              display_mode: row.display_mode,
+              status: shareStatus(row),
+            }))}
+          />
       </div>
     </main>
   );

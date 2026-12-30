@@ -4,19 +4,25 @@ import { useRouter } from "next/navigation";
 import { ProjectForm, type ProjectFormValues } from "./project-form";
 import { createReport } from "./report-client";
 
-export function NewReportClient({ account,defaultDate }: {account:string; defaultDate: string }) {
+export function NewReportClient({
+  account,
+  defaultDate,
+}: {
+  account: string;
+  defaultDate: string;
+}) {
   const router = useRouter();
 
   async function submit(values: ProjectFormValues, file: File | null) {
     const result = await createReport(values, file);
     if (!result.ok) return result.message;
-    router.push("/home");
-    router.refresh();
+    router.replace("/view/" + result.slug);
     return null;
   }
 
   return (
-    <ProjectForm account={account}
+    <ProjectForm
+      account={account}
       heading="新建汇报"
       initial={{ date: defaultDate }}
       requireFile

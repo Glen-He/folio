@@ -17,6 +17,7 @@ export default function GlobalError({
   return (
     <html lang="zh-CN">
       <body style={{ margin: 0, fontFamily: "system-ui, sans-serif" }}>
+        <style>{`.global-error-action{transition:background-color .15s ease}.global-error-action:hover{background:#0062c4!important}.global-error-action:focus-visible{outline:2px solid #0071e3;outline-offset:2px}`}</style>
         <main
           style={{
             minHeight: "100svh",
@@ -34,7 +35,7 @@ export default function GlobalError({
               maxWidth: 420,
               padding: 32,
               boxSizing: "border-box",
-              borderRadius: "var(--radius-xl, 22px)",
+              borderRadius: "var(--radius-card, 22px)",
               border: "1px solid rgba(0,0,0,0.06)",
               background: "white",
               textAlign: "center",
@@ -52,6 +53,7 @@ export default function GlobalError({
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 错误页必须在无 JS 时也能导航 */}
             <a
               href="/"
+              className="global-error-action"
               onClick={(event) => {
                 event.preventDefault();
                 reset();
