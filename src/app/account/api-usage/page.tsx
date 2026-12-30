@@ -5,7 +5,7 @@ import { serverEnv } from "@/infrastructure/environment/server";
 import { CodeBlock } from "@/shared/ui/code-block";
 import { IconChevronLeft } from "@/shared/ui/icons";
 import { PageHeader } from "@/shared/ui/page-header";
-import { SectionTitle } from "@/shared/ui/section-title";
+import { SectionTitle, StepBadge } from "@/shared/ui/section-title";
 
 const ICON_BACK = <IconChevronLeft className="h-[15px] w-[15px]" />;
 
@@ -52,9 +52,9 @@ export default async function ApiUsagePage() {
           }
         />
 
-        {/* 1 快速开始 */}
+        {/* 快速开始 */}
         <section className="doc-section">
-          <SectionTitle no={1}>快速开始</SectionTitle>
+          <SectionTitle>快速开始</SectionTitle>
           <ol className="flex list-none flex-col gap-3.5">
             {[
               "在「用户中心 → API 令牌」创建或复制令牌，每个账号一个。",
@@ -62,18 +62,16 @@ export default async function ApiUsagePage() {
               "按下方示例上传。成功后保留返回的 slug，后续更新同一份汇报时使用。",
             ].map((t, i) => (
               <li key={i} className="flex items-start gap-3 type-body text-[var(--text-body)]">
-                <span className="mt-[2px] flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full bg-[var(--control-bg)] type-badge tabular-nums text-[var(--text-secondary)]">
-                  {i + 1}
-                </span>
+                <StepBadge step={i + 1} className="mt-px" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{t}</span>
               </li>
             ))}
           </ol>
         </section>
 
-        {/* 2 接口详情 */}
+        {/* 接口详情 */}
         <section className="doc-section">
-          <SectionTitle no={2}>接口详情</SectionTitle>
+          <SectionTitle>接口详情</SectionTitle>
 
           <h3 className="type-subtitle text-[var(--text-primary)]">
             上传新汇报
@@ -125,9 +123,9 @@ export default async function ApiUsagePage() {
           </div>
         </section>
 
-        {/* 3 注意事项 */}
+        {/* 注意事项 */}
         <section className="doc-section mb-0">
-          <SectionTitle no={3}>注意事项</SectionTitle>
+          <SectionTitle>注意事项</SectionTitle>
           <div className="flex flex-col gap-3 type-body text-[var(--text-secondary)]">
             <p>令牌在令牌卡片中默认打码显示，点眼睛图标可随时查看明文或一键复制；疑似泄露时点「更换令牌」即可让旧值立即失效。</p>
             <p>配额与网页上传共享：个人总存储 2GB，全站 20GB。</p>

@@ -13,7 +13,7 @@ import {
   IconUpload,
 } from "@/shared/ui/icons";
 import { PageHeader } from "@/shared/ui/page-header";
-import { SectionTitle } from "@/shared/ui/section-title";
+import { SectionTitle, StepBadge } from "@/shared/ui/section-title";
 
 // 汇报页制作指南：从 Home 页头 / 新建汇报页进入
 // 视觉与 account-shell 体系一致（1080px 轨道、白卡 22px 圆角）；
@@ -82,9 +82,7 @@ function FlowNode({ step, t, d }: { step: number; t: string; d: string }) {
   return (
     <div className="flex flex-col rounded-[var(--radius-control)] bg-[var(--surface-sunken)] px-5 py-[18px]">
       <div className="flex items-center gap-2 type-subtitle text-[var(--text-primary)]">
-        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] type-compact tabular-nums text-[var(--accent-text)]">
-          {step}
-        </span>
+        <StepBadge step={step} />
         <span>{t}</span>
       </div>
       <div className="mt-[5px] type-caption text-[var(--text-secondary)]">{d}</div>
@@ -161,27 +159,26 @@ function GuideContent() {
           }
         />
 
-        {/* 1 制作流程 */}
+        {/* 制作流程 */}
         <section className="doc-section">
-          <SectionTitle no={1}>制作流程</SectionTitle>
+          <SectionTitle>制作流程</SectionTitle>
           <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[1fr_28px_1fr_28px_1fr] md:gap-0">
             <FlowNode step={1} t="发模板给 AI" d="复制下方模板发给任意 AI：聊天 AI 可在结尾接上你的素材；办公 AI 直接发即可" />
-            <div className="hidden items-center justify-center text-[var(--accent-text)] select-none md:flex" aria-hidden="true">
+            <div className="hidden items-center justify-center text-[var(--icon-muted)] select-none md:flex" aria-hidden="true">
               <IconChevronRight className="h-4 w-4" />
             </div>
             <FlowNode step={2} t="AI 生成汇报页" d="AI 产出一个汇报文件夹：report.html 主文件 + 可选的 data.js、图片等辅助文件；简单汇报页往往只有一个 HTML" />
-            <div className="hidden items-center justify-center text-[var(--accent-text)] select-none md:flex" aria-hidden="true">
+            <div className="hidden items-center justify-center text-[var(--icon-muted)] select-none md:flex" aria-hidden="true">
               <IconChevronRight className="h-4 w-4" />
             </div>
             <FlowNode step={3} t="上传" d="单个 HTML 文件直接上传；带辅助文件则压成 zip。在首页点「＋」新建汇报，上传并填写信息" />
           </div>
         </section>
 
-        {/* 第 2 部分：Prompt */}
+        {/* Prompt */}
         <section className="doc-section">
-          <SectionTitle no={2}>Prompt</SectionTitle>
-          {/* 两个用法卡间距与到下方模板的间距一致（均 24px） */}
-          <div className="-mt-3 mb-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <SectionTitle>Prompt</SectionTitle>
+          <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2">
             <UsageNode t="在聊天 AI 里用" d="复制模板，在结尾接上你的工作素材一起发送" />
             <UsageNode t="在办公 AI 里用" d="直接把模板发给它，它已经掌握你的工作文档，无需再贴材料" />
           </div>
@@ -194,9 +191,9 @@ function GuideContent() {
           </NoteRow>
         </section>
 
-        {/* 3 文件结构与上传 */}
+        {/* 文件结构与上传 */}
         <section className="doc-section">
-          <SectionTitle no={3}>文件结构与上传</SectionTitle>
+          <SectionTitle>文件结构与上传</SectionTitle>
           <p className="-mt-3 mb-6 type-caption text-[var(--text-secondary)]">
             只有 report.html 时直接上传。包含图片、脚本等资源时，选中文件夹内的全部文件压缩为 ZIP，确保 report.html 位于压缩包根目录。
           </p>
@@ -232,9 +229,9 @@ function GuideContent() {
           </NoteRow>
         </section>
 
-        {/* 4 上传之后 */}
+        {/* 上传之后 */}
         <section className="doc-section">
-          <SectionTitle no={4}>上传之后</SectionTitle>
+          <SectionTitle>上传之后</SectionTitle>
           {/* grid-auto-rows:1fr 四卡等高，自动适配内容最多的那张 */}
           <div className="grid auto-rows-fr grid-cols-1 gap-4 md:grid-cols-2">
             <UsageNode
@@ -256,9 +253,9 @@ function GuideContent() {
           </div>
         </section>
 
-        {/* 5 常见问题 */}
+        {/* 常见问题 */}
         <section className="doc-section mb-0">
-          <SectionTitle no={5}>常见问题</SectionTitle>
+          <SectionTitle>常见问题</SectionTitle>
           {/* overflow-anchor:none：把 FAQ 列表排除出浏览器滚动锚定候选。
               否则展开某条时，下方条目被选作锚点又被推下，浏览器为保持
               锚点不动会自动下滚，导致被点击的条目向上跳动 */}
