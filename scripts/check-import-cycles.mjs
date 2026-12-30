@@ -1,8 +1,8 @@
-// 循环依赖检查：使用 TypeScript AST 扫描 src/ 内生产模块的静态导入、
+// 循环依赖检查：使用 Rust oxc-parser AST 扫描 src/ 内生产模块的静态导入、
 // 再导出与字面量动态 import，构建真实的仓库内依赖图并检出全部环。
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import { extractModuleSpecifiers } from "./extract-module-specifiers.mjs";
 
 const ROOT = path.resolve(process.cwd());
 const SRC = path.join(ROOT, "src");
@@ -20,48 +20,6 @@ function walk(dir, files = []) {
     }
   }
   return files;
-}
-
-function moduleSpecifiers(file, content) {
-  const source = ts.createSourceFile(
-    file,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const result = new Set();
-
-  function visit(node) {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      result.add(node.moduleSpecifier.text);
-    }
-    if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === "require")) &&
-      node.arguments.length === 1 &&
-      ts.isStringLiteral(node.arguments[0])
-    ) {
-      result.add(node.arguments[0].text);
-    }
-    if (
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference) &&
-      node.moduleReference.expression &&
-      ts.isStringLiteral(node.moduleReference.expression)
-    ) {
-      result.add(node.moduleReference.expression.text);
-    }
-    ts.forEachChild(node, visit);
-  }
-
-  visit(source);
-  return result;
 }
 
 function isFile(candidate) {
@@ -93,7 +51,7 @@ let edgeCount = 0;
 
 for (const file of files) {
   const dependencies = new Set();
-  for (const specifier of moduleSpecifiers(file, readFileSync(file, "utf8"))) {
+  for (const specifier of extractModuleSpecifiers(file, ROOT)) {
     const resolved = resolveSpecifier(specifier, file);
     if (resolved && resolved !== file) dependencies.add(resolved);
   }

@@ -66,15 +66,21 @@ export function DatePicker({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
-  const initial = parseYMD(value) ?? new Date();
-  const [view, setView] = useState({
-    y: initial.getFullYear(),
-    m: initial.getMonth(),
+  const parsedValue = parseYMD(value);
+  const [today, setToday] = useState(() => toYMD(new Date()));
+  const [view, setView] = useState(() => {
+    const initial = parseYMD(value) ?? new Date();
+    return {
+      y: initial.getFullYear(),
+      m: initial.getMonth(),
+    };
   });
 
   function toggleOpen() {
     if (!open) {
-      const d = parseYMD(value) ?? new Date();
+      const now = new Date();
+      const d = parseYMD(value) ?? now;
+      setToday(toYMD(now));
       setView({ y: d.getFullYear(), m: d.getMonth() });
       setPicker("days");
       setPos(null); // 丢弃上次的定位，量完尺寸再显示，避免闪现在旧位置
@@ -204,8 +210,6 @@ export function DatePicker({
   ];
   while (cells.length % 7 !== 0) cells.push(null);
 
-  const today = toYMD(new Date());
-
   function moveMonth(delta: number) {
     setView((v) => {
       const m = v.m + delta;
@@ -217,7 +221,7 @@ export function DatePicker({
   // 年份视图：一次展示 12 年，箭头整组翻页（跨年无需逐月点）
   const yearPage = Math.floor(view.y / 12) * 12;
   const years = Array.from({ length: 12 }, (_, i) => yearPage + i);
-  const selectedYear = initial.getFullYear();
+  const selectedYear = parsedValue?.getFullYear() ?? null;
 
   return (
     <div className={`relative ${className}`} ref={rootRef}>

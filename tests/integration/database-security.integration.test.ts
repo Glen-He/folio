@@ -1,4 +1,4 @@
-import { withSchemaInitializationLock } from "./schema-initialization";
+import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 

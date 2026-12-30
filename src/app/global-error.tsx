@@ -50,7 +50,7 @@ export default function GlobalError({
             </p>
             {/* 静态 _global-error 的脚本没有 nonce，nonce CSP 下不会水合；
                 使用真实链接保证未水合时也能重新加载，水合后再走 reset。 */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 错误页必须在无 JS 时也能导航 */}
+            {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- 错误页必须在无 JS 时也能导航 */}
             <a
               href="/"
               className="global-error-action"

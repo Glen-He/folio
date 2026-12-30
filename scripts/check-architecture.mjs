@@ -1,8 +1,8 @@
-// 架构边界检查：补足 ESLint 无法覆盖的相对导入、Feature 级依赖环与
-// Route Handler 直接访问底层数据库等问题。违反规则时检查直接失败。
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+// 架构边界检查：使用 Rust oxc-parser 解析 AST，补足 Linter 无法覆盖的相对导入、
+// Feature 级依赖环与 Route Handler 直接访问底层数据库等问题。违反规则时检查直接失败。
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import { extractModuleSpecifiers } from "./extract-module-specifiers.mjs";
 
 const ROOT = path.resolve(process.cwd());
 const SRC = path.join(ROOT, "src");
@@ -24,44 +24,7 @@ function walk(dir, files = []) {
 }
 
 function imports(file) {
-  const content = readFileSync(file, "utf8");
-  const source = ts.createSourceFile(
-    file,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const result = [];
-  function visit(node) {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      result.push(node.moduleSpecifier.text);
-    }
-    if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === "require")) &&
-      node.arguments.length === 1 &&
-      ts.isStringLiteral(node.arguments[0])
-    ) {
-      result.push(node.arguments[0].text);
-    }
-    if (
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference) &&
-      node.moduleReference.expression &&
-      ts.isStringLiteral(node.moduleReference.expression)
-    ) {
-      result.push(node.moduleReference.expression.text);
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  return result;
+  return [...extractModuleSpecifiers(file, ROOT)];
 }
 
 function absoluteModule(specifier, fromFile) {

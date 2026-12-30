@@ -218,7 +218,7 @@ export function AvatarEditModal({
             className="avatar-pick-preview type-section-title"
           >
             {currentImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
+              // oxlint-disable-next-line nextjs/no-img-element
               <img
                 draggable={false}
                 src={currentImage}

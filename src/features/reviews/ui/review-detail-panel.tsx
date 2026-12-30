@@ -768,7 +768,7 @@ export function ReviewDetailPanel({
             onClick={() => setPreviewId(comparing.id)}
             aria-label="放大对照截图"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/* oxlint-disable-next-line nextjs/no-img-element */}
             <img
               src={comparing.preview.url}
               draggable={false}
@@ -1286,7 +1286,7 @@ export function ReviewDetailPanel({
                         onClick={() => setPreviewId(item.id)}
                       >
                         {/* 截图使用本地编码，不经过外部图片服务。 */}
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {/* oxlint-disable-next-line nextjs/no-img-element */}
                         <img
                           src={item.preview.url}
                           draggable={false}
@@ -1721,7 +1721,7 @@ export function ReviewDetailPanel({
           title={`批注 #${previewItem.pinNumber} · 局部截图 · v${previewItem.preview.version}`}
           onClose={() => setPreviewId(null)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* oxlint-disable-next-line nextjs/no-img-element */}
           <img
             src={previewItem.preview.url}
             draggable={false}

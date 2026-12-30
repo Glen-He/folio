@@ -34,3 +34,14 @@ test("生产 Feature 环必须失败，测试可以跨层验证组合行为", ()
   assert.equal(check({ "features/a/a.ts": 'export * from "@/features/b/b";', "features/b/b.ts": 'import type { A } from "@/features/a/a";' }).status, 1);
   assert.equal(check({ "infrastructure/db.test.ts": 'import { x } from "@/features/a/a";', "features/a/a.ts": 'export const x = 1;' }).status, 0);
 });
+test("动态 import、require、import = require、模板字面量与类型级 import 均受架构边界约束", () => {
+  assert.equal(check({ "app/api/example/route.ts": 'export const load = () => import("pg");' }).status, 1);
+  assert.equal(check({ "app/api/example/route.ts": "export const load = () => require(`node:fs`);" }).status, 1);
+  assert.equal(check({ "app/api/example/route.ts": 'import fs = require("node:fs"); export { fs };' }).status, 1);
+  assert.equal(check({ "infrastructure/leak.ts": 'export type Leak = typeof import("@/features/a/a");', "features/a/a.ts": "export const x = 1;" }).status, 1);
+});
+test("源码存在语法错误时检查器必须报错而非静默放行", () => {
+  const result = check({ "features/a/broken.ts": "import { from 'broken';" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /failed to parse/);
+});

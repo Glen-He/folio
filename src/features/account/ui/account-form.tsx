@@ -225,7 +225,7 @@ export function AccountForm({
                     className="settings-avatar settings-avatar-editable"
                   >
                     {avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+                      // oxlint-disable-next-line nextjs/no-img-element
                       <img draggable={false} src={avatarUrl} alt="" />
                     ) : (
                       <span>{initial}</span>
