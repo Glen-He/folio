@@ -1,266 +1,444 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="report-assets" content="./assets/report.css ./assets/echarts.min.js ./assets/report-ui.js">
 <title>AI 摘要功能技术可行性分析报告</title>
+<link rel="stylesheet" href="./assets/report.css">
 <script defer src="./assets/echarts.min.js"></script>
+<script defer src="./assets/report-ui.js"></script>
 <style>
-  :root {
-    --ink: #1d1d1f; --muted: #6e6e73; --muted-2: #86868b; --line: #e8e8ed;
-    --card: #ffffff; --bg: #f5f5f7; --soft: #f9f9fb;
-    --accent: #5856d6; --accent-2: #ff9f0a; --accent-3: #34c759; --red: #ff3b30;
+  /* 页面专有布局：复用共享设计角色，不重定义全局基础样式 */
+  .chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--report-group-gap);
   }
-  * { box-sizing: border-box; }
-  html, body { margin:0; padding:0; background:var(--bg); color:var(--ink);
-    font:15.5px/1.78 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-    -webkit-font-smoothing: antialiased; }
-  .wrap { width:1280px; margin:0 auto; padding:26px 0 72px; }
-  .num, .value, td.numeric { font-variant-numeric: tabular-nums; font-feature-settings:"tnum"; }
+  .chart-item { min-width: 0; }
+  .chart-box { width: 100%; height: 360px; }
+  .chart-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 120px;
+    padding: 16px;
+    border-radius: var(--radius-panel);
+    background: var(--th);
+    color: var(--muted);
+    font: var(--type-control);
+    text-align: center;
+  }
 
-  .card { margin:0 0 26px; padding:50px; border-radius:18px; background:var(--card);
-    box-shadow:0 1px 2px rgba(0,0,0,.04), 0 10px 28px rgba(0,0,0,.035); }
-  .card > :last-child { margin-bottom:0 !important; }
-  .card h2 { margin:0 0 16px; font-size:23px; font-weight:700; line-height:1.25;
-    text-box-trim:trim-both; text-box-edge:text alphabetic; text-box:trim-both text alphabetic; }
-  .card .subt { margin:0 0 26px; color:var(--muted); font-size:13.5px; line-height:1.7;
-    text-box-trim:trim-both; text-box-edge:text alphabetic; text-box:trim-both text alphabetic; }
+  .card table { table-layout: fixed; }
+  .card th { color: var(--muted); }
+  .card th.numeric, .card td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
+  .card .row-title { color: var(--ink); font-weight: var(--weight-medium); }
 
-  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap; }
-  .b-done { background:#e9fbe9; color:#166534; }
-  .b-note { background:#eef0fb; color:#3730a3; }
-  .b-warn { background:#fff4e5; color:#9b4b00; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: var(--radius-pill);
+    font: var(--type-label);
+    white-space: nowrap;
+  }
+  .b-done { background: var(--success-bg); color: var(--success-text); }
 
-  .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
-  .fact { padding:16px 18px; border:1px solid var(--line); border-radius:12px; background:var(--soft); }
-  .fact .value { display:block; color:var(--accent); font-size:24px; font-weight:700; line-height:1.2; }
-  .fact.good .value { color:#21833c; }
-  .fact .label { display:block; margin-top:5px; font-size:12px; font-weight:650; }
-  .fact .detail { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
+  .callout {
+    margin-top: var(--report-group-gap);
+    padding: var(--report-panel-gap);
+    border-radius: var(--radius-panel);
+    color: var(--body);
+    font: var(--type-table);
+  }
+  .callout > p { margin: 0; color: var(--body); }
+  .callout > p + p { margin-top: 6px; }
+  .callout-head { color: var(--ink); font-weight: var(--weight-semibold); }
+  .card .callout[data-tone="info"] { background: var(--pdb-bg); }
+  .card .callout[data-tone="info"] .callout-head { color: var(--pdb-ink); }
+  .card .callout[data-tone="warning"] { background: var(--warning-bg); }
+  .card .callout[data-tone="warning"] .callout-head { color: var(--warning-text); }
 
-  .decision-note { margin-top:22px; padding:14px 18px; border-left:4px solid var(--accent-2); border-radius:0 10px 10px 0; background:#fff9ef; color:#5f470f; }
-  .decision-note.indigo { border-left-color:var(--accent); background:rgba(88,86,214,.055); color:#403e9f; }
-  .decision-note > p { margin:0 0 6px; }
-  .decision-note > p:last-child { margin-bottom:0; }
+  .arch-flow {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .arch-row {
+    display: grid;
+    gap: var(--report-panel-gap);
+  }
+  .arch-row[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .arch-row[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .arch-node {
+    padding: 16px var(--report-panel-gap);
+    border-radius: var(--radius-panel);
+    background: var(--th);
+    text-align: center;
+  }
+  .arch-node[data-tone="accent"] { background: var(--pdb-bg); }
+  .arch-node[data-tone="done"] { background: var(--success-bg); }
+  .arch-title { color: var(--ink); font: var(--type-card-title); }
+  .arch-node[data-tone="accent"] .arch-title { color: var(--pdb-ink); }
+  .arch-node[data-tone="done"] .arch-title { color: var(--success-text); }
+  .arch-desc { margin-top: 4px; color: var(--muted); font: var(--type-caption); }
+  .arch-connector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding-block: 2px;
+    color: var(--muted);
+    font: var(--type-caption);
+  }
+  .arch-connector svg { width: 14px; height: 14px; color: var(--icon-muted); flex: none; }
 
-  .chart-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
-  .panel { border:1px solid var(--line); border-radius:14px; padding:20px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.03); }
-  .panel .p-title { margin:0 0 4px; font-size:14px; font-weight:650; }
-  .panel .p-sub { margin:0 0 14px; color:var(--muted); font-size:12px; }
-
-  .table-wrap { overflow:hidden; border:1px solid var(--line); border-radius:12px; }
-  table { width:100%; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:13px; line-height:1.6; }
-  th, td { padding:12px 14px; text-align:left; vertical-align:top; border-right:1px solid var(--line); border-bottom:1px solid var(--line); overflow-wrap:break-word; }
-  th:last-child, td:last-child { border-right:0; }
-  th { color:var(--muted); font-weight:600; font-size:12px; background:var(--soft); border-bottom:1px solid #d9d9de; }
-  tbody tr:last-child th, tbody tr:last-child td { border-bottom:0; }
-  tbody tr:hover td { background:#f7f7fa; }
-  th.numeric, td.numeric { text-align:right; }
-
-  .arch-flow { display:flex; flex-direction:column; align-items:center; gap:2px; }
-  .arch-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:12px; width:100%; }
-  .arch-node { border:2px solid rgba(88,86,214,.45); border-radius:12px; padding:13px 16px; text-align:center; background:var(--soft); }
-  .arch-node .n { font-weight:650; font-size:13.5px; }
-  .arch-node .d { font-size:11px; color:var(--muted); margin-top:3px; line-height:1.5; }
-  .arch-arrow { font-size:11px; color:var(--muted); margin:5px 0; }
-  .arch-node.hub { min-width:320px; border-style:dashed; }
-  .arch-node.hub .n { color:var(--accent); }
-  .arch-node.out { border-color:rgba(52,199,89,.45); }
-  .arch-node.out .n { color:#166534; }
-
-  .outcome-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:22px; }
-  .outcome { padding:16px 18px; border-left:4px solid var(--accent-3); border-radius:0 10px 10px 0; background:#f3fbf5; color:#245c33; }
-
-  .rpt-foot { margin-top:-14px; color:var(--muted-2); font-size:12px; text-align:center; }
+  .plan-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--report-panel-gap);
+    margin: var(--report-panel-gap) 0 0;
+  }
+  .plan-grid > div {
+    min-width: 0;
+    padding: var(--report-panel-gap);
+    border: var(--panel-outline);
+    border-radius: var(--radius-panel);
+    background: transparent;
+  }
+  .plan-grid dt { color: var(--ink); font: var(--type-card-title); }
+  .plan-grid dd { margin: 6px 0 0; color: var(--body); font: var(--type-table); }
+  .metric-good dd { color: var(--success-text); }
 </style>
 </head>
 <body>
-<div class="wrap">
+<main class="page" aria-label="AI 摘要功能技术可行性分析报告">
 
-  <section class="card">
+  <section class="card" id="conclusion">
     <h2>结论与建议</h2>
-    <p class="subt">两周 PoC 使用生产脱敏语料 12,000 条，覆盖工单、知识库文档与邮件三类内容源。</p>
-    <div class="kpi-grid">
-      <div class="fact good"><span class="value">6 / 6</span><span class="label">PoC 指标达标</span><span class="detail">全部指标超过立项门槛</span></div>
-      <div class="fact good"><span class="value">¥0.032</span><span class="label">单条摘要成本</span><span class="detail">预算上限 ¥0.05 · 距上限 36%</span></div>
-      <div class="fact"><span class="value">1.8 s</span><span class="label">P50 生成时延</span><span class="detail">P95 2.4s · 目标 ≤3s</span></div>
-      <div class="fact"><span class="value">V2.5</span><span class="label">建议排期版本</span><span class="detail">08-19 立项评审 · 优先级 P1</span></div>
+    <p class="sub">两周 PoC 使用生产脱敏语料 12,000 条，覆盖工单、知识库文档与邮件三类内容源。</p>
+    <dl class="report-metrics">
+      <div data-highlight>
+        <dt>PoC 指标达标</dt>
+        <dd>6 / 6</dd>
+        <small>全部指标超过立项门槛</small>
+      </div>
+      <div class="metric-good">
+        <dt>单条摘要成本</dt>
+        <dd>¥0.032</dd>
+        <small>预算上限 ¥0.05 · 距上限 36%</small>
+      </div>
+      <div>
+        <dt>P50 生成时延</dt>
+        <dd>1.8 s</dd>
+        <small>P95 2.4 s · 目标 ≤3 s</small>
+      </div>
+      <div>
+        <dt>建议排期版本</dt>
+        <dd>V2.5</dd>
+        <small>08-19 立项评审 · 优先级 P1</small>
+      </div>
+    </dl>
+    <div class="callout" data-surface="soft" data-tone="info">
+      <span class="callout-head">总体结论：可行，建议立项。</span>质量、时延、成本、合规四类指标全部达标；推荐「脱敏前置 + RAG 增强 + 抽检回流」架构，模型侧保持双供应商可切换，避免单点锁定。
     </div>
-    <div class="decision-note indigo"><strong>总体结论：可行，建议立项。</strong>质量、时延、成本、合规四类指标全部达标；推荐「脱敏前置 + RAG 增强 + 抽检回流」架构，模型侧保持双供应商可切换，避免单点锁定。</div>
   </section>
 
-  <section class="card">
+  <section class="card" id="performance">
     <h2>PoC 质量与成本表现</h2>
-    <p class="subt">质量维度按「实测 vs 目标基线」归一化打分；成本按 2026 年增长预测的月度调用量估算。</p>
+    <p class="sub">质量维度按「实测 vs 目标基线」归一化打分；成本按 2026 年增长预测的月度调用量估算。</p>
     <div class="chart-grid">
-      <div class="panel">
-        <p class="p-title">质量雷达 · 实测 vs 目标</p>
-        <p class="p-sub">五维归一化评分 · 满分 100</p>
-        <div id="chartRadar" style="width:100%;height:360px"></div>
+      <div class="chart-item">
+        <div class="chart-head">
+          <h3>质量雷达 · 实测 vs 目标</h3>
+          <p>五维归一化评分 · 满分 100</p>
+        </div>
+        <div id="chartRadar" class="chart-box" role="img" aria-label="质量五维归一化雷达图"></div>
       </div>
-      <div class="panel">
-        <p class="p-title">月度成本预测</p>
-        <p class="p-sub">AI 方案 vs 人工基线 · 按调用量增长</p>
-        <div id="chartCost" style="width:100%;height:360px"></div>
+      <div class="chart-item">
+        <div class="chart-head">
+          <h3>月度成本预测</h3>
+          <p>AI 方案 vs 人工基线 · 按调用量增长</p>
+        </div>
+        <div id="chartCost" class="chart-box" role="img" aria-label="月度成本预测对比折线图"></div>
       </div>
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="metrics">
     <h2>PoC 指标明细</h2>
+    <p class="sub">六项立项门槛的实测结果与评估口径，脱敏覆盖率与幻觉率均经逐条核验。</p>
     <div class="table-wrap">
       <table>
-        <thead><tr>
-          <th style="width:22%">指标</th><th class="numeric" style="width:18%">目标（立项门槛）</th><th class="numeric" style="width:18%">PoC 实测</th>
-          <th style="width:12%">结论</th><th style="width:30%">测量方法</th>
-        </tr></thead>
+        <thead>
+          <tr>
+            <th style="width:20%">指标</th>
+            <th class="numeric" style="width:18%">目标（立项门槛）</th>
+            <th class="numeric" style="width:16%">PoC 实测</th>
+            <th style="width:11%">结论</th>
+            <th style="width:35%">测量方法</th>
+          </tr>
+        </thead>
         <tbody>
-          <tr><td><strong>摘要准确率</strong></td><td class="numeric">≥85%</td><td class="numeric">91.2%</td><td><span class="badge b-done">达标</span></td><td>3 人标注小组 · 1,200 条双盲评分</td></tr>
-          <tr><td><strong>要点覆盖率</strong></td><td class="numeric">≥80%</td><td class="numeric">88.4%</td><td><span class="badge b-done">达标</span></td><td>与全文要点清单比对</td></tr>
-          <tr><td><strong>生成时延 P95</strong></td><td class="numeric">≤3.0 s</td><td class="numeric">2.4 s</td><td><span class="badge b-done">达标</span></td><td>生产等配环境压测 · 12,000 次</td></tr>
-          <tr><td><strong>幻觉率</strong></td><td class="numeric">≤2.0%</td><td class="numeric">0.8%</td><td><span class="badge b-done">达标</span></td><td>事实性核对 · 逐条溯源校验</td></tr>
-          <tr><td><strong>脱敏覆盖率</strong></td><td class="numeric">100%</td><td class="numeric">100%</td><td><span class="badge b-done">达标</span></td><td>PII 正则 + NER 双通道</td></tr>
-          <tr><td><strong>单条成本</strong></td><td class="numeric">≤¥0.05</td><td class="numeric">¥0.032</td><td><span class="badge b-done">达标</span></td><td>token 用量 × 合同单价</td></tr>
+          <tr>
+            <td><span class="row-title">摘要准确率</span></td>
+            <td class="numeric">≥85%</td>
+            <td class="numeric">91.2%</td>
+            <td><span class="badge b-done">达标</span></td>
+            <td>3 人标注小组 · 1,200 条双盲评分</td>
+          </tr>
+          <tr>
+            <td><span class="row-title">要点覆盖率</span></td>
+            <td class="numeric">≥80%</td>
+            <td class="numeric">88.4%</td>
+            <td><span class="badge b-done">达标</span></td>
+            <td>与全文要点清单比对</td>
+          </tr>
+          <tr>
+            <td><span class="row-title">生成时延 P95</span></td>
+            <td class="numeric">≤3.0 s</td>
+            <td class="numeric">2.4 s</td>
+            <td><span class="badge b-done">达标</span></td>
+            <td>生产等配环境压测 · 12,000 次</td>
+          </tr>
+          <tr>
+            <td><span class="row-title">幻觉率</span></td>
+            <td class="numeric">≤2.0%</td>
+            <td class="numeric">0.8%</td>
+            <td><span class="badge b-done">达标</span></td>
+            <td>事实性核对 · 逐条溯源校验</td>
+          </tr>
+          <tr>
+            <td><span class="row-title">脱敏覆盖率</span></td>
+            <td class="numeric">100%</td>
+            <td class="numeric">100%</td>
+            <td><span class="badge b-done">达标</span></td>
+            <td>PII 正则 + NER 双通道</td>
+          </tr>
+          <tr>
+            <td><span class="row-title">单条成本</span></td>
+            <td class="numeric">≤¥0.05</td>
+            <td class="numeric">¥0.032</td>
+            <td><span class="badge b-done">达标</span></td>
+            <td>token 用量 × 合同单价</td>
+          </tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="architecture">
     <h2>推荐架构</h2>
-    <p class="subt">脱敏在进模型前完成，PII 不出内网；RAG 检索约束事实来源，降低幻觉；审核抽检形成质量回流闭环。</p>
+    <p class="sub">脱敏在进模型前完成，PII 不出内网；RAG 检索约束事实来源，降低幻觉；审核抽检形成质量回流闭环。</p>
     <div class="arch-flow">
-      <div class="arch-row">
-        <div class="arch-node"><div class="n">工单流水</div><div class="d">客服 / 运营工单</div></div>
-        <div class="arch-node"><div class="n">知识库文档</div><div class="d">内部 Wiki / SOP</div></div>
-        <div class="arch-node"><div class="n">邮件线程</div><div class="d">客户往来邮件</div></div>
+      <div class="arch-row" data-cols="3">
+        <div class="arch-node">
+          <div class="arch-title">工单流水</div>
+          <div class="arch-desc">客服 / 运营工单</div>
+        </div>
+        <div class="arch-node">
+          <div class="arch-title">知识库文档</div>
+          <div class="arch-desc">内部 Wiki / SOP</div>
+        </div>
+        <div class="arch-node">
+          <div class="arch-title">邮件线程</div>
+          <div class="arch-desc">客户往来邮件</div>
+        </div>
       </div>
-      <div class="arch-arrow">↓ 三类内容源统一接入</div>
-      <div class="arch-node"><div class="n">预处理与脱敏</div><div class="d">PII 识别（正则 + NER 双通道）· 分段与长度控制 · 质量过滤</div></div>
-      <div class="arch-arrow">↓ 脱敏后内容进入检索与生成</div>
-      <div class="arch-row">
-        <div class="arch-node hub" style="min-width:0"><div class="n">RAG 检索增强</div><div class="d">向量库召回 Top-K 相关片段<br/>为摘要提供可溯源事实约束</div></div>
-        <div class="arch-node hub" style="min-width:0"><div class="n">LLM 摘要生成</div><div class="d">温度 0.2 · JSON Schema 结构化输出<br/>双供应商可切换（A/B 流量）</div></div>
+      <div class="arch-connector">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>
+        <span>三类内容源统一接入</span>
       </div>
-      <div class="arch-arrow">↓ 生成结果进入质量闭环</div>
-      <div class="arch-node out"><div class="n">审核与回流</div><div class="d">线上抽检 5% 人工复核 · 差评样本进入微调评估池 · 指标周报</div></div>
+      <div class="arch-node" data-surface="outline">
+        <div class="arch-title">预处理与脱敏</div>
+        <div class="arch-desc">PII 识别（正则 + NER 双通道）· 分段与长度控制 · 质量过滤</div>
+      </div>
+      <div class="arch-connector">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>
+        <span>脱敏后内容进入检索与生成</span>
+      </div>
+      <div class="arch-row" data-cols="2">
+        <div class="arch-node" data-tone="accent">
+          <div class="arch-title">RAG 检索增强</div>
+          <div class="arch-desc">向量库召回 Top-K 相关片段，为摘要提供可溯源事实约束</div>
+        </div>
+        <div class="arch-node" data-tone="accent">
+          <div class="arch-title">LLM 摘要生成</div>
+          <div class="arch-desc">温度 0.2 · JSON Schema 结构化输出 · 双供应商可切换（A/B 流量）</div>
+        </div>
+      </div>
+      <div class="arch-connector">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>
+        <span>生成结果进入质量闭环</span>
+      </div>
+      <div class="arch-node" data-tone="done">
+        <div class="arch-title">审核与回流</div>
+        <div class="arch-desc">线上抽检 5% 人工复核 · 差评样本进入微调评估池 · 指标周报</div>
+      </div>
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="risks">
     <h2>风险与前置条件</h2>
-    <div class="decision-note" style="margin-top:0">
-      <p><strong>⚠ 风险一：供应商锁定。</strong>单一模型供应商在议价与稳定性上都存在单点风险。缓解：模型网关层保持 A/B 双供应商，切换成本控制在 1 周内。</p>
-      <p><strong>⚠ 风险二：长文档质量衰减。</strong>超过 8,000 字的文档要点覆盖率下降约 6pp。缓解：分段摘要 + 汇总的两级生成策略，PoC 已验证可拉回 2pp 以内。</p>
+    <p class="sub">进入 V2.5 排期前需完成供应商双备、长文档策略验证及安全评审。</p>
+    <div class="callout" data-surface="soft" data-tone="warning">
+      <p><span class="callout-head">风险一（供应商锁定）：</span>单一模型供应商在议价与稳定性上都存在单点风险。缓解：模型网关层保持 A/B 双供应商，切换成本控制在 1 周内。</p>
+      <p><span class="callout-head">风险二（长文档质量衰减）：</span>超过 8,000 字的文档要点覆盖率下降约 6pp。缓解：分段摘要 + 汇总的两级生成策略，PoC 已验证可拉回 2pp 以内。</p>
     </div>
-    <div class="outcome-grid">
-      <div class="outcome"><strong>前置条件一：安全评审</strong><br/>数据链路安全评审 + 供应商合同合规审查，08-28 前完成。</div>
-      <div class="outcome"><strong>前置条件二：灰度方案</strong><br/>09 月中起 5% 流量灰度，抽检合格率 ≥95% 后逐级放量。</div>
-    </div>
+    <dl class="plan-grid">
+      <div>
+        <dt>前置条件一 · 安全评审</dt>
+        <dd>数据链路安全评审与供应商合同合规审查，08-28 前完成。</dd>
+      </div>
+      <div>
+        <dt>前置条件二 · 灰度方案</dt>
+        <dd>09 月中起 5% 流量灰度，抽检合格率 ≥95% 后逐级放量。</dd>
+      </div>
+    </dl>
   </section>
 
-  <p class="rpt-foot">SURGE Report Engine · 生成于 2026-08-07 16:20 · 游客演示数据</p>
-</div>
+</main>
 
 <script>
 (function () {
-  // 图表初始化时机：本模板数据内联，等待 DOM 就绪 + ECharts 就绪后初始化。
-  function initCharts() {
-  var FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
-  var AXIS = { fontSize:11, color:'#6e6e73', fontFamily:FONT };
-  var TOOLTIP = {
-    trigger:'axis',
-    backgroundColor:'#fff', borderColor:'#e8e8ed', borderWidth:1, padding:[10,14],
-    textStyle:{ color:'#1d1d1f', fontSize:12, fontFamily:FONT },
-    axisPointer:{ type:'line', lineStyle:{ color:'#d2d2d7' } },
-    extraCssText:'box-shadow:0 6px 20px rgba(0,0,0,.10);border-radius:10px;'
+  var FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif';
+  var PALETTE = {
+    accent: '#386ca3',
+    success: '#0d8a74',
+    baseline: '#b9c2cf',
+    muted: '#6e6e73',
+    line: '#e8e8ed',
+    soft: '#f9f9fb',
+    card: '#ffffff'
   };
-  var GRID = { left:8, right:16, top:44, bottom:8, containLabel:true };
-  var charts = [];
 
-  // ── 质量雷达 ──
-  (function(){
-    var ch = echarts.init(document.getElementById('chartRadar'));
-    charts.push(ch);
-    ch.setOption({
-      animation:false,
-      tooltip:{ backgroundColor:'#fff', borderColor:'#e8e8ed', borderWidth:1, padding:[10,14],
-        textStyle:{ color:'#1d1d1f', fontSize:12, fontFamily:FONT },
-        extraCssText:'box-shadow:0 6px 20px rgba(0,0,0,.10);border-radius:10px;' },
-      legend:{ top:0, right:0, itemWidth:10, itemHeight:10, icon:'roundRect',
-        textStyle:{ color:'#6e6e73', fontSize:12, fontFamily:FONT } },
-      radar:{
-        indicator:[
-          { name:'摘要准确率', max:100 }, { name:'要点覆盖', max:100 }, { name:'时延得分', max:100 },
-          { name:'幻觉控制', max:100 }, { name:'脱敏覆盖', max:100 }
-        ],
-        radius:'62%', center:['50%','56%'],
-        axisName:{ color:'#6e6e73', fontSize:11.5, fontFamily:FONT },
-        splitLine:{ lineStyle:{ color:'#ececf0' } },
-        splitArea:{ areaStyle:{ color:['#fafafc','#f4f4f8'] } },
-        axisLine:{ lineStyle:{ color:'#ececf0' } }
-      },
-      series:[{
-        type:'radar',
-        data:[
-          { value:[85,80,75,90,100], name:'目标基线',
-            symbol:'circle', symbolSize:4,
-            itemStyle:{ color:'#c8cdd4' },
-            lineStyle:{ width:1.5, color:'#c8cdd4', type:'dashed' },
-            areaStyle:{ color:'rgba(200,205,212,.12)' } },
-          { value:[91,88,85,96,100], name:'PoC 实测',
-            symbol:'circle', symbolSize:5,
-            itemStyle:{ color:'#5856d6', borderWidth:2, borderColor:'#fff' },
-            lineStyle:{ width:2.5, color:'#5856d6' },
-            areaStyle:{ color:'rgba(88,86,214,.14)' } }
-        ]
-      }]
-    });
-  })();
-
-  // ── 月度成本预测 ──
-  (function(){
-    var ch = echarts.init(document.getElementById('chartCost'));
-    charts.push(ch);
-    ch.setOption({
-      animation:false,
-      tooltip:{ ...TOOLTIP, valueFormatter:function(v){ return '¥' + v.toFixed(1) + ' 万'; } },
-      legend:{ top:0, right:16, itemWidth:10, itemHeight:10, icon:'roundRect', textStyle:{ color:'#6e6e73', fontSize:12, fontFamily:FONT } },
-      grid: GRID,
-      xAxis:{ type:'category', data:['9 月','10 月','11 月','12 月','1 月'], boundaryGap:false,
-        axisLine:{show:false}, axisTick:{show:false}, axisLabel:AXIS },
-      yAxis:{ type:'value', splitLine:{ lineStyle:{ color:'#ececf0' } },
-        axisLabel:{ fontSize:11, color:'#6e6e73', fontFamily:FONT, formatter:function(v){ return v + ' 万'; } } },
-      series:[
-        { name:'人工基线', type:'line', smooth:true, symbol:'none',
-          data:[12.0, 12.6, 13.8, 15.0, 16.2],
-          itemStyle:{ color:'#c8cdd4' }, lineStyle:{ width:1.5, color:'#c8cdd4', type:'dashed' } },
-        { name:'AI 方案', type:'line', smooth:true, symbol:'circle', symbolSize:7,
-          data:[0.32, 0.65, 1.10, 1.85, 2.60],
-          itemStyle:{ color:'#34c759', borderWidth:2, borderColor:'#fff' },
-          lineStyle:{ width:2.5, color:'#34c759' },
-          areaStyle:{ color:new echarts.graphic.LinearGradient(0,0,0,1,[
-            { offset:0, color:'rgba(52,199,89,.16)' }, { offset:1, color:'rgba(52,199,89,0)' }]) } }
-      ]
-    });
-  })();
-
-  window.addEventListener('resize', function(){ charts.forEach(function(c){ c.resize(); }); });
-  }
-
-  // ECharts 双失败（平台与本地副本均不可用）时图表区域的错误态
   function chartFallback() {
-    var nodes = document.querySelectorAll('[id^="chart"]');
+    var nodes = document.querySelectorAll('.chart-box');
     for (var i = 0; i < nodes.length; i++) {
-      nodes[i].innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;min-height:120px;font-size:13px;color:#86868b">图表组件未能加载（echarts 不可用）。</div>';
+      nodes[i].innerHTML = '<div class="chart-fallback">图表组件未能加载，请刷新重试。</div>';
     }
   }
 
+  function initCharts() {
+    if (!window.echarts) return false;
+    var axisLabel = { fontSize: 11, color: PALETTE.muted, fontFamily: FONT, margin: 10 };
+    var grid = { left: 16, right: 20, top: 44, bottom: 8, containLabel: true };
+    var charts = [];
+
+    var radarEl = document.getElementById('chartRadar');
+    if (radarEl) {
+      var chRadar = window.echarts.init(radarEl);
+      charts.push(chRadar);
+      chRadar.setOption({
+        animation: false,
+        tooltip: { trigger: 'item' },
+        legend: {
+          top: 0, right: 0, itemWidth: 10, itemHeight: 10, icon: 'roundRect',
+          textStyle: { color: PALETTE.muted, fontSize: 12, fontFamily: FONT }
+        },
+        radar: {
+          indicator: [
+            { name: '摘要准确率', max: 100 },
+            { name: '要点覆盖', max: 100 },
+            { name: '时延得分', max: 100 },
+            { name: '幻觉控制', max: 100 },
+            { name: '脱敏覆盖', max: 100 }
+          ],
+          radius: '62%',
+          center: ['50%', '56%'],
+          axisName: { color: PALETTE.muted, fontSize: 11.5, fontFamily: FONT },
+          splitLine: { lineStyle: { color: PALETTE.line } },
+          splitArea: { areaStyle: { color: [PALETTE.card, PALETTE.soft] } },
+          axisLine: { lineStyle: { color: PALETTE.line } }
+        },
+        series: [{
+          type: 'radar',
+          data: [
+            {
+              value: [85, 80, 75, 90, 100], name: '目标基线',
+              symbol: 'circle', symbolSize: 4,
+              itemStyle: { color: PALETTE.baseline },
+              lineStyle: { width: 1.5, color: PALETTE.baseline, type: 'dashed' },
+              areaStyle: { color: 'rgba(185, 194, 207, 0.12)' }
+            },
+            {
+              value: [91, 88, 85, 96, 100], name: 'PoC 实测',
+              symbol: 'circle', symbolSize: 5,
+              itemStyle: { color: PALETTE.accent, borderWidth: 2, borderColor: PALETTE.card },
+              lineStyle: { width: 2.5, color: PALETTE.accent },
+              areaStyle: { color: 'rgba(56, 108, 163, 0.14)' }
+            }
+          ]
+        }]
+      });
+    }
+
+    var costEl = document.getElementById('chartCost');
+    if (costEl) {
+      var chCost = window.echarts.init(costEl);
+      charts.push(chCost);
+      chCost.setOption({
+        animation: false,
+        tooltip: {
+          trigger: 'axis',
+          valueFormatter: function (v) { return '¥' + v.toFixed(1) + ' 万'; }
+        },
+        legend: {
+          top: 0, right: 12, itemWidth: 10, itemHeight: 10, icon: 'roundRect',
+          textStyle: { color: PALETTE.muted, fontSize: 12, fontFamily: FONT }
+        },
+        grid: grid,
+        xAxis: {
+          type: 'category', data: ['9 月', '10 月', '11 月', '12 月', '1 月'], boundaryGap: false,
+          axisLine: { show: false }, axisTick: { show: false }, axisLabel: axisLabel
+        },
+        yAxis: {
+          type: 'value',
+          splitLine: { lineStyle: { color: PALETTE.line } },
+          axisLabel: {
+            fontSize: 11, color: PALETTE.muted, fontFamily: FONT, margin: 10,
+            formatter: function (v) { return v + ' 万'; }
+          }
+        },
+        series: [
+          {
+            name: '人工基线', type: 'line', smooth: true, symbol: 'none',
+            data: [12.0, 12.6, 13.8, 15.0, 16.2],
+            itemStyle: { color: PALETTE.baseline },
+            lineStyle: { width: 1.5, color: PALETTE.baseline, type: 'dashed' }
+          },
+          {
+            name: 'AI 方案', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6,
+            data: [0.32, 0.65, 1.10, 1.85, 2.60],
+            itemStyle: { color: PALETTE.success, borderWidth: 2, borderColor: PALETTE.card },
+            lineStyle: { width: 2.5, color: PALETTE.success },
+            areaStyle: {
+              color: new window.echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: 'rgba(13, 138, 116, 0.14)' },
+                { offset: 1, color: 'rgba(13, 138, 116, 0)' }
+              ])
+            }
+          }
+        ]
+      });
+    }
+
+    window.addEventListener('resize', function () {
+      for (var i = 0; i < charts.length; i++) charts[i].resize();
+    });
+    return true;
+  }
+
   function start() {
-    // defer 平台脚本先于 DOMContentLoaded 执行完毕：echarts 就绪即正常初始化；
-    // 加载失败时 initCharts 内各图表段 guard 跳过，容器由 chartFallback 填入错误态
-    try { initCharts(); } catch (e) { console.error('chart init failed', e); }
-    if (!window.echarts) chartFallback();
+    try {
+      if (!initCharts()) chartFallback();
+    } catch (e) {
+      console.error('chart init failed', e);
+      chartFallback();
+    }
   }
 
   if (document.readyState === 'loading') {
