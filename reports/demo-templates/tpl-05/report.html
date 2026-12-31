@@ -129,7 +129,7 @@
       <div class="metric-good">
         <dt>单条摘要成本</dt>
         <dd>¥0.032</dd>
-        <small>预算上限 ¥0.05 · 距上限 36%</small>
+        <small>预算上限 ¥0.05 · 低于上限 36%</small>
       </div>
       <div>
         <dt>P50 生成时延</dt>
@@ -143,13 +143,13 @@
       </div>
     </dl>
     <div class="callout" data-surface="soft" data-tone="info">
-      <span class="callout-head">总体结论：可行，建议立项。</span>质量、时延、成本、合规四类指标全部达标；推荐「脱敏前置 + RAG 增强 + 抽检回流」架构，模型侧保持双供应商可切换，避免单点锁定。
+      <span class="callout-head">总体结论：可行，建议立项。</span>质量、时延、成本、合规四类指标全部达标；推荐「脱敏前置 + RAG 增强 + 抽检回流」架构，模型侧保留双供应商切换能力，避免单一供应商锁定。
     </div>
   </section>
 
   <section class="card" id="performance">
     <h2>PoC 质量与成本表现</h2>
-    <p class="sub">质量维度按「实测 vs 目标基线」归一化打分；成本按 2026 年增长预测的月度调用量估算。</p>
+    <p class="sub">质量维度按「实测 vs 目标基线」归一化打分；成本按 2026–2027 跨年 5 个月的预测调用量估算。</p>
     <div class="chart-grid">
       <div class="chart-item">
         <div class="chart-head">
@@ -170,7 +170,7 @@
 
   <section class="card" id="metrics">
     <h2>PoC 指标明细</h2>
-    <p class="sub">六项立项门槛的实测结果与评估口径，脱敏覆盖率与幻觉率均经逐条核验。</p>
+    <p class="sub">六项立项门槛的实测结果与评估口径，脱敏覆盖率与幻觉率均已按既定规则完成核验。</p>
     <div class="table-wrap">
       <table>
         <thead>
@@ -232,7 +232,7 @@
 
   <section class="card" id="architecture">
     <h2>推荐架构</h2>
-    <p class="sub">脱敏在进模型前完成，PII 不出内网；RAG 检索约束事实来源，降低幻觉；审核抽检形成质量回流闭环。</p>
+    <p class="sub">数据在送入模型前完成脱敏，PII 不离开内网；RAG 检索用于约束事实来源、降低幻觉；抽检结果将定期回流至评估集。</p>
     <div class="arch-flow">
       <div class="arch-row" data-cols="3">
         <div class="arch-node">
@@ -286,7 +286,7 @@
     <p class="sub">进入 V2.5 排期前需完成供应商双备、长文档策略验证及安全评审。</p>
     <div class="callout" data-surface="soft" data-tone="warning">
       <p><span class="callout-head">风险一（供应商锁定）：</span>单一模型供应商在议价与稳定性上都存在单点风险。缓解：模型网关层保持 A/B 双供应商，切换成本控制在 1 周内。</p>
-      <p><span class="callout-head">风险二（长文档质量衰减）：</span>超过 8,000 字的文档要点覆盖率下降约 6pp。缓解：分段摘要 + 汇总的两级生成策略，PoC 已验证可拉回 2pp 以内。</p>
+      <p><span class="callout-head">风险二（长文档质量衰减）：</span>超过 8,000 字的文档要点覆盖率下降约 6pp。缓解：分段摘要 + 汇总的两级生成策略，PoC 已验证可将覆盖率降幅控制在 2pp 以内。</p>
     </div>
     <dl class="plan-grid">
       <div>

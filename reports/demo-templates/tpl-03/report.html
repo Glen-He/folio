@@ -157,14 +157,14 @@
       <div>
         <dt>MTTR</dt>
         <dd>41 min</dd>
-        <small>告警到恢复 · 含回滚验证</small>
+        <small>告警至恢复并完成回滚验证</small>
       </div>
     </dl>
   </section>
 
   <section class="card" id="timeline">
     <h2>故障时间线</h2>
-    <p class="sub">从告警触发到服务恢复共 26 分钟；关键转折点是 14:11 的流量切换，将影响面从全站收敛到灰度队列。</p>
+    <p class="sub">从告警触发到主集群服务恢复共 26 分钟（含后续验证的总 MTTR 为 41 分钟）；14:11 切换至备用集群后，全站核心搜索请求基本恢复。</p>
     <ol class="step-flow" data-cols="5">
       <li class="step-node" data-tone="danger">
         <span class="step-index">01 · 告警</span>
@@ -213,7 +213,7 @@
 
   <section class="card" id="metrics">
     <h2>故障期间关键指标</h2>
-    <p class="sub">GC 停顿与错误率强相关：Full GC 每次停顿期间，5xx 比例同步冲高；切流后错误率立即回落。</p>
+    <p class="sub">GC 停顿与错误率高度相关：Full GC 停顿期间 5xx 错误率随之升高，切流后约 10 分钟内逐步回落。</p>
     <div class="chart-grid">
       <div class="chart-item">
         <div class="chart-head">
@@ -234,7 +234,7 @@
 
   <section class="card" id="rca">
     <h2>根因分析</h2>
-    <p class="sub">直接原因是分词插件 v2.3.1 的词表缓存无上限增长；促成因素是变更未走性能基线门禁，夜间低峰期上线后缓慢劣化，次日午后流量爬升时引爆。</p>
+    <p class="sub">直接原因是分词插件 v2.3.1 的词表缓存未设容量上限；间接原因是该变更未通过性能基线检查，夜间低峰期上线后内存缓慢增长，次日午后流量上升时触发故障。</p>
     <ol class="step-flow" data-cols="4">
       <li class="step-node">
         <span class="step-index">环节 01</span>
@@ -249,7 +249,7 @@
         <span class="step-index">环节 02</span>
         <span class="step-value">无上限</span>
         <span class="step-label">词表缓存膨胀</span>
-        <span class="step-detail">Native 词表驻留堆内，14 h 增长约 11 GB</span>
+        <span class="step-detail">Native 词表驻留堆内，约 15.7 h 增长约 11 GB</span>
       </li>
       <li class="step-arrow" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
@@ -267,7 +267,7 @@
         <span class="step-index">环节 04</span>
         <span class="step-value">26 s</span>
         <span class="step-label">单次 GC 停顿</span>
-        <span class="step-detail">查询线程大面积停顿，超时雪崩</span>
+        <span class="step-detail">查询线程大面积停顿，引发级联超时</span>
       </li>
     </ol>
     <div class="callout" data-surface="soft" data-tone="danger">
@@ -330,7 +330,7 @@
       </table>
     </div>
     <div class="callout" data-surface="soft" data-tone="info">
-      <span class="callout-head">经验沉淀：</span>本次 14:11 的备用集群切换将全站影响压缩到 9 分钟大面积超时，验证了「双集群 + 一键切流」的价值；后续所有核心链路服务上线前必须具备等价的容灾切换能力。
+      <span class="callout-head">复盘结论：</span>14:11 切换至备用集群后，全站大面积超时控制在约 9 分钟内，体现了双集群快速切流机制的作用；后续核心链路服务上线前应具备同等的容灾切换能力。
     </div>
   </section>
 

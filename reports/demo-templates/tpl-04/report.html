@@ -67,7 +67,7 @@
 
   <section class="card" id="overview">
     <h2>首周稳定性概览</h2>
-    <p class="sub">V2.3.0 全量后连续 7 天无 P0/P1 事故；核心链路可用率与延迟均满足 SLA，一次通过发布评审设定的全部观测门禁。</p>
+    <p class="sub">V2.3.0 全量上线后连续 7 天未发生 P0/P1 事故；核心链路可用率与延迟均满足 SLA，已通过发布评审设定的全部观测门禁。</p>
     <dl class="report-metrics">
       <div data-highlight>
         <dt>核心接口可用率</dt>
@@ -114,7 +114,7 @@
   </section>
 
   <section class="card" id="sla">
-    <h2>SLA 达标矩阵</h2>
+    <h2>SLO 达标情况</h2>
     <p class="sub">六大核心服务全部达标；风控服务延迟余量最小（298 ms vs 300 ms SLO），已列为优化项。</p>
     <div class="table-wrap">
       <table>
@@ -215,13 +215,13 @@
       </table>
     </div>
     <div class="callout" data-surface="soft" data-tone="warning">
-      <span class="callout-head">观测建议：</span>风控服务 P99 298 ms 距离 SLO 仅 2 ms 余量，大促流量下存在击穿风险。已申请 8 月中旬完成 2 个节点扩容，并在 8 月底完成规则引擎热点路径优化。
+      <span class="callout-head">观测建议：</span>风控服务 P99 为 298 ms，距 SLO 上限仅差 2 ms，大促流量下存在超出阈值风险。已申请 8 月中旬完成 2 个节点扩容，并在 8 月底完成规则引擎热点路径优化。
     </div>
   </section>
 
   <section class="card" id="conclusion">
     <h2>结论</h2>
-    <p class="sub">观测门禁全部通过，后续按既定排期收敛风控延迟余量与 3 个遗留 P2 缺陷。</p>
+    <p class="sub">观测门禁已全部通过，后续按计划扩大风控服务的延迟余量，并关闭 3 个遗留 P2 缺陷。</p>
     <div class="report-work-summary">
       <dl>
         <div>

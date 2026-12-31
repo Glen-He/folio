@@ -195,7 +195,7 @@
 
   <section class="card" id="changes">
     <h2>关键改动与收益</h2>
-    <p class="sub">按首次放量时间列示本周三项核心改造，涵盖全量上线与灰度验证阶段。</p>
+    <p class="sub">按上线时间列出本周三项主要改造，包含全量上线与灰度验证两个阶段。</p>
     <div class="table-wrap">
       <table>
         <thead>
@@ -273,15 +273,15 @@
       </li>
     </ol>
     <div class="callout" data-surface="soft" data-tone="info">
-      <span class="callout-head">全量切换门槛：</span>读一致性 ≥99.95% 连续保持 7 天（当前已满足 7/7）、查询 P99 差异 &lt;15 ms（当前 8 ms）、回滚演练通过（08-19 计划）。三项全部满足后才进入全量窗口。
+      <span class="callout-head">全量切换门槛：</span>读一致性 ≥99.95% 连续保持 7 天（当前已满足 7/7）、查询 P99 差异 &lt;15 ms（当前 8 ms）、回滚演练通过（08-19 计划）。三项均满足后，方可执行全量切换。
     </div>
   </section>
 
   <section class="card" id="risks">
     <h2>风险与下周计划</h2>
-    <p class="sub">聚焦消息队列 rebalance 隐患及三项下周落地任务。</p>
+    <p class="sub">说明消息队列 rebalance 风险及下周三项跟进任务。</p>
     <div class="callout" data-surface="soft" data-tone="warning">
-      <span class="callout-head">风险：</span>消息队列集群 08-12 出现一次 rebalance，消费延迟峰值 42 s，已触发自动扩容。根因是消费者组会话超时配置过短，下周补充死信队列看板与分级告警。
+      <span class="callout-head">风险：</span>消息队列集群 08-12 出现一次 rebalance，消费延迟峰值 42 s，已触发自动扩容。根因是消费者组会话超时配置过短；下周将调整超时参数，并补充死信队列看板与分级告警。
     </div>
     <dl class="plan-grid">
       <div>
@@ -290,7 +290,7 @@
       </div>
       <div>
         <dt>02 · K8s 资源配额下调</dt>
-        <dd>订单服务 limits 下调 30%，预计月成本节省 ¥4,600。</dd>
+        <dd>订单服务资源配额（requests/limits）下调 30%，预计每月节省成本 ¥4,600。</dd>
       </div>
       <div>
         <dt>03 · 缓存主动失效</dt>
