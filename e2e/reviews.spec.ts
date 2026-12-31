@@ -7,6 +7,7 @@ import {
 } from "@/features/sharing/share-board";
 import { findPublicShareBoard } from "@/features/sharing/public-share-board";
 import { createReportShare } from "@/features/sharing/report-share";
+import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
 import { userReportsDir } from "@/features/reports/storage/report-storage";
@@ -679,7 +680,7 @@ test("标注色在图钉和侧栏同步，解决后转绿，重新打开恢复�
   await expect(preview).toHaveCSS("color", "rgb(255, 255, 255)");
 });
 
-test("同版续读首次显示时已定位，损坏的进度不阻塞阅读", async ({ page }) => {
+test("同版续读不隐藏正文，损坏的进度不阻塞阅读", async ({ page }) => {
   const slug = await startReview(
     page,
     "frame",
@@ -701,67 +702,113 @@ test("同版续读首次显示时已定位，损坏的进度不阻塞阅读", as
     );
   await expect.poll(saved).toBeTruthy();
   const key = (await saved())!;
-  // 逐帧核对子文档首次可见时的真实滚动坐标，并确认外层 iframe 始终保持正常可见。
-  await page.addInitScript(() => {
-    if (window !== window.top) {
-      function firstVisibleBody() {
-        if (
-          document.body &&
-          getComputedStyle(document.body).visibility === "visible"
-        ) {
-          window.parent.postMessage(
-            { __e2eFirstVisibleY: Math.round(window.scrollY) },
-            "*",
-          );
-        } else {
-          requestAnimationFrame(firstVisibleBody);
-        }
-      }
-      requestAnimationFrame(firstVisibleBody);
-      return;
-    }
-    let outerHidden = false;
-    function watchFrameOpacity() {
-      const host = document.querySelector(".report-frame");
-      if (host && getComputedStyle(host).opacity !== "1") {
-        outerHidden = true;
-      }
-      if (!document.documentElement.dataset.firstReadingFrame) {
-        requestAnimationFrame(watchFrameOpacity);
-      }
-    }
-    requestAnimationFrame(watchFrameOpacity);
-    window.addEventListener("message", (e) => {
-      if (
-        e.source !==
-        document.querySelector<HTMLIFrameElement>("iframe.report-frame")
-          ?.contentWindow
-      )
-        return;
-      const y = (e.data as { __e2eFirstVisibleY?: number } | null)
-        ?.__e2eFirstVisibleY;
-      if (typeof y === "number") {
-        document.documentElement.dataset.firstReadingFrame = outerHidden
-          ? "outer-hidden"
-          : y === 1450
-            ? "restored"
-            : `top:${y}`;
-      }
-    });
+  // 服务端直接输出沙箱。延迟脚本尚未执行时，正文与导航已可见。
+  const response = await page.request.get(url);
+  expect(await response.text()).toMatch(/<iframe[^>]*class="report-frame"/);
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  await page.goto(url);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-first-reading-frame",
-    "restored",
-  );
+  await page.route("**/report/*/slow.js", async (route) => {
+    await blocked;
+    await route.fulfill({ contentType: "application/javascript", body: "" });
+  });
+  await page.route("**/report/*/report.html", async (route) => {
+    const original = await route.fetch();
+    await route.fulfill({
+      response: original,
+      body: (await original.text()).replace(
+        "</head>",
+        '<script defer src="./slow.js"></script></head>',
+      ),
+    });
+  }, { times: 1 });
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await expect(body.locator("h2")).toBeVisible();
+    await expect(body).toHaveCSS("visibility", "visible");
+    await expect(page.locator(".report-frame")).toHaveCSS("opacity", "1");
+    await expect(button(page, "阅读目录")).toBeVisible();
+    await expect(body.locator("[data-viewer-header] button[data-action=back]")).toBeVisible();
+    expect(await body.evaluate(() => document.readyState)).toBe("interactive");
+  } finally {
+    release();
+  }
   await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(1450);
   await expect(button(page, "回到顶部")).toBeVisible();
   await expect(button(page, "从头阅读")).toHaveCount(0);
+  // 在续读指令送达前，读者已经点过正文。等到子页确认处理后再检查最终位置。
+  await page.addInitScript(({ reviewEvent }) => {
+    if (window === window.top) {
+      window.addEventListener("message", (event) => {
+        const message = event.data?.[reviewEvent];
+        if (message?.type === "reading-position" && message.restored)
+          document.documentElement.dataset.resumeY = String(message.position.y);
+      });
+    } else {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      });
+    }
+  }, REPORT_MESSAGE);
+  await page.goto(url);
+  await expect(page.locator("html")).toHaveAttribute("data-resume-y", "0");
+  expect(await body.evaluate(() => window.scrollY)).toBe(0);
   await page.evaluate((key) => localStorage.setItem(key, "{"), key);
   await page.goto(url);
   await expect(shell).not.toHaveAttribute("inert", "");
   await expect(button(page, "回到顶部")).toHaveCount(0);
   await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("父页脚本未启动也能阅读、返回并通过历史记录重新打开", async ({
+  browser,
+  page,
+}) => {
+  const slug = await startReview(page, "frame");
+  const reader = await browser.newPage({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const url = new URL("/view/" + slug, page.url()).href;
+    await reader.goto(url);
+    const heading = reader.frameLocator(".report-frame").locator("h2");
+    const back = reader.getByRole("link", { name: "返回" });
+    await expect(heading).toHaveText("测试章节");
+    await expect(heading).toBeInViewport();
+    await back.click();
+    await expect(reader).toHaveURL(/\/home$/);
+    await reader.goBack();
+    await expect(reader).toHaveURL(url);
+    await expect(heading).toBeInViewport();
+    await expect(back).toBeVisible();
+  } finally {
+    await reader.close();
+  }
+});
+
+test("未收到文档回执时保留正文和返回入口，重新加载后恢复正常导航", async ({ page }) => {
+  const slug = await startReview(page, "frame");
+  await page.route("**/report/*/report.html", async (route) => {
+    // 模拟未能启动桥接的文档。即使 iframe 触发 load，也不能提前撤下备用导航。
+    await route.fulfill({
+      response: await route.fetch(),
+      body: '<!doctype html><meta charset="utf-8"><h2>可读正文</h2>',
+    });
+  }, { times: 1 });
+  await page.goto("/view/" + slug);
+  const frame = page.frameLocator(".report-frame");
+  const back = page.locator(".rpt-sys-head a");
+  await expect(back).toBeVisible();
+  await expect(frame.getByText("可读正文")).toBeVisible();
+  await expect(button(page, "重新加载")).toBeVisible({ timeout: 12000 });
+  await expect(frame.getByText("可读正文")).toBeVisible();
+  await button(page, "重新加载").click();
+  await expect(frame.locator("h2")).toHaveText("测试章节");
+  await expect(frame.locator("[data-viewer-header] button[data-action=back]")).toBeVisible();
+  await expect(back).toBeHidden();
+  await expect(button(page, "重新加载")).toHaveCount(0);
 });
 
 test("阅读快捷入口随滚动或超时收起，目录保留操作与返回点", async ({ page }) => {

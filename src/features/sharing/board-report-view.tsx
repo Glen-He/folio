@@ -118,7 +118,7 @@ export async function BoardReportView({
     found.displayMode === "frame" ? (
       <header className="rpt-sys-head">
         <h1 className="rpt-sys-title">{found.reportTitle}</h1>
-        <Link href={`/board/${token}`} className="rpt-sys-back">
+        <Link href={`/board/${token}`} className="rpt-sys-back btn-light">
           <IconChevronLeft />
           返回
         </Link>

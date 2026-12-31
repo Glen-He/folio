@@ -108,7 +108,7 @@ export default async function ReportPage({
               <h1 className="rpt-sys-title">{report.title}</h1>
               <div className="flex shrink-0 items-center gap-2.5">
                 <ReportShareButton slug={slug} title={report.title} />
-                <Link href="/home" className="rpt-sys-back">
+                <Link href="/home" className="rpt-sys-back btn-light">
                   <IconChevronLeft />
                   返回
                 </Link>

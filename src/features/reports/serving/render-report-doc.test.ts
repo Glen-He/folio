@@ -241,12 +241,9 @@ describe("renderReportDoc", () => {
     const stylePos = out.indexOf("scrollbar-width:none");
     expect(stylePos).toBeGreaterThan(headPos);
     expect(stylePos).toBeLessThan(out.indexOf("</head>"));
-    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}html[data-viewer-restoring] body,html[data-viewer-restoring] body *{visibility:hidden!important}");
-    const restoreGateScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes("viewer-resume-v1"));
-    expect(restoreGateScript).toBeDefined();
-    expect(() => new Script(restoreGateScript!)).not.toThrow();
-    expect(out.indexOf("viewer-resume-v1")).toBeLessThan(out.indexOf("</head>"));
+    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}");
+    expect(out).not.toContain("data-viewer-restoring");
+    expect(out).not.toContain("window.name");
     expect(out).not.toContain("__reportV1Height");
     expect(out).toContain("data-viewer-header");
     const headerScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
@@ -265,8 +262,7 @@ describe("renderReportDoc", () => {
     expect(() => new Script(reviewScript!)).not.toThrow();
     expect(out).toContain("data-viewer-review-layer");
     expect(out).toContain('cmd.type==="scroll-top"');
-    expect(out).toContain('cmd.type==="reveal-document"');
-    expect(out).toContain("revealDocument()");
+    expect(headerScript).toContain("__reportV1DocumentReady");
   });
 
   it("在报告脚本之前注入 PDF 桥接，拦截下载链接与 iframe 预览", () => {

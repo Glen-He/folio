@@ -30,7 +30,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
   var EVT=${evtKey};
   var CMD=${cmdKey};
   var themeRoles=${JSON.stringify(REVIEW_THEME_ROLES)};
-  var themeReady=false,visibleArea=null;
+  var themeReady=false,visibleArea=null,initialized=false;
   var COLORS=${JSON.stringify(REVIEW_DISPLAY_COLORS)};
   function resolvePalette(color){
     var tone=Object.hasOwn(COLORS,color)?COLORS[color]:COLORS.danger;
@@ -503,7 +503,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     });
     emit({type:"sections",sections:hs});
     // 首次定位不等待滚动节流，父页晚于正文挂载时由首次同步补发。
-    if(document.readyState!=="loading")readingPosition(false);
+    readingPosition(false);
   }
 
   /** 获取汇报全页统一舞台容器（优先 1280px 居中主舞台 .page/.wrap）。 */
@@ -2388,8 +2388,11 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
         themeReady=true;
       }
       // 汇报可能早于父页监听器加载完成，进入审阅时重新读取当前章节。
-      if(!readingStarted||(cmd.enabled&&!state.enabled))sendSections();
+      var firstSync=!readingStarted;
       readingStarted=true;
+      if(firstSync||(cmd.enabled&&!state.enabled))sendSections();
+      // 服务端直出 iframe 后，父页可能错过初始化消息。首次同步时补发一次。
+      if(firstSync&&initialized)emit({type:"ready"});
       state.enabled=Boolean(cmd.enabled);
       state.canAnnotate=Boolean(cmd.canAnnotate);
       state.showMarks=cmd.showMarks!==false;
@@ -2448,8 +2451,6 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       if(scrollY()>=160)rememberPosition();
       window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
       scheduleReading();
-    }else if(cmd.type==="reveal-document"){
-      revealDocument();
     }else if(cmd.type==="resume-position"){
       // 自动续读和首次经分享位置打开不产生返回点；阅读中主动跳到明显不同的位置才记录。
       if(!cmd.automatic&&cmd.recordReturn!==false){
@@ -2481,6 +2482,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
   });
 
   function initObservers(){
+    initialized=true;
     ensureLayer();
     sendSections();
     if(typeof ResizeObserver==="function"&&document.body){

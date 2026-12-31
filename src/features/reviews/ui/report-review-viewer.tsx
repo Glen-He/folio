@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -17,8 +16,6 @@ import { ReviewChapterMenu } from "./review-chapter-menu";
 import { ReviewQueue } from "./review-queue";
 import {
   ReadingTools,
-  readingStorageKey,
-  savedReadingPosition,
   type ReadingHandle,
 } from "./reading-tools";
 import { reviewMarkColor } from "./review-mark-color";
@@ -109,7 +106,6 @@ type HistoryEntry =
     };
 
 const MAX_HISTORY = 40;
-const subscribeNoop = () => () => {};
 function withItems(
   review: ReviewDetailView,
   items: ReviewItemView[],
@@ -323,22 +319,7 @@ export function ReportReviewViewer({
   initialOpenDrawer?: boolean;
 }) {
   const readingRef = useRef<ReadingHandle>(null);
-  const [readingRestored, setReadingRestored] = useState(false);
-  const revealReading = useCallback(() => setReadingRestored(true), []);
   const skipResume = Boolean(initialReviewCode || initialOpenDrawer);
-  const hydrated = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
-  const storageKey = readingStorageKey(revisionId, isOwner);
-  // 仅在客户端首次确定本机是否存在续读进度，无续读时直接以正常可见态挂载 iframe。
-  const frameMode = useMemo<"pending" | "direct" | "resume">(() => {
-    if (displayMode !== "frame" || skipResume) return "direct";
-    if (!hydrated) return "pending";
-    return savedReadingPosition(storageKey) ? "resume" : "direct";
-  }, [displayMode, skipResume, hydrated, storageKey]);
-  const restoring = frameMode === "resume" && !readingRestored;
   const [sectionIndex, setSectionIndex] = useState(0);
   const [canReturn, setCanReturn] = useState(false);
   const returnLeft = useRef<number[]>([]);
@@ -2407,11 +2388,7 @@ export function ReportReviewViewer({
     ) : null;
 
   return (
-    <div
-      ref={workspaceRef}
-      className="review-workspace"
-      data-restoring={restoring || undefined}
-    >
+    <div ref={workspaceRef} className="review-workspace">
       {displayMode === "frame" && (
         <ReadingTools
           ref={readingRef}
@@ -2425,7 +2402,6 @@ export function ReportReviewViewer({
           skipResume={skipResume}
           reviewOpen={drawerOpen}
           onToggleReview={handleToggleDrawer}
-          revealReading={revealReading}
           send={sendReadingCommand}
         />
       )}
@@ -2451,19 +2427,16 @@ export function ReportReviewViewer({
       >
         <main className="report-viewer-shell">
           {headerSlot}
-          {frameMode !== "pending" && (
-            <ReportFrame
-              displayMode={displayMode}
-              src={src}
-              title={title}
-              bridgeToken={bridgeToken}
-              downloadUrl={downloadUrl}
-              downloadTitle={downloadTitle}
-              resumeOnLoad={frameMode === "resume"}
-              onReviewEvent={handleIframeEvent}
-              reviewChannelRef={channelRef}
-            />
-          )}
+          <ReportFrame
+            displayMode={displayMode}
+            src={src}
+            title={title}
+            bridgeToken={bridgeToken}
+            downloadUrl={downloadUrl}
+            downloadTitle={downloadTitle}
+            onReviewEvent={handleIframeEvent}
+            reviewChannelRef={channelRef}
+          />
         </main>
 
         {/* 网页发布模式（bare）保持原文零注入，在右上角提供极轻审阅入口支持整篇批注 */}

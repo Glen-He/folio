@@ -103,11 +103,11 @@ function frameOffset(): { left: number; top: number } {
   return rect ? { left: rect.left, top: rect.top } : { left: 0, top: 0 };
 }
 
-export function readingStorageKey(revisionId: string, owner: boolean): string {
+function readingStorageKey(revisionId: string, owner: boolean): string {
   return `workspace:v1:reading:${owner ? "" : "guest:"}${revisionId}`;
 }
 
-export function savedReadingPosition(key: string): ReadingPosition | null {
+function savedReadingPosition(key: string): ReadingPosition | null {
   if (location.hash || new URLSearchParams(location.search).has("at"))
     return null;
   try {
@@ -150,7 +150,6 @@ export function ReadingTools({
   skipResume,
   reviewOpen = false,
   onToggleReview,
-  revealReading,
   send,
 }: {
   ref: Ref<ReadingHandle>;
@@ -164,7 +163,6 @@ export function ReadingTools({
   skipResume: boolean;
   reviewOpen?: boolean;
   onToggleReview?: () => void;
-  revealReading: () => void;
   send: (cmd: ReviewParentCommand) => void;
 }) {
   const reviewing = view === "review";
@@ -271,23 +269,17 @@ export function ReadingTools({
   useLayoutEffect(() => {
     const position =
       !skipResume && !latest.current && savedReadingPosition(storageKey);
-    if (!position) {
-      revealReading();
-      return;
-    }
+    if (!position) return;
     resume.current = { position, sent: false };
-    // 沙箱未能初始化或回执丢失时恢复操作，不在读者开始阅读后补跳。
+    // 超时只放弃本次续读，不等待迟到的消息，也不阻塞正文和导航。
     const timeout = window.setTimeout(() => {
-      if (!resume.current) return;
       resume.current = null;
-      sendRef.current({ type: "reveal-document" });
-      revealReading();
     }, 4000);
     return () => {
       window.clearTimeout(timeout);
       resume.current = null;
     };
-  }, [storageKey, skipResume, revealReading]);
+  }, [storageKey, skipResume]);
   const [filtersChanged, setFiltersChanged] = useState(false);
   const [finding, setFinding] = useState(false);
   const [count, setCount] = useState("");
@@ -809,8 +801,6 @@ export function ReadingTools({
         }
         if (pending.sent && !event.restored && !event.jumped) return;
         resume.current = null;
-        if (!event.restored) send({ type: "reveal-document" });
-        revealReading();
       }
       if (!latest.current && !skipResume) {
         const url = new URL(location.href);

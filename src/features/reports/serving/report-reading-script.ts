@@ -1,11 +1,6 @@
 // 与审阅桥共用章节、分页与相机定位。只有主动跳转才保存返回点，滚轮滚动只更新进度。
 export const reportReadingScript = String.raw`
   var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0,autoRestoreEpoch=0;
-  // 在同文档内解除首帧隐藏，使浏览器按正常渲染树重绘当前滚动视口，无需外部隐藏 iframe。
-  function revealDocument(){
-    if(window.__viewerRestoreTimer){clearTimeout(window.__viewerRestoreTimer);window.__viewerRestoreTimer=0}
-    document.documentElement.removeAttribute("data-viewer-restoring");
-  }
   // 优先定位阅读区内有稳定编号的条目，普通内容记录版本内的结构序号。
   function landmarks(root){return controls(root,"[data-entry-key],article.hit,details:not(.hit > details),tbody > tr,figure,h3,[_echarts_instance_]").filter(function(e){return !e.closest("dialog,template")})}
   function landmark(root){
@@ -37,7 +32,7 @@ export const reportReadingScript = String.raw`
     window.addEventListener(name,beginReadingScroll,{passive:true});
   });
   function readingPosition(jumped,restored){
-    if(document.readyState==="loading")return;
+    if(!initialized)return;
     var y=Math.round(scrollY()),index=0,top=0;
     if(jumped)readingScrollStart=null;
     // 手动滚回栈顶返回点附近且页面状态一致时，说明读者已回到原处，自动清理该返回点。
@@ -127,14 +122,17 @@ export const reportReadingScript = String.raw`
     if(maxWaitMs)timer=setTimeout(run,maxWaitMs);
     requestAnimationFrame(settle);
   }
-  ["wheel","touchstart","pointerdown"].forEach(function(event){
-    window.addEventListener(event,function(){
+  ["wheel","touchstart","pointerdown","keydown"].forEach(function(event){
+    window.addEventListener(event,function(e){
+      if(event==="keydown"&&["Control","Meta","Alt","Shift"].includes(e.key))return;
       var cancelledAuto=autoRestoreEpoch&&autoRestoreEpoch===readingEpoch;
       readingEpoch++;
-      if(cancelledAuto){autoRestoreEpoch=0;revealDocument();readingPosition(false,true)}
+      if(cancelledAuto){autoRestoreEpoch=0;readingPosition(false,true)}
     },{passive:true,capture:true});
   });
   function restoreReading(pos,automatic){
+    // 读者已操作正文或浏览器已恢复位置时，迟到的续读指令不能覆盖当前视图。
+    if(automatic&&(readingEpoch!==0||scrollY()!==0)){readingPosition(false,true);return}
     readingScrollStart=null;
     var root=readingRoot(pos.sectionIndex),data=readState(pos.state),h=headings[pos.sectionIndex];
     clearCameraRestoreTimers();
@@ -157,14 +155,13 @@ export const reportReadingScript = String.raw`
       window.scrollTo({top:Math.max(0,anchor?.getClientRects().length?docRectOf(anchor).top-data.a[1]:h&&pos.sectionIndex>0?docRectOf(h.el).top+pos.offset:pos.y),behavior:"instant"});
       scheduleReading();
     }
-    // 续读只在布局稳定后滚动一次，随后立刻在同文档内显露正文；手动跳转立即记录，便于直接返回。
-    if(!automatic){align();revealDocument();readingPosition(false)}
+    // 自动续读只在布局稳定后定位一次，手动跳转立即记录，便于直接返回。
+    if(!automatic){align();readingPosition(false)}
     function finish(){
       if(epoch!==readingEpoch)return;
       align();
       if(automatic){
         autoRestoreEpoch=0;
-        revealDocument();
         readingPosition(false,true);
       }
       var c=data?.c;

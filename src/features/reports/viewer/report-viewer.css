@@ -1,22 +1,35 @@
-
-/* 报告页系统级头部：所有报告统一提供标题 + 返回按钮，不依赖提交的 HTML。
-   样式与 vela/nexus/kttks 模板内的 rpt-head / btn-light 保持一致。 */
+/* 备用导航和重试提示在独立行内显示，不遮挡或拦截汇报正文。 */
 .report-viewer-shell {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
 }
 
-/* 可信父页只保留操作代理（分享弹窗、返回路由），可见菜单由平台注入报告
-   iframe 的真实文档流，因此菜单与正文由浏览器原生同步滚动。 */
-.report-viewer-shell > .rpt-sys-head {
+/* 子文档接管后，标题与操作随正文滚动。父页仍负责实际操作。 */
+.report-viewer-shell:has(> .report-frame[data-document-ready]) > .rpt-sys-head {
   display: none;
+}
+
+.report-load-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-secondary);
+}
+
+.report-load-notice .btn-light {
+  flex-shrink: 0;
 }
 
 .report-frame {
   display: block;
+  flex: 1 1 0;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -27,6 +40,7 @@
 
 .rpt-sys-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -36,7 +50,8 @@
   max-width: 1280px;
   box-sizing: border-box;
   margin: 0 auto;
-  /* 顶部 32px 同报告容器顶距；底部 10px + 报告容器 32px 顶内边距 = 42px 标题下间距 */
+  /* 与文档内顶栏等高，切换导航时正文起点保持不变。 */
+  height: 82px;
   padding: 32px 0 10px;
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",

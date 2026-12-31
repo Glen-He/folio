@@ -223,7 +223,6 @@ export type ReviewParentCommand =
   | { type: "watch-reading-entry" }
   | { type: "return-position" }
   | { type: "scroll-top" }
-  | { type: "reveal-document" }
   | {
       type: "resume-position";
       position: ReadingPosition;

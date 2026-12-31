@@ -2,6 +2,7 @@
 
 import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { reportLoadCopy } from "./report-load-copy";
 import { REPORT_HEADER_ROLES } from "./report-header-theme";
 import { Modal } from "@/shared/ui/modal/modal";
 import {
@@ -44,7 +45,6 @@ function FramedReport({
   bridgeToken,
   downloadUrl,
   downloadTitle,
-  resumeOnLoad = false,
   onReviewEvent,
   reviewChannelRef,
 }: {
@@ -53,10 +53,12 @@ function FramedReport({
   bridgeToken: string;
   downloadUrl?: string;
   downloadTitle?: string;
-  resumeOnLoad?: boolean;
   onReviewEvent?: (event: ReviewIframeEvent) => void;
   reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {
+  const [documentState, setDocumentState] = useState<
+    "loading" | "unconfirmed" | "ready"
+  >("loading");
   const [pdfPreview, setPdfPreview] = useState<PdfPreview | null>(null);
   const [pdfLoadState, setPdfLoadState] =
     useState<PdfLoadState>("loading");
@@ -107,11 +109,14 @@ function FramedReport({
     );
   }, [downloadTitle, downloadUrl, title]);
 
-  // 审阅面板展开状态变化时，同步更新 iframe 顶栏按钮外观。
+  // 跨域 iframe 即使收到错误页也可能触发 load。只有当前沙箱的握手能确认加载。
   useEffect(() => {
-    const el = iframeRef.current;
-    if (el) sendReportHeaderConfig(el);
-  }, [sendReportHeaderConfig]);
+    if (documentState !== "loading") return;
+    const timer = window.setTimeout(() => {
+      setDocumentState((state) => state === "loading" ? "unconfirmed" : state);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [documentState]);
 
   // 向父级审阅工作区暴露安全的下行指令发送器。
   useEffect(() => {
@@ -143,9 +148,14 @@ function FramedReport({
             [REPORT_MESSAGE.pdf]?: unknown;
             [REPORT_MESSAGE.reviewEvent]?: unknown;
             [REPORT_MESSAGE.headerReady]?: unknown;
+            [REPORT_MESSAGE.documentReady]?: unknown;
             [REPORT_MESSAGE.headerAction]?: unknown;
           }
         | null;
+
+      if (data?.[REPORT_MESSAGE.documentReady] === bridgeToken) {
+        setDocumentState("ready");
+      }
 
       const readyToken = data?.[REPORT_MESSAGE.headerReady];
       if (readyToken === bridgeToken) {
@@ -218,6 +228,12 @@ function FramedReport({
     src,
   ]);
 
+  // 子页可能在父页接管前已完成加载。先监听回执，再主动补发配置。
+  useEffect(() => {
+    const el = iframeRef.current;
+    if (el) sendReportHeaderConfig(el);
+  }, [sendReportHeaderConfig]);
+
   useEffect(() => {
     if (!pdfPreview) return;
     const previewId = pdfPreview.id;
@@ -247,16 +263,29 @@ function FramedReport({
   // - allow-modals：保留网页对话框语义；表单提交仍被 CSP 禁止
   return (
     <>
+      {documentState === "unconfirmed" && (
+        <div className="report-load-notice type-body" role="status">
+          <span>{reportLoadCopy.unconfirmed}</span>
+          <button
+            type="button"
+            className="btn-light"
+            onClick={() => window.location.reload()}
+          >
+            {reportLoadCopy.reload}
+          </button>
+        </div>
+      )}
       <iframe
         ref={iframeRef}
         src={src}
-        name={resumeOnLoad ? "viewer-resume-v1" : undefined}
+        data-document-ready={documentState === "ready" || undefined}
         title={title}
         sandbox={REPORT_SANDBOX_TOKENS}
         allow="clipboard-write; fullscreen"
         allowFullScreen
         className="report-frame"
         onLoad={(event) => sendReportHeaderConfig(event.currentTarget)}
+        onError={() => setDocumentState("unconfirmed")}
       />
       <Modal
         open={pdfPreview !== null}
@@ -329,7 +358,6 @@ export function ReportFrame(props: {
   displayMode: DisplayMode;
   downloadUrl?: string;
   downloadTitle?: string;
-  resumeOnLoad?: boolean;
   onReviewEvent?: (event: ReviewIframeEvent) => void;
   reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {
@@ -345,5 +373,5 @@ export function ReportFrame(props: {
       />
     );
   }
-  return <FramedReport {...props} />;
+  return <FramedReport key={props.src} {...props} />;
 }

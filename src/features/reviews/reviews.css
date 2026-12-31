@@ -27,11 +27,6 @@ body:has(.review-workspace),
   background: var(--page-bg);
 }
 
-/* 续读定位由子文档内部控制首帧可见性，外层 iframe 始终保持正常可见；仅隐藏角标工具条避免提前闪烁。 */
-.review-workspace[data-restoring] .reading-tools {
-  visibility: hidden;
-}
-
 .review-canvas-pane {
   position: relative;
   flex: 1 1 auto;

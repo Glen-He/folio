@@ -38,7 +38,7 @@ export function ReportShareButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rpt-sys-back"
+        className="rpt-sys-back btn-light"
         data-report-share-trigger
       >
         <IconShare />
