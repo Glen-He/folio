@@ -1,3 +1,4 @@
+import { API_TOKEN_PREFIX } from "@/features/account/api-token-format";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { requireSession } from "@/features/session/session";
@@ -27,14 +28,14 @@ export default async function ApiUsagePage() {
   }
 
   const uploadExample = `curl -X POST ${origin}/api/v1/reports \\
-  -H "Authorization: Bearer sgk_你的令牌" \\
+  -H "Authorization: Bearer ${API_TOKEN_PREFIX}你的令牌" \\
   -F "title=周报 8 月" \\
   -F "date=2026-08-25" \\
   -F "tag=汇报" \\
   -F "file=@report.zip"`;
 
   const replaceExample = `curl -X PATCH ${origin}/api/v1/reports/r_ab12cd34 \\
-  -H "Authorization: Bearer sgk_你的令牌" \\
+  -H "Authorization: Bearer ${API_TOKEN_PREFIX}你的令牌" \\
   -F "title=周报 8 月 v2" \\
   -F "date=2026-08-25" \\
   -F "file=@report-new.zip"`;

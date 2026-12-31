@@ -1,9 +1,9 @@
+import { REVIEW_ACCESS_HEADER } from "./review-protocol";
 import { cookies, headers } from "next/headers";
 import { serverEnv } from "@/infrastructure/environment/server";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import { logger } from "@/infrastructure/logging/logger";
 import {
-  REVIEW_ACCESS_HEADER,
   authorizeReviewAccess,
   enforceReviewWriteRateLimit,
   reviewUnlockCookieName,

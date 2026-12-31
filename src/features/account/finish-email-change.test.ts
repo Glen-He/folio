@@ -18,8 +18,8 @@ describe("邮箱换绑业务", () => {
     expect(mocks.complete).not.toHaveBeenCalled();
   });
   it("游客不能通过最终提交换绑真实邮箱", async () => {
-    mocks.change.mockResolvedValue({ payload: { originalEmail: "guest@demo.surge" } });
-    await expect(finishEmailChange({ ...input, currentEmail: "guest@demo.surge" })).rejects.toMatchObject({ code: "GUEST_EMAIL_DOMAIN_REQUIRED", params: { domain: "demo.surge" } });
+    mocks.change.mockResolvedValue({ payload: { originalEmail: "guest@guest.invalid" } });
+    await expect(finishEmailChange({ ...input, currentEmail: "guest@guest.invalid" })).rejects.toMatchObject({ code: "GUEST_EMAIL_DOMAIN_REQUIRED", params: { domain: "guest.invalid" } });
     expect(mocks.otp).not.toHaveBeenCalled();
   });
   it.each([ ["invalid-proof", "EMAIL_CHANGE_PROOF_EXPIRED"], ["conflict", "ACCOUNT_CHANGED"] ])("事务返回 %s 时不记录成功事件", async (result, code) => {

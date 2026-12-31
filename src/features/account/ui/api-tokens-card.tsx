@@ -1,5 +1,6 @@
 "use client";
 
+import { API_TOKEN_PREFIX } from "@/features/account/api-token-format";
 import { useState } from "react";
 import Link from "next/link";
 import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
@@ -81,8 +82,8 @@ export function ApiTokensCard({
     setError(initialError);
   }
 
-  const shortMask = "sgk_••••••••";
-  const modalMask = "sgk_" + "•".repeat(20);
+  const shortMask = API_TOKEN_PREFIX + "•".repeat(8);
+  const modalMask = API_TOKEN_PREFIX + "•".repeat(20);
 
   return (
     <>

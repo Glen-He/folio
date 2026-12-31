@@ -1,10 +1,10 @@
 "use client";
 
+import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { REPORT_HEADER_ROLES } from "./report-header-theme";
 import { Modal } from "@/shared/ui/modal/modal";
 import {
-  REPORT_PDF_MESSAGE_KEY,
   advancePdfLoadState,
   isReportPdfMessage,
   pdfDownloadUrl,
@@ -12,9 +12,7 @@ import {
   type PdfLoadState,
 } from "@/features/reports/viewer/report-pdf";
 import {
-  REPORT_REVIEW_CMD_KEY,
   REVIEW_THEME_ROLES,
-  REPORT_REVIEW_EVENT_KEY,
   isReviewIframeMessage,
   type ReviewIframeEvent,
   type ReviewParentCommand,
@@ -28,7 +26,7 @@ export type ReportReviewChannel = {
 
 // 系统头「分享」按钮与父页分享弹窗之间的请求事件名
 // （原独立文件 report-header.ts 仅含此常量，按内聚原则并入其主要消费方）
-export const REPORT_SHARE_REQUEST_EVENT = "surge:report-share-request";
+export const REPORT_SHARE_REQUEST_EVENT = "report:share-request:v1";
 
 type PdfPreview = { id: number; url: string; title: string };
 type PdfReadyTimer = { previewId: number; timer: number };
@@ -96,7 +94,7 @@ function FramedReport({
     );
     el.contentWindow.postMessage(
       {
-        __surgeReportHeaderConfig: {
+        [REPORT_MESSAGE.headerConfig]: {
           theme,
           title: header.querySelector(".rpt-sys-title")?.textContent?.trim() || title,
           share,
@@ -127,7 +125,7 @@ function FramedReport({
         const win = iframeRef.current?.contentWindow;
         if (!win) return;
         const message = cmd.type === "sync-state" ? { ...cmd, theme } : cmd;
-        win.postMessage({ [REPORT_REVIEW_CMD_KEY]: message }, "*");
+        win.postMessage({ [REPORT_MESSAGE.reviewCommand]: message }, "*");
       },
     };
     return () => {
@@ -142,24 +140,24 @@ function FramedReport({
       if (!el || e.source !== el.contentWindow) return;
       const data = e.data as
         | {
-            [REPORT_PDF_MESSAGE_KEY]?: unknown;
-            [REPORT_REVIEW_EVENT_KEY]?: unknown;
-            __surgeReportHeaderReady?: unknown;
-            __surgeReportHeaderAction?: unknown;
+            [REPORT_MESSAGE.pdf]?: unknown;
+            [REPORT_MESSAGE.reviewEvent]?: unknown;
+            [REPORT_MESSAGE.headerReady]?: unknown;
+            [REPORT_MESSAGE.headerAction]?: unknown;
           }
         | null;
 
-      const readyToken = data?.__surgeReportHeaderReady;
+      const readyToken = data?.[REPORT_MESSAGE.headerReady];
       if (readyToken === bridgeToken) {
         sendReportHeaderConfig(el);
       }
 
-      const reviewEvent = data?.[REPORT_REVIEW_EVENT_KEY];
+      const reviewEvent = data?.[REPORT_MESSAGE.reviewEvent];
       if (onReviewEvent && isReviewIframeMessage(reviewEvent, bridgeToken)) {
         onReviewEvent(reviewEvent);
       }
 
-      const headerAction = data?.__surgeReportHeaderAction;
+      const headerAction = data?.[REPORT_MESSAGE.headerAction];
       if (
         headerAction &&
         typeof headerAction === "object" &&
@@ -183,7 +181,7 @@ function FramedReport({
         }
       }
 
-      const message = data?.[REPORT_PDF_MESSAGE_KEY];
+      const message = data?.[REPORT_MESSAGE.pdf];
       if (!isReportPdfMessage(message, bridgeToken)) return;
       const resource = resolveReportPdfUrl(src, message.url, window.location.href);
       if (!resource) return;
@@ -252,7 +250,7 @@ function FramedReport({
       <iframe
         ref={iframeRef}
         src={src}
-        name={resumeOnLoad ? "surge-resume" : undefined}
+        name={resumeOnLoad ? "viewer-resume-v1" : undefined}
         title={title}
         sandbox={REPORT_SANDBOX_TOKENS}
         allow="clipboard-write; fullscreen"

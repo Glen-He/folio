@@ -3,8 +3,8 @@ export const reportReadingScript = String.raw`
   var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0,autoRestoreEpoch=0;
   // 在同文档内解除首帧隐藏，使浏览器按正常渲染树重绘当前滚动视口，无需外部隐藏 iframe。
   function revealDocument(){
-    if(window.__surgeRestoreTimer){clearTimeout(window.__surgeRestoreTimer);window.__surgeRestoreTimer=0}
-    document.documentElement.removeAttribute("data-surge-restoring");
+    if(window.__viewerRestoreTimer){clearTimeout(window.__viewerRestoreTimer);window.__viewerRestoreTimer=0}
+    document.documentElement.removeAttribute("data-viewer-restoring");
   }
   // 优先定位阅读区内有稳定编号的条目，普通内容记录版本内的结构序号。
   function landmarks(root){return controls(root,"[data-entry-key],article.hit,details:not(.hit > details),tbody > tr,figure,h3,[_echarts_instance_]").filter(function(e){return !e.closest("dialog,template")})}
@@ -256,7 +256,7 @@ export const reportReadingScript = String.raw`
   function clearFind(){
     landingY=null;
     clearTimeout(findTimer);
-    if(window.CSS?.highlights)CSS.highlights.delete("surge-find");
+    if(window.CSS?.highlights)CSS.highlights.delete("viewer-find");
     findStyle?.remove();
   }
   function revealSearch(text,step,interactive,hit){
@@ -349,9 +349,9 @@ export const reportReadingScript = String.raw`
     findResult(range.getBoundingClientRect().height?findIndex+1:0,matches.length);
     if(window.CSS?.highlights&&window.Highlight){
       findStyle=document.createElement("style");
-      findStyle.textContent="::highlight(surge-find){background:Highlight;color:HighlightText}";
+      findStyle.textContent="::highlight(viewer-find){background:Highlight;color:HighlightText}";
       document.head.append(findStyle);
-      CSS.highlights.set("surge-find",new Highlight(range));
+      CSS.highlights.set("viewer-find",new Highlight(range));
       if(!interactive)landingY=scrollY();
     }
   }
@@ -519,9 +519,9 @@ export const reportReadingScript = String.raw`
     for(var s=0;s<selectors.length&&!found;s++){
       for(var i=0;i<list.length;i++){
         var el=list[i];
-        if(!el||isOwnNode(el)||el.closest("dialog,[data-surge-report-header]"))continue;
+        if(!el||isOwnNode(el)||el.closest("dialog,[data-viewer-header]"))continue;
         var match=el.closest(selectors[s]);
-        if(!match||isOwnNode(match)||match.closest("dialog,[data-surge-report-header]"))continue;
+        if(!match||isOwnNode(match)||match.closest("dialog,[data-viewer-header]"))continue;
         var r=match.getBoundingClientRect();
         if(r.width>=48&&r.height>=32&&r.bottom>0&&r.top<innerHeight){found=r;break}
       }
@@ -543,8 +543,8 @@ export const reportReadingScript = String.raw`
     presentState.active=!!active;
     presentState.trackPointer=!!trackPointer;
     presentState.trackScroll=!!trackScroll;
-    if(presentState.active)document.documentElement.setAttribute("data-surge-presenting","");
-    else document.documentElement.removeAttribute("data-surge-presenting");
+    if(presentState.active)document.documentElement.setAttribute("data-viewer-presenting","");
+    else document.documentElement.removeAttribute("data-viewer-presenting");
     emit({type:"present-scroll",x:Math.round(scrollX()),y:Math.round(scrollY())});
     if(presentState.active)emitPresentCards();
   }

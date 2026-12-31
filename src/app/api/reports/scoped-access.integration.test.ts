@@ -17,7 +17,7 @@ import { GET } from "@/app/report/[cap]/[...path]/route";
 import { withShareTokenRetry } from "@/features/sharing/share-token-retry";
 import { OTP_RATE_RESERVATIONS } from "@/infrastructure/database/migrations/030-otp-rate-reservations";
 
-describe.skipIf(process.env.SURGE_DB_INTEGRATION !== "1")("分享来源隔离与频控事务", () => {
+describe("分享来源隔离与频控事务", () => {
   let userId = "";
   let report: { id: string; slug: string; revision_id: string; capability_epoch: number };
   const email = `scoped-access-${crypto.randomUUID()}@example.test`;

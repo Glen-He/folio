@@ -40,9 +40,9 @@ export function Shortcuts({
   trigger: RefObject<HTMLInputElement | null>;
   dismiss: () => void;
 }) {
-  const key = "surge:pins:" + account;
+  const key = "workspace:v1:pins:" + account;
   const [pins, setPins] = useState(() => ids(key));
-  const recent = ids("surge:recent:" + account)
+  const recent = ids("workspace:v1:recent:" + account)
     .filter((id) => !pins.includes(id))
     .slice(0, 5);
   const focusSearch = () => trigger.current?.focus({ preventScroll: true });
@@ -152,7 +152,7 @@ export function QuickLook({
       )
         return;
       const id = a.pathname.split("/")[2],
-        key = "surge:recent:" + account;
+        key = "workspace:v1:recent:" + account;
       if (id)
         write(key, [id, ...ids(key).filter((s) => s !== id)].slice(0, 12));
     };

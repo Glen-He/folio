@@ -1,5 +1,6 @@
 "use server";
 
+import { AUTH_PROOF_HEADER } from "@/infrastructure/security/internal-auth-proof";
 import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { auth } from "@/features/auth/auth";
@@ -70,7 +71,7 @@ export async function passwordLoginAction(
 
   try {
     const authHeaders = new Headers(requestHeaders);
-    authHeaders.set("x-surge-password-login-proof", passwordLoginInternalProof(email));
+    authHeaders.set(AUTH_PROOF_HEADER.passwordLogin, passwordLoginInternalProof(email));
     await auth.api.signInEmail({
       body: { email, password, rememberMe: true },
       headers: authHeaders,

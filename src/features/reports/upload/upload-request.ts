@@ -1,5 +1,5 @@
 import { createWriteStream, promises as fs } from "node:fs";
-import { tmpdir } from "node:os";
+import { UPLOAD_STAGING_DIR } from "@/features/reports/storage/report-storage";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -109,8 +109,9 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
         catch { throw new UploadError("UPLOAD_UNAVAILABLE"); }
         if (!lease) throw new UploadError("UPLOAD_BUSY");
         try {
-          await ensureStorageHeadroom(tmpdir(), length);
-          tempDir = await fs.mkdtemp(path.join(tmpdir(), "surge-upload-"));
+          await fs.mkdir(UPLOAD_STAGING_DIR, { recursive: true, mode: 0o700 });
+          await ensureStorageHeadroom(UPLOAD_STAGING_DIR, length);
+          tempDir = await fs.mkdtemp(path.join(UPLOAD_STAGING_DIR, "request-"));
         } catch (error) {
           if (error instanceof StorageCapacityError) throw error;
           throw new UploadError("FORM_STAGING_FAILED");

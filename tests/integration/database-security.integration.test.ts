@@ -2,9 +2,7 @@ import { withSchemaInitializationLock } from "@/infrastructure/database/schema-i
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 
-const enabled = process.env.SURGE_DB_INTEGRATION === "1";
-
-describe.skipIf(!enabled)("PostgreSQL security invariants", () => {
+describe("PostgreSQL security invariants", () => {
   let userId = "";
   let database: typeof import("@/infrastructure/database/client").db;
   let context: Awaited<typeof import("@/features/auth/auth").auth.$context>;
@@ -551,7 +549,7 @@ describe.skipIf(!enabled)("PostgreSQL security invariants", () => {
 
   it("同 IP 的大量有效 API token 请求不会被失败限流误伤", async () => {
     const { authenticateApiToken } = await import("@/features/account/api-tokens");
-    expect(createdApiToken).toMatch(/^sgk_/);
+    expect(createdApiToken).toMatch(/^pat_v1_/);
     const results = await Promise.all(
       Array.from({ length: 25 }, () =>
         authenticateApiToken(`Bearer ${createdApiToken}`, "203.0.113.10"),

@@ -1,10 +1,11 @@
+import { APP_NAME } from "@/shared/brand";
 import { describe, expect, it } from "vitest";
 import { loginOtpEmail, resetPasswordEmail } from "./auth-emails";
 
 describe("认证邮件文案", () => {
   it("登录验证码邮件包含 6 位验证码和安全提示", () => {
     const email = loginOtpEmail("824619");
-    expect(email.subject).toBe("SURGE 登录验证码");
+    expect(email.subject).toBe(`${APP_NAME} 登录验证码`);
     expect(email.html).toContain("824619");
     expect(email.text).toContain("824619");
     expect(email.text).toContain("非本人操作可忽略");
@@ -13,7 +14,7 @@ describe("认证邮件文案", () => {
   it("重置密码邮件在 HTML 与纯文本中保留同一链接", () => {
     const url = "https://example.test/reset?token=abc";
     const email = resetPasswordEmail(url);
-    expect(email.subject).toBe("SURGE 重置登录密码");
+    expect(email.subject).toBe(`${APP_NAME} 重置登录密码`);
     expect(email.html).toContain(url);
     expect(email.text).toContain(url);
   });

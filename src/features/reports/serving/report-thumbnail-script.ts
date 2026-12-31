@@ -203,7 +203,7 @@ export const reportThumbnailScript = String.raw`
     var xml=new XMLSerializer(),count=0;
     function copy(node){
       if(node.nodeType===3)return node.cloneNode();
-      if(node.nodeType!==1||node.matches("script,style,link,template,noscript,[data-surge-review-layer]"))return null;
+      if(node.nodeType!==1||node.matches("script,style,link,template,noscript,[data-viewer-review-layer]"))return null;
       // 保留顶栏与敏感控件的占位，避免下方正文向上错位，不复制内容或值。
       var omit=isOwnNode(node)||node.matches("iframe,video,audio,object,embed,input,textarea,select,[contenteditable]:not([contenteditable=false])");
       if(node.parentElement?.matches("details:not([open])")&&!node.matches("summary"))return null;

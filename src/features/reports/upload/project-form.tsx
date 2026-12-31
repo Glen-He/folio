@@ -149,7 +149,7 @@ export function ProjectForm({
   const [discard, setDiscard] = useState(false);
   const [missingFile, setMissingFile] = useState(false);
   const [ready, setReady] = useState(false);
-  const key = "surge:form:" + account + ":" + pathname;
+  const key = "workspace:v1:form:" + account + ":" + pathname;
   const [original] = useState(() =>
     JSON.stringify({
       displayMode,

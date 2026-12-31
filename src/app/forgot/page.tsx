@@ -1,12 +1,11 @@
 "use client";
 
+import { GUEST_EMAIL_DOMAIN } from "@/features/auth/guest/guest-domain";
 import { useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/features/auth/auth-client";
 import { toChineseError } from "@/features/auth/auth-errors";
 import { IconMail } from "@/shared/ui/icons";
-
-const GUEST_DOMAIN = "demo.surge";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -54,7 +53,7 @@ export default function ForgotPasswordPage() {
           <h1 className="type-section-title tracking-[-0.01em] text-[var(--text-primary)]">
             请查收邮件
           </h1>
-          {email.toLowerCase().endsWith("@" + GUEST_DOMAIN) ? (
+          {email.toLowerCase().endsWith("@" + GUEST_EMAIL_DOMAIN) ? (
             <p className="mt-2 type-body text-[var(--text-secondary)]">
               当前为 <span className="font-medium text-[var(--text-primary)]">游客模式</span>，无需接收邮件；
               <br />

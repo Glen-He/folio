@@ -4,7 +4,8 @@ import {
   verifyInternalAuthProof,
 } from "@/infrastructure/security/internal-auth-proof";
 
-export const GUEST_EMAIL_DOMAIN = "demo.surge";
+import { GUEST_EMAIL_DOMAIN } from "./guest-domain";
+
 export const GUEST_TTL_MINUTES = 60;
 
 export function isGuestEmail(email: string | null | undefined): boolean {

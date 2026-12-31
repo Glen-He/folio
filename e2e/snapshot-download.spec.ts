@@ -16,7 +16,7 @@ import { userReportsDir } from "@/features/reports/storage/report-storage";
 // 3. 属主 /view/[slug] 不显示下载按钮，且 owner capability 访问 /download 返回 404
 // 4. 分享链接 /share/[token] 与分享面板 /board/[token]/item/[itemId] 显示 36px「下载」按钮
 //    （面板中位于「返回」左侧），点击后流式下载 `{最新标题}_v2.zip`
-// 5. 解压 ZIP 验证单顶层目录、surge-snapshot.json、纯 report.html 原文，并以 file:// 直接双击打开渲染 ECharts
+// 5. 解压 ZIP 验证单顶层目录、report-snapshot.json、纯 report.html 原文，并以 file:// 直接双击打开渲染 ECharts
 // 6. 撤销分享后旧 capability 的 /download 立即返回 404
 
 const ECHARTS_TRACKED = path.resolve(
@@ -261,10 +261,10 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   const ownerFrame = page.frameLocator("iframe.report-frame");
   await expect(ownerFrame.locator("#marker")).toHaveText("snapshot-v2");
   await expect(
-    ownerFrame.locator("[data-surge-report-header] button[data-action='back']"),
+    ownerFrame.locator("[data-viewer-header] button[data-action='back']"),
   ).toBeVisible();
   const ownerActions = await ownerFrame
-    .locator("[data-surge-report-header]")
+    .locator("[data-viewer-header]")
     .evaluate((host) => {
       const buttons = [...(host.shadowRoot?.querySelectorAll("button.action") ?? [])];
       return buttons.map((b) => ({
@@ -320,11 +320,11 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   await expect(shareFrame.locator("#marker")).toHaveText("snapshot-v2");
   await expect(shareFrame.locator("#chart canvas")).toBeVisible();
   await expect(
-    shareFrame.locator("[data-surge-report-header] button[data-action='download']"),
+    shareFrame.locator("[data-viewer-header] button[data-action='download']"),
   ).toBeVisible();
 
   const shareActions = await shareFrame
-    .locator("[data-surge-report-header]")
+    .locator("[data-viewer-header]")
     .evaluate((host) => {
       const buttons = [...(host.shadowRoot?.querySelectorAll("button.action") ?? [])];
       return buttons.map((b) => ({
@@ -353,12 +353,12 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   // 点击 Shadow DOM 内的「下载」按钮并捕获真实浏览器下载
   const [download] = await Promise.all([
     visitorPage.waitForEvent("download"),
-    shareFrame.locator("[data-surge-report-header] button[data-action='download']").click(),
+    shareFrame.locator("[data-viewer-header] button[data-action='download']").click(),
   ]);
   expect(download.suggestedFilename()).toBe(`${finalTitle}_v2.zip`);
 
   // 解压到临时目录并核对结构、manifest、纯 report.html 及 file:// 双击运行
-  const extractDir = await fs.mkdtemp(path.join(os.tmpdir(), "surge-e2e-unzip-"));
+  const extractDir = await fs.mkdtemp(path.join(os.tmpdir(), "e2e-unzip-"));
   try {
     const zipPath = await download.path();
     expect(zipPath).toBeTruthy();
@@ -367,16 +367,17 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
     expect(entryNames).toEqual([
       `${finalTitle}_v2/assets/data.js`,
       `${finalTitle}_v2/assets/echarts.min.js`,
+      `${finalTitle}_v2/report-snapshot.json`,
       `${finalTitle}_v2/report.html`,
-      `${finalTitle}_v2/surge-snapshot.json`,
     ]);
     await directory.extract({ path: extractDir });
 
     const rootDir = path.join(extractDir, `${finalTitle}_v2`);
     const manifest = JSON.parse(
-      await fs.readFile(path.join(rootDir, "surge-snapshot.json"), "utf8"),
+      await fs.readFile(path.join(rootDir, "report-snapshot.json"), "utf8"),
     );
     expect(manifest).toMatchObject({
+      schemaVersion: 1,
       title: finalTitle,
       slug: v1.slug,
       version: 2,
@@ -385,8 +386,8 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
     });
 
     const rawHtml = await fs.readFile(path.join(rootDir, "report.html"), "utf8");
-    expect(rawHtml).not.toContain("data-surge-report-header");
-    expect(rawHtml).not.toContain("__surgeReportHeaderConfig");
+    expect(rawHtml).not.toContain("data-viewer-header");
+    expect(rawHtml).not.toContain("__reportV1HeaderConfig");
 
     // 真实 Chromium 以 file:// 直接打开解压后的 report.html
     const offlinePage = await visitorContext.newPage();
@@ -411,11 +412,11 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   const boardFrame = visitorPage.frameLocator("iframe.report-frame");
   await expect(boardFrame.locator("#marker")).toHaveText("snapshot-v2");
   await expect(
-    boardFrame.locator("[data-surge-report-header] button[data-action='download']"),
+    boardFrame.locator("[data-viewer-header] button[data-action='download']"),
   ).toBeVisible();
 
   const boardActions = await boardFrame
-    .locator("[data-surge-report-header]")
+    .locator("[data-viewer-header]")
     .evaluate((host) => {
       const buttons = [...(host.shadowRoot?.querySelectorAll("button.action") ?? [])];
       return buttons.map((b) => {
@@ -438,7 +439,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
 
   const [boardDownload] = await Promise.all([
     visitorPage.waitForEvent("download"),
-    boardFrame.locator("[data-surge-report-header] button[data-action='download']").click(),
+    boardFrame.locator("[data-viewer-header] button[data-action='download']").click(),
   ]);
   expect(boardDownload.suggestedFilename()).toBe(`${finalTitle}_v2.zip`);
 

@@ -2,7 +2,7 @@
 
 适用范围覆盖 Mac 与 zjpt 的 `workshop/**` 汇报同步、`report.zip` 重建、Mac 本地上传台账 `workshop/upload.sqlite` 以及 Orion 线上汇报发布。上传台账保存在 Mac 本地（SQLite，不参与两端同步，不提供 Markdown 只读视图），用于核对线上项目状态与 slug 归属。
 
-Mac 和 zjpt 的汇报工作区均为各自 SURGE 代码检出目录下的 `workshop/`。
+Mac 和 zjpt 的汇报工作区均为各自 Folio 代码检出目录下的 `workshop/`。
 
 ---
 
@@ -19,7 +19,7 @@ Mac 和 zjpt 的汇报工作区均为各自 SURGE 代码检出目录下的 `work
   - 两端均须核对 ZIP CRC、条目清单及全部条目的 SHA-256，确认与各自工作区的运行文件一致后再替换旧包。同步完成时，两端受影响汇报的条目清单及内容 SHA-256 须一致。
 - **[MUST] 上传包在 Mac 重新生成**。发布前按运行文件清单重建 `report.zip` 并完成上述校验。包内须自包含汇报运行的全部相对路径依赖（含 `./assets/echarts.min.js` 及配套 `echarts.min.js.LICENSE.txt`、`echarts.min.js.NOTICE.txt`、3Dmol 及其 LICENSE、离线数据 `.js` 模块等），排除 `source/`、隐藏文件与历史打包产物；严禁任何入口或附页 HTML 引用已下线的 `/platform/` 路径（服务端上传校验会扫描全部 HTML 并直接拦截）。
 - **[MUST] 压缩包硬限额**：ZIP ≤ `50 MB`，解压后 ≤ `100 MB`，文件数 ≤ `50`，目录深度 ≤ `5`（仅含必要文件项，主入口为根目录 `report.html`）。
-- **[MUST] 快照版本标识（最新快照机制）**：服务端与 Mac 端均不保留历史文件版本。新建（`POST`）与存量汇报首次按快照流程替换文件（`PATCH` 携带 `file`）均建立 `v1`，后续替换文件逐次递增版本号，仅改元信息时保持版本号。每次发布文件时分配全局唯一的 Git 风格短十六进制 `snapshotId` 并写入规范化文件树 `contentSha256`。API 响应返回 `{ ok: true, slug, versionNumber, snapshotId, contentSha256 }`。分享链接与分享面板下载的离线 ZIP 实时流式打包当前最新目录，命名为 `{当前最新标题}_v{versionNumber}.zip` 并附带平台保留快照清单 `surge-snapshot.json`（含 `title / slug / version / snapshotId / contentSha256 / publishedAt`，不与网页自带的 `manifest.json` 冲突）。
+- **[MUST] 快照版本标识（最新快照机制）**：服务端与 Mac 端均不保留历史文件版本。新建（`POST`）与存量汇报首次按快照流程替换文件（`PATCH` 携带 `file`）均建立 `v1`，后续替换文件逐次递增版本号，仅改元信息时保持版本号。每次发布文件时分配全局唯一的 Git 风格短十六进制 `snapshotId` 并写入规范化文件树 `contentSha256`。API 响应返回 `{ ok: true, slug, versionNumber, snapshotId, contentSha256 }`。分享链接与分享面板下载的离线 ZIP 实时流式打包当前最新目录，命名为 `{当前最新标题}_v{versionNumber}.zip` 并附带平台保留快照清单 `report-snapshot.json`（含 `schemaVersion / title / slug / version / snapshotId / contentSha256 / publishedAt`，不与网页自带的 `manifest.json` 冲突）。
 
 ---
 

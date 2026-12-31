@@ -17,7 +17,7 @@ import { createReportShare, findValidShare } from "@/features/sharing/report-sha
 import { createShareBoard, setBoardMembership, updateShareBoard } from "@/features/sharing/share-board";
 import { findPublicBoardReport, findPublicShareBoard } from "@/features/sharing/public-share-board";
 
-describe.skipIf(process.env.SURGE_DB_INTEGRATION !== "1")("展示模式存储与分享", () => {
+describe("展示模式存储与分享", () => {
   let userId = "";
   let inputDir = "";
   let file: UploadFile;
@@ -32,7 +32,7 @@ describe.skipIf(process.env.SURGE_DB_INTEGRATION !== "1")("展示模式存储与
       await ensureSchemaVersioned();
     });
     userId = (await context.internalAdapter.createUser({ name: "Display mode test", email, emailVerified: true }, { method: "test" })).id;
-    inputDir = await fs.mkdtemp(path.join(os.tmpdir(), "surge-mode-input-"));
+    inputDir = await fs.mkdtemp(path.join(os.tmpdir(), "mode-input-"));
     const html = "<!doctype html><html><body>website</body></html>";
     file = { name: "site.html", type: "text/html", path: path.join(inputDir, "site.html"), size: Buffer.byteLength(html) };
     await fs.writeFile(file.path, html);

@@ -1,5 +1,5 @@
 {
-  "name": "surge",
+  "name": "folio",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,9 +9,9 @@
     "lint": "oxlint",
     "typecheck": "next typegen && tsc --noEmit",
     "env:check": "vitest run --project unit src/infrastructure/environment/env-contract.test.ts",
-    "test": "vitest run",
+    "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
-    "test:integration": "SURGE_DB_INTEGRATION=1 vitest run --project integration",
+    "test:integration": "vitest run --project integration",
     "test:e2e": "pnpm build && playwright test",
     "admin:grant": "node scripts/grant-admin.mjs",
     "verify": "pnpm env:check && pnpm lint && pnpm check:ui && pnpm check:imports && pnpm check:architecture && pnpm typecheck && pnpm test:unit && pnpm test:integration && pnpm build",

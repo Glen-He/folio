@@ -9,7 +9,7 @@ import * as shareTokens from "./report-share";
 import { createShareBoard, setBoardMembership } from "./share-board";
 import { findPublicBoardReport, findPublicShareBoard } from "./public-share-board";
 
-describe.skipIf(process.env.SURGE_DB_INTEGRATION !== "1")("面板条目短码", () => {
+describe("面板条目短码", () => {
   let userId = "";
   const reports = Array.from({ length: 3 }, () => ({ id: crypto.randomUUID(), slug: `r_${crypto.randomUUID().slice(0, 8)}` }));
 

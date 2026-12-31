@@ -1,3 +1,4 @@
+import { REVIEW_ACCESS_HEADER } from "./review-protocol";
 import type {
   ProposedReviewAnchor,
   ReviewAnchorPayload,
@@ -14,8 +15,6 @@ import type {
   ReviewVerdict,
 } from "./review-types";
 
-const ACCESS_HEADER = "x-surge-review-access";
-
 export type ClientResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: string; status?: number };
@@ -31,7 +30,7 @@ async function requestJson<T>(
       ...init,
       headers: {
         ...(init.body ? { "Content-Type": "application/json" } : {}),
-        [ACCESS_HEADER]: accessToken,
+        [REVIEW_ACCESS_HEADER]: accessToken,
         ...(init.headers ?? {}),
       },
       cache: "no-store",

@@ -101,8 +101,8 @@ for (let i = 1; i < MIGRATIONS.length; i += 1) {
   }
 }
 
-// 专用 advisory lock key（0x53555247 = "SURG"），避免与其他应用碰撞
-const ADVISORY_LOCK_KEY = 0x53555247;
+// 持锁范围覆盖整个迁移序列，锁名独立于应用名称与迁移版本。
+const MIGRATION_LOCK = "schema:migrations";
 
 let ran: Promise<void> | null = null;
 
@@ -116,7 +116,7 @@ async function run(): Promise<void> {
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
     await client.query(`ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT`);
-    await client.query("SELECT pg_advisory_lock($1)", [ADVISORY_LOCK_KEY]);
+    await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [MIGRATION_LOCK]);
     const { rows } = await client.query<{ version: number; name: string; checksum: string | null }>(
       "SELECT version, name, checksum FROM schema_migrations",
     );
@@ -174,7 +174,7 @@ async function run(): Promise<void> {
     }
   } finally {
     await client
-      .query("SELECT pg_advisory_unlock($1)", [ADVISORY_LOCK_KEY])
+      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [MIGRATION_LOCK])
       .catch(() => {});
     client.release();
   }

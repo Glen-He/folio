@@ -9,12 +9,12 @@ describe("API Bearer token 解析", () => {
     const token = generateApiToken();
     expect(parseApiBearerToken(`Bearer ${token}`)).toBe(token);
     expect(parseApiBearerToken(`bearer\t${token}`)).toBe(token);
-    expect(parseApiBearerToken(`Bearer ${token.replace("sgk_", "SGK_")}`)).toBeNull();
+    expect(parseApiBearerToken(`Bearer ${token.replace("pat_v1_", "PAT_V1_")}`)).toBeNull();
   });
 
   it("在哈希和数据库查询前拒绝异常长度与字符", () => {
-    expect(parseApiBearerToken("Bearer sgk_short")).toBeNull();
-    expect(parseApiBearerToken(`Bearer sgk_${"A".repeat(10_000)}`)).toBeNull();
+    expect(parseApiBearerToken("Bearer pat_v1_short")).toBeNull();
+    expect(parseApiBearerToken(`Bearer pat_v1_${"A".repeat(10_000)}`)).toBeNull();
     expect(parseApiBearerToken(`Basic ${generateApiToken()}`)).toBeNull();
     expect(parseApiBearerToken(null)).toBeNull();
   });
@@ -26,7 +26,7 @@ describe("API Bearer token 解析", () => {
     );
     const token = generateApiToken();
     const encrypted = encryptApiToken(token);
-    expect(encrypted).toMatch(/^v1\./);
+    expect(encrypted).toMatch(/^v2\./);
     expect(encrypted).not.toContain(token);
     expect(decryptApiToken(encrypted)).toBe(token);
   });

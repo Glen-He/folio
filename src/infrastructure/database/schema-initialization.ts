@@ -12,7 +12,7 @@ export async function withSchemaInitializationLock<T>(initialize: () => Promise<
   });
   try {
     await client.connect();
-    await client.query("SELECT pg_advisory_lock(hashtextextended('surge:schema-initialization', 0))");
+    await client.query("SELECT pg_advisory_lock(hashtextextended('schema:initialization', 0))");
     return await initialize();
   } finally {
     // 关闭专用会话自动释放锁，也覆盖回调失败与连接建立失败。

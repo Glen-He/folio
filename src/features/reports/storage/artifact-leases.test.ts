@@ -12,7 +12,7 @@ describe("artifact-leases 在途读租约与延迟清理", () => {
   let tmpDir: string;
 
   beforeEach(async () => {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "surge-lease-test-"));
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lease-test-"));
     await fs.writeFile(path.join(tmpDir, "report.html"), "<html>ok</html>");
   });
 

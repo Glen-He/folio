@@ -43,7 +43,7 @@ describe("注册邀请码", () => {
   it("加密存储可供创建者回显且密文不包含邀请码", () => {
     vi.stubEnv("INVITE_CODE_SECRET", "invite-test-secret-at-least-32-characters");
     const encrypted = encryptInviteCode("A1B2C3");
-    expect(encrypted).toMatch(/^v1\./);
+    expect(encrypted).toMatch(/^v2\./);
     expect(encrypted).not.toContain("A1B2C3");
     expect(decryptInviteCode(encrypted)).toBe("A1B2C3");
   });

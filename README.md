@@ -1,8 +1,8 @@
-# SURGE
+# Folio
 
 **自托管的工作汇报与网页发布平台。** 把 HTML 汇报集中管理，按项目整理，并通过分享链接或分享面板安全地发布给他人。
 
-SURGE 适合需要展示工作进展、分析结果或交互式网页内容的团队。报告文件保存在你自己的服务器上；你可以选择带平台导航的汇报展示，也可以直接发布不带平台外壳的网页。
+Folio 适合需要展示工作进展、分析结果或交互式网页内容的团队。报告文件保存在你自己的服务器上；你可以选择带平台导航的汇报展示，也可以直接发布不带平台外壳的网页。
 
 ## 功能
 
@@ -37,8 +37,8 @@ assets/
 项目当前使用 Node.js 24+、pnpm 12.26 和 PostgreSQL 18。生产环境还需要可发送邮件的 SMTP 服务、HTTPS 反向代理，以及应用目录之外的持久化报告存储卷。
 
 ```bash
-git clone https://github.com/Glen-He/surge.git
-cd surge
+git clone https://github.com/Glen-He/folio.git
+cd folio
 corepack enable
 pnpm install --frozen-lockfile
 ```
@@ -68,8 +68,8 @@ pnpm start
 在账号设置中创建 API 令牌，并通过 `Authorization: Bearer` 请求头认证。`POST /api/v1/reports` 接受 `multipart/form-data`；必填字段为 `title`、`date` 和 `file`，其中 `file` 可以是 HTML 或 ZIP。可选的 `displayMode` 接受 `frame`（汇报展示）或 `bare`（网页发布）。
 
 ```bash
-curl -X POST "https://your-surge.example/api/v1/reports" \
-  -H "Authorization: Bearer sgk_your_api_token" \
+curl -X POST "https://your-folio.example/api/v1/reports" \
+  -H "Authorization: Bearer pat_v1_your_api_token" \
   -F "title=项目周报" \
   -F "date=2026-09-27" \
   -F "displayMode=frame" \
@@ -94,8 +94,8 @@ pnpm typecheck
 pnpm test:unit
 ```
 
-运行 `pnpm test:integration` 时，将 `DATABASE_URL` 指向隔离测试库。浏览器测试先执行生产构建，请先按 [`.env.example`](./.env.example) 配置测试密钥、`REPORTS_DATA_DIR` 和其他构建所需变量，再运行 `E2E_DATABASE_URL=postgresql://... pnpm test:e2e`。浏览器测试会在 `E2E_DATABASE_URL` 指定的隔离库中创建和删除账号。更多开发约定见 [`AGENTS.md`](./AGENTS.md)。
+运行 `pnpm test:integration` 时，将 `TEST_DATABASE_URL` 指向隔离测试库，Vitest 为各测试文件创建并清理临时汇报目录。浏览器测试先执行生产构建，请先按 [`.env.example`](./.env.example) 配置测试密钥、`REPORTS_DATA_DIR` 和其他构建所需变量，再运行 `E2E_DATABASE_URL=postgresql://... E2E_REPORTS_DATA_DIR=/path/to/isolated-reports pnpm test:e2e`。浏览器测试会在 `E2E_DATABASE_URL` 指定的隔离库中创建和删除账号。更多开发约定见 [`AGENTS.md`](./AGENTS.md)。
 
 ## 许可
 
-SURGE 自有代码和文档采用 MIT License，详见 [`LICENSE`](./LICENSE)。汇报随包分发的 ECharts 6.1.0 采用 [Apache License 2.0](./reports/demo-templates/tpl-01/assets/echarts.min.js.LICENSE.txt)，随附声明见 [NOTICE](./reports/demo-templates/tpl-01/assets/echarts.min.js.NOTICE.txt)。
+Folio 自有代码和文档采用 MIT License，详见 [`LICENSE`](./LICENSE)。汇报随包分发的 ECharts 6.1.0 采用 [Apache License 2.0](./reports/demo-templates/tpl-01/assets/echarts.min.js.LICENSE.txt)，随附声明见 [NOTICE](./reports/demo-templates/tpl-01/assets/echarts.min.js.NOTICE.txt)。

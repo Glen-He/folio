@@ -1,4 +1,5 @@
-import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
+import { deriveKey } from "@/infrastructure/security/derive-key";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/infrastructure/database/client";
 import { serverEnv } from "@/infrastructure/environment/server";
 import {
@@ -26,12 +27,11 @@ import type { ReviewSourceKind } from "./review-types";
 //    （报告存在、分享未暂停/未撤销/未过期、access_epoch 一致、作者会话仍有效）；
 // 3. 加密审阅记录额外校验 review_<code> HttpOnly Cookie（作者登录态恒免密）。
 
-export const REVIEW_ACCESS_HEADER = "x-surge-review-access";
 const ACCESS_TTL_SEC = 12 * 60 * 60; // 12h：覆盖长会议与跨半日连续审阅
 const AUTO_GENERATED_NAME_RE =
   /^user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ACCESS_VERSION = "rv2";
+const ACCESS_VERSION = "rv3";
 const REVIEW_CODE_RE = /^[a-z0-9]{8}$/;
 
 export type ReviewAccessSource =
@@ -58,35 +58,12 @@ export type AuthorizedReviewContext = {
   sourceId: string | null;
 };
 
-let accessKeyCache: Buffer | null = null;
-let unlockKeyCache: Buffer | null = null;
-
 function accessKey(): Buffer {
-  if (accessKeyCache) return accessKeyCache;
-  accessKeyCache = Buffer.from(
-    hkdfSync(
-      "sha256",
-      serverEnv.BETTER_AUTH_SECRET,
-      "surge-report-review-access",
-      "v1",
-      32,
-    ),
-  );
-  return accessKeyCache;
+  return deriveKey(serverEnv.BETTER_AUTH_SECRET, "review-access:v3");
 }
 
 function unlockKey(): Buffer {
-  if (unlockKeyCache) return unlockKeyCache;
-  unlockKeyCache = Buffer.from(
-    hkdfSync(
-      "sha256",
-      serverEnv.SHARE_SECRET,
-      "surge-report-review-unlock",
-      "v1",
-      32,
-    ),
-  );
-  return unlockKeyCache;
+  return deriveKey(serverEnv.SHARE_SECRET, "review-unlock:v2");
 }
 
 function signAccess(payload: string): string {

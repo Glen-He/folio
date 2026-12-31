@@ -38,7 +38,7 @@ async function expectBareWebsite(page: Page) {
   expect(source).toMatch(/^http:\/\/localhost:\d+\/report\/[^/]+\/report.html$/);
   const frame = page.frameLocator("iframe.report-frame");
   await expect(frame.getByText("网页自有页头", { exact: true })).toBeVisible();
-  await expect(frame.locator("[data-surge-report-header]")).toHaveCount(0);
+  await expect(frame.locator("[data-viewer-header]")).toHaveCount(0);
   await frame.getByRole("button", { name: "网页按钮" }).click();
   await expect(frame.locator("#result")).toHaveText("交互正常");
   const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
@@ -148,7 +148,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   await expect(frameLink).not.toHaveAttribute("target", "_blank");
   await frameLink.click();
   await expect(page).toHaveURL(`/view/${frameSlug}`);
-  await expect(page.frameLocator("iframe.report-frame").locator("[data-surge-report-header]")).toBeVisible();
+  await expect(page.frameLocator("iframe.report-frame").locator("[data-viewer-header]")).toBeVisible();
   await page.goto(`/edit/${slug}`);
   await expect(page.getByLabel("展示模式")).toHaveText("网页发布");
   await expectBasicFieldsLayout(page);
@@ -189,7 +189,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
     await revokeReportShare(fixture.userId, share.id);
     expect((await visitor.request.get(standaloneCap)).status()).toBe(404);
     await visitor.reload();
-    await expect(visitor.getByText("链接无效或已失效")).toBeVisible();
+    await expect(visitor.getByText("链接无效或已过期")).toBeVisible();
 
     // 直接进入网页落地页也必须先解锁面板，不能绕过密码门。
     const boardWebsiteUrl = `${origin}/share/${board.token}?item=${itemId}`;
@@ -201,7 +201,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
     await expect(frameBoardLink).not.toHaveAttribute("target", "_blank");
     await frameBoardLink.click();
     await expect(visitor).toHaveURL(`${origin}/board/${board.token}/item/${frameItemId}`);
-    await expect(visitor.frameLocator("iframe.report-frame").locator("[data-surge-report-header]")).toBeVisible();
+    await expect(visitor.frameLocator("iframe.report-frame").locator("[data-viewer-header]")).toBeVisible();
     await visitor.goto(`${origin}/board/${board.token}`);
     const publicLink = visitor.locator(`a[href="/share/${board.token}?item=${itemId}"]`);
     await expect(publicLink.getByText("网页", { exact: true })).toBeVisible();
@@ -227,7 +227,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
     await publicWebsite.close();
 
     await visitor.goto(`${origin}/share/${"a".repeat(22)}`);
-    await expect(visitor.getByText("链接无效或已失效")).toBeVisible();
+    await expect(visitor.getByText("链接无效或已过期")).toBeVisible();
     // 旧路由没有兼容页面或重定向。
     for (const oldPath of [`/s/${share.token}`, `/b/${board.token}`, `/r/invalid/report.html`, `/report/${slug}`, "/shares"]) {
       const oldResponse = await visitor.request.get(`${origin}${oldPath}`, { maxRedirects: 0 });

@@ -62,7 +62,7 @@ function makeZip(entries: ZipEntry[]): Buffer {
 }
 
 async function tempDir(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "surge-zip-test-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "zip-test-"));
   tempDirs.push(dir);
   return dir;
 }

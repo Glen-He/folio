@@ -47,13 +47,13 @@ describe("sendOtpMail：CID inline 附件透传到 nodemailer payload", () => {
     expect(payload.to).toBe("user@example.test");
     expect(payload.subject).toBe(tpl.subject);
     expect(payload.text).toBe(tpl.text);
-    expect(payload.html).toContain('src="cid:mail-icon-email@surge"');
-    expect(payload.html).toContain('src="cid:mail-icon-clock@surge"');
+    expect(payload.html).toContain('src="cid:mail-icon-email@message.invalid"');
+    expect(payload.html).toContain('src="cid:mail-icon-clock@message.invalid"');
 
     // 附件结构：cid / filename / contentType / contentDisposition 全部到位
     expect(payload.attachments).toHaveLength(2);
     const cids = payload.attachments.map((a) => a.cid).sort();
-    expect(cids).toEqual(["mail-icon-clock@surge", "mail-icon-email@surge"]);
+    expect(cids).toEqual(["mail-icon-clock@message.invalid", "mail-icon-email@message.invalid"]);
     for (const a of payload.attachments) {
       expect(a.contentType).toBe("image/png");
       expect(a.contentDisposition).toBe("inline");

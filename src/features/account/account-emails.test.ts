@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/shared/brand";
 import { describe, expect, it } from "vitest";
 import {
   accountOtpEmail,
@@ -5,10 +6,10 @@ import {
 } from "./account-emails";
 
 const CASES: Array<[AccountOtpEmailPurpose, string]> = [
-  ["new_email", "SURGE 新邮箱验证"],
-  ["old_email", "SURGE 当前邮箱确认"],
-  ["password_change", "SURGE 修改密码验证码"],
-  ["account_deletion", "SURGE 删除账号验证码"],
+  ["new_email", `${APP_NAME} 新邮箱验证`],
+  ["old_email", `${APP_NAME} 当前邮箱确认`],
+  ["password_change", `${APP_NAME} 修改密码验证码`],
+  ["account_deletion", `${APP_NAME} 删除账号验证码`],
 ];
 
 describe("账号安全邮件文案", () => {

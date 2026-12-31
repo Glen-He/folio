@@ -1,7 +1,7 @@
 import { db } from "@/infrastructure/database/client";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import { logger } from "@/infrastructure/logging/logger";
-import { internalAuthProof } from "@/infrastructure/security/internal-auth-proof";
+import { AUTH_PROOF_HEADER, internalAuthProof } from "@/infrastructure/security/internal-auth-proof";
 import {
   authSetCookies,
   internalAuthBaseUrl,
@@ -49,7 +49,7 @@ export async function registerAccount(input: {
 
     const otpHeaders = internalAuthHeaders(input.headers);
     otpHeaders.set(
-      "x-surge-registration-proof",
+      AUTH_PROOF_HEADER.registration,
       registrationInternalProof(input.email, "sign-in"),
     );
     let otpResponse: Response;
@@ -123,7 +123,7 @@ export async function registerAccount(input: {
     try {
       const passwordHeaders = internalAuthHeaders(input.headers, sessionCookie);
       passwordHeaders.set(
-        "x-surge-set-password-proof",
+        AUTH_PROOF_HEADER.setPassword,
         internalAuthProof("set-password", passwordHeaders.get("cookie") ?? ""),
       );
       await auth.api.setPassword({

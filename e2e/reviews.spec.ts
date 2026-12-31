@@ -283,7 +283,7 @@ test("网页连续批注、回复和编辑保护、返回列表撤销、旧页�
   }
   await page.reload();
   await button(page, "回复").click();
-  const reply = page.getByPlaceholder("写下回复…");
+  const reply = page.getByPlaceholder("输入回复…");
   await expect(reply).toBeFocused();
   await reply.fill("   ");
   await button(page, "回复中").click();
@@ -524,7 +524,7 @@ test("划词批注的短错误不移动操作，输入和拖动均可扩展编�
   const before = await buttons();
   expect(before[0]!.y - initial.y - initial.height).toBe(8);
   await save.click();
-  await expect(error).toHaveText("请填写批注");
+  await expect(error).toHaveText("请输入批注内容");
   await expect(input).toHaveCSS("border-color", "rgb(217, 26, 16)");
   expect(await buttons()).toEqual(before);
   await input.hover();
@@ -598,7 +598,7 @@ test("侧栏批注的错误与两字按钮共用一行，章节菜单隔离滚�
     y: before.y,
   });
   await save.click();
-  await expect(error).toHaveText("请填写批注");
+  await expect(error).toHaveText("请输入批注内容");
   await expect(input).toHaveCSS("border-color", "rgb(217, 26, 16)");
   expect(await save.boundingBox()).toEqual(before);
   const msg = (await error.boundingBox())!;
@@ -651,7 +651,7 @@ test("标注色在图钉和侧栏同步，解决后转绿，重新打开恢复�
   await expect(page.getByRole("menu", { name: "标注颜色" })).toBeHidden();
   await button(page, "图钉").click();
   await expect(frame.locator(".capture.on")).toBeVisible();
-  await page.mouse.click(400, 260);
+  await frame.locator(".capture.on").click({ position: { x: 400, y: 260 } });
   await frame.getByPlaceholder("输入批注…").fill("示例批注");
   await frame.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -695,7 +695,7 @@ test("同版续读首次显示时已定位，损坏的进度不阻塞阅读", as
     page.evaluate(() =>
       Object.keys(localStorage).find(
         (key) =>
-          key.startsWith("surge:reading:") &&
+          key.startsWith("workspace:v1:reading:") &&
           JSON.parse(localStorage.getItem(key)!).y === 1450,
       ),
     );
@@ -824,7 +824,7 @@ test("阅读快捷入口随滚动或超时收起，目录保留操作与返回�
       page.evaluate(() =>
         Object.keys(localStorage).some(
           (key) =>
-            key.startsWith("surge:reading:") &&
+            key.startsWith("workspace:v1:reading:") &&
             JSON.parse(localStorage.getItem(key)!).y > 300,
         ),
       ),
@@ -967,7 +967,7 @@ test("目录跳转可返回，续读限定同一版，临时指示不创建批�
       page.evaluate(() =>
         Object.keys(localStorage).some(
           (key) =>
-            key.startsWith("surge:reading:") &&
+            key.startsWith("workspace:v1:reading:") &&
             JSON.parse(localStorage.getItem(key)!).y > 1300,
         ),
       ),
@@ -1061,7 +1061,7 @@ test("演讲模式支持聚焦叠加激光笔、画笔清屏、卡片翻页与�
       presenterDockBox.width -
       (presenterLastBox.x + presenterLastBox.width),
   ).toBeCloseTo(presenterLastBox.y - presenterDockBox.y, 1);
-  await expect(frame.locator("html")).toHaveAttribute("data-surge-presenting", "");
+  await expect(frame.locator("html")).toHaveAttribute("data-viewer-presenting", "");
   await expect(page.locator(".presenter-dock .dock-counter")).toContainText("01 /");
 
   // 键盘方向键按卡片平滑推进
@@ -1153,9 +1153,9 @@ test("演讲模式支持聚焦叠加激光笔、画笔清屏、卡片翻页与�
   await expect(page.locator(".reading-spotlight-follow")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".presenter-dock")).toHaveCount(0);
-  await expect(frame.locator("html")).not.toHaveAttribute("data-surge-presenting", "");
+  await expect(frame.locator("html")).not.toHaveAttribute("data-viewer-presenting", "");
   // 右下角底栏中位「审阅」可直接打开审阅面板，顶部不再重复放审阅按钮
-  await expect(frame.locator("[data-surge-report-header] button[data-action='review']")).toHaveCount(0);
+  await expect(frame.locator("[data-viewer-header] button[data-action='review']")).toHaveCount(0);
   await button(page, "审阅").click();
   await expect(page.locator(".review-drawer")).toBeVisible();
 });
@@ -1184,7 +1184,10 @@ test("截图选区跟随正文坐标，允许重选、微调、取消和移除",
   const box = (await target.boundingBox())!;
   const x = Math.round(box.x),
     y = Math.round(box.y);
-  await page.mouse.click(x + 40, y + 54);
+  const frameBox = (await page.locator(".report-frame").boundingBox())!;
+  await frame.locator(".capture.on").click({
+    position: { x: x + 40 - frameBox.x, y: y + 54 - frameBox.y },
+  });
   const body = frame.getByPlaceholder("输入批注…");
   await body.fill("原有草稿");
   const shot = frame.getByRole("button", { name: "附上局部截图" });
@@ -1285,7 +1288,7 @@ test("局部截图、重标撤销、筛选、暂不调整与草稿恢复", async
   const frame = page.frameLocator(".report-frame");
   await button(page, "图钉").click();
   await expect(frame.locator(".capture.on")).toBeVisible();
-  await page.mouse.click(220, 240);
+  await frame.locator(".capture.on").click({ position: { x: 220, y: 240 } });
   await frame.getByRole("button", { name: "附上局部截图" }).click();
   await page.mouse.move(120, 140);
   await page.mouse.down();
@@ -1371,7 +1374,7 @@ test("局部截图、重标撤销、筛选、暂不调整与草稿恢复", async
   await page.getByPlaceholder("输入批注…").fill("另一条");
   await button(page, "保存").click();
   await button(page, "更多审阅操作").click();
-  await expect(page.getByRole("menuitem", { name: "复制给 AI" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "复制为 AI 提示" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "审阅设置" })).toBeVisible();
   const segment = (await page.locator(".review-segment").boundingBox())!;
   const left = (await button(page, "返回审阅列表").boundingBox())!;
@@ -1408,9 +1411,9 @@ test("局部截图、重标撤销、筛选、暂不调整与草稿恢复", async
   await undo.click();
   await expect(button(page, "待处理 2")).toBeVisible();
   await button(page, "回复").click();
-  await page.getByPlaceholder("写下回复…").fill("未发送的回复");
+  await page.getByPlaceholder("输入回复…").fill("未发送的回复");
   await page.reload();
-  await expect(page.getByPlaceholder("写下回复…")).toHaveValue("未发送的回复");
+  await expect(page.getByPlaceholder("输入回复…")).toHaveValue("未发送的回复");
 });
 
 test("同项目导航只列出当前入口能访问的同标签汇报", async ({
@@ -1588,7 +1591,7 @@ test("首次选中、筛选、翻页、解决与直达链接始终对应同一�
   await button(page, "待处理 2").click();
   await check("1 / 2", 1);
   await button(page, "更多审阅操作").click();
-  await page.getByRole("menuitem", { name: "复制给 AI" }).click();
+  await page.getByRole("menuitem", { name: "复制为 AI 提示" }).click();
   const md = await page.locator("body").getAttribute("data-copied");
   expect(md).toContain("甲意见");
   expect(md).toContain("丙意见");
@@ -1619,7 +1622,7 @@ test("隐藏已有标注后，草稿仍可编辑，默认选中不会改动原�
   await page.getByRole("menuitem", { name: "隐藏页面标注" }).click();
   await button(page, "图钉").click();
   await expect(frame.locator(".capture.on")).toBeVisible();
-  await page.mouse.click(400, 260);
+  await frame.locator(".capture.on").click({ position: { x: 400, y: 260 } });
   await frame.getByPlaceholder("输入批注…").fill("图钉意见");
   await frame.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator(".review-item-card")).toContainText("图钉意见");
@@ -1657,7 +1660,7 @@ test("回复失败保留内容，重试只发一次，搜索可查看折叠的�
     (route) => route.fulfill({ status: 503, json: { error: "服务暂不可用" } }),
     { times: 1 },
   );
-  const editor = page.getByPlaceholder("写下回复…");
+  const editor = page.getByPlaceholder("输入回复…");
   for (const text of ["首次回复", "补充说明", "最后确认"]) {
     await button(page, "回复").click();
     await editor.fill(text);
@@ -1673,7 +1676,7 @@ test("回复失败保留内容，重试只发一次，搜索可查看折叠的�
   await expect(card.locator(".review-reply-row")).toHaveCount(1);
   await button(page, "查看全部 3 条回复").click();
   await expect(card.locator(".review-reply-row")).toHaveCount(3);
-  await button(page, "收起讨论").click();
+  await button(page, "收起回复").click();
   await button(page, "添加整篇批注").click();
   await page.getByPlaceholder("输入批注…").fill("其他事项");
   await button(page, "保存").click();
@@ -1960,7 +1963,7 @@ test("汇总待处理保留来源并可撤销解决", async ({ page }) => {
   await button(page, "搜索待处理批注").click();
   await page.getByLabel("搜索待处理", { exact: true }).fill("汇总入口");
   await current.getByRole("button", { name: /第一轮/ }).click();
-  await button(page, "返回全部待处理").click();
+  await button(page, "返回待处理清单").click();
   await expect(page.getByLabel("搜索待处理", { exact: true })).toHaveValue(
     "汇总入口",
   );
@@ -2177,7 +2180,7 @@ test("查找支持恢复筛选、正文 Esc 和首页高亮的阅读时间", asy
     url + "?source=home#find=" + encodeURIComponent("指定匹配内容"),
   );
   const highlighted = () =>
-    filter.evaluate(() => CSS.highlights.has("surge-find"));
+    filter.evaluate(() => CSS.highlights.has("viewer-find"));
   await expect.poll(highlighted).toBe(true);
   await page.mouse.move(310, 340);
   await page.mouse.wheel(0, 85);
@@ -2248,7 +2251,7 @@ test("本机筛选随续读恢复，临时直达不改进度，自检发现失�
       page.evaluate(() =>
         Object.keys(localStorage).some(
           (k) =>
-            k.startsWith("surge:reading:") &&
+            k.startsWith("workspace:v1:reading:") &&
             localStorage[k].includes("本机条件"),
         ),
       ),
@@ -2458,7 +2461,7 @@ test("续读先展开动态列表，再恢复搜索词和匹配页码", async ({
       page.evaluate(() =>
         Object.keys(localStorage).some(
           (k) =>
-            k.startsWith("surge:reading:") &&
+            k.startsWith("workspace:v1:reading:") &&
             localStorage[k].includes("样本编号") &&
             JSON.parse(JSON.parse(localStorage[k]).state).widgets?.page === "2",
         ),
@@ -2490,7 +2493,7 @@ test("分享定位优先保留阅读区内的稳定条目，搜索词只留在�
     .poll(() =>
       page.evaluate(() =>
         Object.keys(localStorage).some((k) => {
-          if (!k.startsWith("surge:reading:")) return false;
+          if (!k.startsWith("workspace:v1:reading:")) return false;
           const pos = JSON.parse(localStorage[k]);
           return (
             pos.searches?.includes("本机搜索") &&

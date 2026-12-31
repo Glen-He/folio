@@ -122,7 +122,7 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
   expect(await report.locator("body").evaluate(() => window.innerHeight)).toBe(
     Math.round(frameBox!.height),
   );
-  const reportHeader = report.locator("[data-surge-report-header]");
+  const reportHeader = report.locator("[data-viewer-header]");
   await expect
     .poll(() =>
       reportHeader.evaluate(
@@ -143,7 +143,7 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
   expect(
     await report.locator("body").evaluate(() => {
       try {
-        localStorage.setItem("surge", "blocked");
+        localStorage.setItem("sandbox-probe", "blocked");
         return false;
       } catch {
         return true;
@@ -154,7 +154,7 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
   await report.locator("body").evaluate(() => {
     window.parent.postMessage(
       {
-        __surgeReportPdf: {
+        __reportV1Pdf: {
           action: "preview",
           url: "./paper.pdf",
           bridgeToken: "forged",

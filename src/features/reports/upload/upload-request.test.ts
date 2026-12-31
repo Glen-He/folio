@@ -1,3 +1,6 @@
+import { dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { UPLOAD_STAGING_DIR } from "@/features/reports/storage/report-storage";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/reports/upload/upload-gate", () => ({
@@ -26,8 +29,12 @@ describe("readUploadForm", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.file?.size).toBe(19);
+    const staging = dirname(result.value.file!.path);
+    expect(dirname(staging)).toBe(UPLOAD_STAGING_DIR);
+    expect(existsSync(staging)).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await result.value.cleanup();
+    expect(existsSync(staging)).toBe(false);
     expect(release).toHaveBeenCalledOnce();
   });
 
@@ -67,7 +74,7 @@ describe("readUploadForm", () => {
 
   it("解析有效 multipart 表单", async () => {
     vi.mocked(tryAcquireUploadLease).mockClear();
-    const boundary = "surge-test-boundary";
+    const boundary = "multipart-test-boundary";
     const body = [
       `--${boundary}`,
       'Content-Disposition: form-data; name="title"',

@@ -39,8 +39,8 @@ export type EmailRenderResult = {
 
 /** CID 名称：HTML src 与附件 Content-ID 一一对应 */
 const MAIL_CID = {
-  emailIcon: "mail-icon-email@surge",
-  clockIcon: "mail-icon-clock@surge",
+  emailIcon: "mail-icon-email@message.invalid",
+  clockIcon: "mail-icon-clock@message.invalid",
 } as const;
 
 /** 图标文件随部署存在于 public/mail/（git 跟踪）；缺失时模块加载即抛错

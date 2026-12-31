@@ -4,7 +4,7 @@ import {
   internalAuthHeaders,
 } from "@/infrastructure/auth/internal-auth-request";
 import { logger } from "@/infrastructure/logging/logger";
-import { internalAuthProof } from "@/infrastructure/security/internal-auth-proof";
+import { AUTH_PROOF_HEADER, internalAuthProof } from "@/infrastructure/security/internal-auth-proof";
 import { auth } from "@/features/auth/auth";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { destroyGuestUser } from "@/features/guest/guest-sandbox";
@@ -51,7 +51,7 @@ export async function endSession(input: {
 
   const headers = internalAuthHeaders(input.headers);
   headers.set(
-    "x-surge-end-session-proof",
+    AUTH_PROOF_HEADER.endSession,
     internalAuthProof("end-session", headers.get("cookie") ?? ""),
   );
   try {

@@ -29,7 +29,7 @@ describe("report-snapshot-zip 命名、冲突隔离与流式打包", () => {
   let tmpDir: string;
 
   beforeEach(async () => {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "surge-zip-stream-test-"));
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "zip-stream-test-"));
   });
 
   afterEach(async () => {
@@ -58,25 +58,25 @@ describe("report-snapshot-zip 命名、冲突隔离与流式打包", () => {
     expect(pureCjk).toContain('filename="report_v4.zip"');
   });
 
-  it("平台清单使用 surge-snapshot.json，不与自带 manifest.json 撞名，同名时确定性回退", () => {
+  it("平台清单使用 report-snapshot.json，不与自带 manifest.json 撞名，同名时确定性回退", () => {
     expect(
       resolveSnapshotManifestEntry(new Set(["report.html", "manifest.json"]), "a3f9c21d"),
-    ).toBe("surge-snapshot.json");
+    ).toBe("report-snapshot.json");
     expect(
       resolveSnapshotManifestEntry(
-        new Set(["report.html", "surge-snapshot.json"]),
+        new Set(["report.html", "report-snapshot.json"]),
         "a3f9c21d",
       ),
-    ).toBe("surge-snapshot-a3f9c21d.json");
+    ).toBe("report-snapshot-a3f9c21d.json");
     expect(
       resolveSnapshotManifestEntry(
-        new Set(["report.html", "surge-snapshot.json", "surge-snapshot-a3f9c21d.json"]),
+        new Set(["report.html", "report-snapshot.json", "report-snapshot-a3f9c21d.json"]),
         "a3f9c21d",
       ),
-    ).toBe("surge-snapshot-a3f9c21d-2.json");
+    ).toBe("report-snapshot-a3f9c21d-2.json");
   });
 
-  it("打包单顶层目录、原样 report.html、保留自带 manifest.json 并写入 surge-snapshot.json，跳过符号链接", async () => {
+  it("打包单顶层目录、原样 report.html、保留自带 manifest.json 并写入 report-snapshot.json，跳过符号链接", async () => {
     await fs.mkdir(path.join(tmpDir, "assets"), { recursive: true });
     await fs.writeFile(
       path.join(tmpDir, "report.html"),
@@ -111,8 +111,8 @@ describe("report-snapshot-zip 命名、冲突隔离与流式打包", () => {
     expect(entryPaths).toEqual([
       "ActRIIB 首尾环肽两轮筛选结果_v2/assets/echarts.min.js",
       "ActRIIB 首尾环肽两轮筛选结果_v2/manifest.json",
+      "ActRIIB 首尾环肽两轮筛选结果_v2/report-snapshot.json",
       "ActRIIB 首尾环肽两轮筛选结果_v2/report.html",
-      "ActRIIB 首尾环肽两轮筛选结果_v2/surge-snapshot.json",
     ]);
 
     const userManifest = directory.files.find((f) => f.path.endsWith("/manifest.json"))!;
@@ -126,12 +126,13 @@ describe("report-snapshot-zip 命名、冲突隔离与流式打包", () => {
     );
 
     const snapshotEntry = directory.files.find((f) =>
-      f.path.endsWith("/surge-snapshot.json"),
+      f.path.endsWith("/report-snapshot.json"),
     )!;
     const snapshotMeta = JSON.parse(
       (await snapshotEntry.buffer()).toString("utf8"),
     );
     expect(snapshotMeta).toMatchObject({
+      schemaVersion: 1,
       title: "ActRIIB 首尾环肽两轮筛选结果",
       slug: "r_demo1234",
       version: 2,
@@ -163,8 +164,8 @@ describe("report-snapshot-zip 命名、冲突隔离与流式打包", () => {
     const directory = await unzipper.Open.buffer(zipBuffer);
     expect(directory.files.map((f) => f.path).sort()).toEqual([
       "在途下载测试_v1/data.bin",
+      "在途下载测试_v1/report-snapshot.json",
       "在途下载测试_v1/report.html",
-      "在途下载测试_v1/surge-snapshot.json",
     ]);
 
     // 流结束后延迟清理应自动删除旧目录

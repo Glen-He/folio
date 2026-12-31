@@ -8,7 +8,7 @@ import { ensureBetterAuthSchemaCompatible } from "@/infrastructure/auth/better-a
 import { ensureSchemaVersioned } from "@/infrastructure/database/migrations";
 import { serverEnv } from "@/infrastructure/environment/server";
 
-describe.skipIf(process.env.SURGE_DB_INTEGRATION !== "1")("真实注册与退出认证链路", () => {
+describe("真实注册与退出认证链路", () => {
   const email = `register-proof-${crypto.randomUUID()}@example.test`;
   const invalidInviteEmail = `register-bad-invite-${crypto.randomUUID()}@example.test`;
   let userId = "";

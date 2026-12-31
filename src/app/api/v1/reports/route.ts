@@ -7,7 +7,7 @@ import { readUploadForm } from "@/features/reports/upload/upload-request";
 import { uploadFailureResponse } from "@/features/reports/upload/upload-errors";
 
 // ── 开放 API：程序化上传 ──
-// 认证：Authorization: Bearer sgk_xxx（用户中心创建）
+// 认证：Authorization: Bearer pat_v1_xxx（用户中心创建）
 // 请求：multipart 表单，字段与网页上传一致
 //   title*(≤20 字) date*(YYYY-MM-DD) tag(≤6 字) tagColor(色板值)
 //   description(≤200 字) keywords(≤50 字) file*(HTML 或 zip，≤50 MB)

@@ -24,7 +24,7 @@ const current = [
 ];
 
 function request(items: unknown, baseItems: unknown) {
-  return new Request("https://surge.example/api/reports/reorder", {
+  return new Request("https://app.example/api/reports/reorder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ items, baseItems }),

@@ -21,7 +21,7 @@ vi.mock("@/features/guest/guest-sandbox", () => ({
 vi.mock("@/features/auth/guest/guest-identity", () => ({
   GUEST_TTL_MINUTES: 60,
   guestInternalProof: () => "guest-proof",
-  isGuestEmail: (email: string) => email.endsWith("@demo.surge"),
+  isGuestEmail: (email: string) => email.endsWith("@guest.invalid"),
 }));
 vi.mock("@/infrastructure/logging/logger", () => ({
   logger: {
@@ -34,9 +34,9 @@ vi.mock("@/infrastructure/logging/logger", () => ({
 import { POST } from "@/app/api/auth/guest-login/route";
 
 function request() {
-  return new Request("https://surge.example/api/auth/guest-login", {
+  return new Request("https://app.example/api/auth/guest-login", {
     method: "POST",
-    headers: { Origin: "https://surge.example" },
+    headers: { Origin: "https://app.example" },
   });
 }
 
@@ -46,7 +46,7 @@ describe("原子游客登录", () => {
     mocked.consumeRateLimit.mockResolvedValue({ allowed: true });
     mocked.authHandler.mockResolvedValue(
       Response.json(
-        { user: { id: "guest-1", email: "guest_1@demo.surge" } },
+        { user: { id: "guest-1", email: "guest_1@guest.invalid" } },
         {
           headers: {
             "Set-Cookie":

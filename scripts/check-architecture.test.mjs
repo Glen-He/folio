@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 const checker = fileURLToPath(new URL("./check-architecture.mjs", import.meta.url));
 function check(files) {
-  const root = mkdtempSync(path.join(tmpdir(), "surge-architecture-"));
+  const root = mkdtempSync(path.join(tmpdir(), "architecture-"));
   try {
     for (const [file, content] of Object.entries(files)) {
       const target = path.join(root, "src", file);

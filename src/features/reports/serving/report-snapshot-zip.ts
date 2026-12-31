@@ -9,12 +9,12 @@ import {
 
 // ── 汇报快照流式 ZIP 打包（分享链接 / 分享面板专用）──
 // 直接从不可变目录边读边压边输出（恒定低内存），并在根目录下写入平台保留清单
-// `surge-snapshot.json`（不与普通网页自带的 `manifest.json` 冲突）：
+// `report-snapshot.json`（不与普通网页自带的 `manifest.json` 冲突）：
 // - 顶层目录与下载文件名统一采用 `{当前最新标题}_v{version}`，解压不散落杂文件
 // - 目录内 `report.html` 为磁盘原文，不含平台 Shadow DOM / PDF 桥接脚本，双击即开
 // - 全程持有目录读租约，避免替换/删除并发清空旧目录；任何 yazl 异步读取错误均转交响应流
 
-export const SNAPSHOT_MANIFEST_FILENAME = "surge-snapshot.json";
+export const SNAPSHOT_MANIFEST_FILENAME = "report-snapshot.json";
 
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*\u0000-\u001f\u007f]+/g;
 const MAX_TITLE_CHARS = 80;
@@ -60,8 +60,8 @@ export function contentDispositionAttachment(
 
 /**
  * 为平台快照清单选择不与汇报原始文件冲突的根目录条目名：
- * 优先使用保留名 `surge-snapshot.json`；若原始包已包含同名文件（如用户解压后直接回传），
- * 确定性回退到 `surge-snapshot-<snapshotId>.json` 避免产生重复 ZIP 条目。
+ * 优先使用保留名 `report-snapshot.json`；若原始包已包含同名文件（如用户解压后直接回传），
+ * 确定性回退到 `report-snapshot-<snapshotId>.json` 避免产生重复 ZIP 条目。
  */
 export function resolveSnapshotManifestEntry(
   existingRelPaths: ReadonlySet<string>,
@@ -71,16 +71,17 @@ export function resolveSnapshotManifestEntry(
     return SNAPSHOT_MANIFEST_FILENAME;
   }
   const safeId = snapshotId.replace(/[^0-9a-f]/gi, "") || "meta";
-  let candidate = `surge-snapshot-${safeId}.json`;
+  let candidate = `report-snapshot-${safeId}.json`;
   let suffix = 2;
   while (existingRelPaths.has(candidate)) {
-    candidate = `surge-snapshot-${safeId}-${suffix}.json`;
+    candidate = `report-snapshot-${safeId}-${suffix}.json`;
     suffix += 1;
   }
   return candidate;
 }
 
 export type SnapshotManifest = {
+  schemaVersion: 1;
   title: string;
   slug: string;
   version: number;
@@ -127,6 +128,7 @@ export async function buildSnapshotZipStream(
     );
 
     const manifest: SnapshotManifest = {
+      schemaVersion: 1,
       title: input.title,
       slug: input.slug,
       version: input.versionNumber,

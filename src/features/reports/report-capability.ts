@@ -1,7 +1,7 @@
+import { deriveKey } from "@/infrastructure/security/derive-key";
 import {
   createHash,
   createHmac,
-  hkdfSync,
   randomBytes,
   timingSafeEqual,
 } from "crypto";
@@ -21,34 +21,18 @@ import { serverEnv } from "@/infrastructure/environment/server";
 // 撤销分享仅使这个来源失效，面板成员移除也不影响其他入口。
 // 失效统一返回 404，不泄露报告是否存在。
 //
-// v2 必须携带授权来源；旧格式直接失效，不保留兼容分支。
+// v3 必须携带授权来源；旧格式直接失效，不保留兼容分支。
 
 const CAP_TTL_SEC = 6 * 60 * 60; // 6h：资源集中在初始加载，无需长 TTL
 // 签发时间按小时取整：同一报告在同一时间窗内返回/重载时
 // 获得稳定 URL，浏览器才能复用已验证的私有资源缓存。实际寿命
 // 仍被限制在 5–6 小时，更换报告文件或撤销分享会改变内容或来源版本，不会命中旧资源。
 const CAP_BUCKET_SEC = 60 * 60;
-const VERSION = "v2";
+const VERSION = "v3";
 const SCOPE = "read";
 
-// 密钥隔离（key separation）：不与 Better Auth 会话签名共用同一密钥。
-// 从 BETTER_AUTH_SECRET 经 HKDF 派生独立子密钥（info 固定，同一主密钥
-// 可稳定派生）。缺少根密钥直接抛错，绝不落入固定开发密钥。
-let derivedKey: Buffer | null = null;
-
 function capKey(): Buffer {
-  if (derivedKey) return derivedKey;
-  // 该配置始终必需：缺失或过短由 serverEnv 校验抛错，绝不落入固定开发密钥。
-  derivedKey = Buffer.from(
-    hkdfSync(
-      "sha256",
-      serverEnv.BETTER_AUTH_SECRET,
-      "surge-report-capability",
-      "v1",
-      32,
-    ),
-  );
-  return derivedKey;
+  return deriveKey(serverEnv.BETTER_AUTH_SECRET, "report-capability:v3");
 }
 
 function capHmac(payload: string): string {
@@ -60,8 +44,8 @@ function capHmac(payload: string): string {
  * token 不进入上传 HTML 的可见数据，只用于认证 iframe 发出的平台操作消息。
  */
 export function reportBridgeToken(capability: string): string {
-  return createHmac("sha256", capKey())
-    .update(`report-bridge:${capability}`)
+  return createHmac("sha256", deriveKey(serverEnv.BETTER_AUTH_SECRET, "report-bridge:v1"))
+    .update(capability)
     .digest("base64url");
 }
 

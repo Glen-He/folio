@@ -1,8 +1,8 @@
+import { GUEST_EMAIL_DOMAIN } from "@/features/auth/guest/guest-domain";
 import { db } from "@/infrastructure/database/client";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import { logger } from "@/infrastructure/logging/logger";
 import {
-  GUEST_EMAIL_DOMAIN,
   guestOtpResponse,
   isGuestEmail,
 } from "@/features/auth/guest/guest-identity";

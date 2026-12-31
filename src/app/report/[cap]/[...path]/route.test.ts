@@ -34,9 +34,9 @@ describe("报告资源路由缓存", () => {
   let root: string;
 
   beforeEach(async () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example");
-    vi.stubEnv("REPORTS_ORIGIN", "https://surge.example");
-    root = await mkdtemp(path.join(os.tmpdir(), "surge-report-route-"));
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example");
+    vi.stubEnv("REPORTS_ORIGIN", "https://app.example");
+    root = await mkdtemp(path.join(os.tmpdir(), "report-route-"));
     mocked.reportRoot = root;
     mocked.displayMode = "frame";
     mocked.epoch = 0;
@@ -61,7 +61,7 @@ describe("报告资源路由缓存", () => {
     headers?: HeadersInit,
     search = "",
   ) {
-    return GET(new Request(`https://surge.example/report/${cap}/${segments.join("/")}${search}`, { headers }), {
+    return GET(new Request(`https://app.example/report/${cap}/${segments.join("/")}${search}`, { headers }), {
       params: Promise.resolve({ cap, path: segments }),
     });
   }
@@ -101,13 +101,13 @@ describe("报告资源路由缓存", () => {
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
     expect(response.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
     expect(response.headers.get("content-security-policy")).toContain(
-      "frame-ancestors https://surge.example",
+      "frame-ancestors https://app.example",
     );
     expect(response.headers.get("permissions-policy")).toContain("camera=()");
     const html = await response.text();
-    expect(html).not.toContain("__surgeReportHeight");
-    expect(html).toContain("__surgeReportHeaderReady");
-    expect(html).toContain("data-surge-report-header");
+    expect(html).not.toContain("__reportV1Height");
+    expect(html).toContain("__reportV1HeaderReady");
+    expect(html).toContain("data-viewer-header");
   });
 
   it("网页发布返回原始入口，同时保留内容域隔离与 capability 撤销", async () => {
@@ -120,7 +120,7 @@ describe("报告资源路由缓存", () => {
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
     expect(response.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
     expect(response.headers.get("content-security-policy")).not.toContain("allow-same-origin");
-    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors https://surge.example");
+    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors https://app.example");
     mocked.epoch = 1;
     expect((await request(cap, ["report.html"])).status).toBe(404);
   });
@@ -136,8 +136,8 @@ describe("报告资源路由缓存", () => {
     const cap = issueCapability("report-id", "rev-1", 0, { kind: "owner" });
     const entry = await request(cap, ["report.html"]);
     const csp = entry.headers.get("content-security-policy")!;
-    expect(csp).toMatch(/connect-src https:\/\/surge\.example\/report\/[^;]+\//);
-    expect(csp).toMatch(/frame-src https:\/\/surge\.example\/report\/[^;]+\//);
+    expect(csp).toMatch(/connect-src https:\/\/app\.example\/report\/[^;]+\//);
+    expect(csp).toMatch(/frame-src https:\/\/app\.example\/report\/[^;]+\//);
     expect(csp).not.toMatch(/(?:^|[ ;])https:(?:[ ;]|$)/);
     expect(csp).toContain("form-action 'none'");
 
@@ -147,7 +147,7 @@ describe("报告资源路由缓存", () => {
   });
 
   it("拒绝从主站 origin 直接读取 capability 资源", async () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example");
     const cap = issueCapability("report-id", "rev-1", 0, { kind: "owner" });
     const response = await request(cap, ["report.html"]);
@@ -167,7 +167,7 @@ describe("报告资源路由缓存", () => {
       cap,
       ["paper.pdf"],
       { "Sec-Fetch-Dest": "iframe" },
-      "?__surge_download=1",
+      "?__pdf_download_v1=1",
     );
     expect(download.headers.get("content-disposition")).toBe("attachment");
     await download.body?.cancel();

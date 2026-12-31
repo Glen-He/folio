@@ -14,7 +14,7 @@ describe("report-snapshot 指纹与平台资源校验", () => {
   let tmpDir: string;
 
   beforeEach(async () => {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "surge-snapshot-test-"));
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "snapshot-test-"));
   });
 
   afterEach(async () => {

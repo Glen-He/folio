@@ -4,7 +4,6 @@ import path from "node:path";
 import yazl from "yazl";
 
 const mocked = vi.hoisted(() => {
-  process.env.REPORTS_DATA_DIR = "/tmp/surge-report-upload-atomic-tests";
   return {
     query: vi.fn(),
   };

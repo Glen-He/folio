@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { APP_FULL_NAME } from "@/shared/brand";
 import { PageHeader } from "@/shared/ui/page-header";
 import { QuickLook } from "./quick-look";
 import { Toolbar, ReportList } from "./report-center";
@@ -32,7 +33,7 @@ export function ReportBoard({
   const [pending, setPending] = useState(false);
   const [body, setBody] = useState<Results | null>(null);
   const [retry, setRetry] = useState(0);
-  const key = "surge:home:" + account;
+  const key = "workspace:v1:home:" + account;
   const [restore, setRestore] = useState<number | null>(null);
   const total = reports.filter((r) => r.openReviewCount).length;
   useLayoutEffect(() => {
@@ -132,7 +133,7 @@ export function ReportBoard({
   return (
     <>
       <PageHeader
-        title="工作汇报系统"
+        title={APP_FULL_NAME}
         actions={actions}
         meta={
           <div className="mt-2 flex items-center gap-1 type-body tabular-nums text-[var(--text-secondary)]">

@@ -1,3 +1,5 @@
+import { GUEST_EMAIL_DOMAIN } from "@/features/auth/guest/guest-domain";
+import { APP_NAME } from "@/shared/brand";
 import { clientIpOptions } from "@/infrastructure/security/client-ip";
 import { randomUUID } from "crypto";
 import { betterAuth } from "better-auth";
@@ -7,12 +9,13 @@ import { loginOtpEmail, resetPasswordEmail } from "./auth-emails";
 import { authRequestPolicy } from "./auth-request-policy";
 import { transporter } from "@/infrastructure/email/client";
 import { recordOtpSent } from "./otp-rate-limit";
-import { GUEST_EMAIL_DOMAIN, isGuestEmail } from "./guest/guest-identity";
+import { isGuestEmail } from "./guest/guest-identity";
 import { createAuthDatabasePool } from "@/infrastructure/auth/auth-database";
 import { serverEnv } from "@/infrastructure/environment/server";
 import { OTP_CODE_LENGTH, OTP_TTL_SECONDS } from "./otp-code";
 
 export const auth = betterAuth({
+  appName: APP_NAME,
   // 官方建议：生产环境显式配置 baseURL（读 BETTER_AUTH_URL），
   // 不依赖请求头推断，避免反代场景下 origin/cookie 属性误判
   baseURL: serverEnv.BETTER_AUTH_URL,

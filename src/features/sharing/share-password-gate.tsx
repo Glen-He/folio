@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { APP_FULL_NAME } from "@/shared/brand";
 import { useAutoSharePasscode } from "@/features/sharing/use-auto-share-passcode";
 import { IconLock } from "@/shared/ui/icons";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
@@ -106,7 +107,7 @@ export function SharePasswordGate({
           {loading ? "验证中…" : config.action}
         </button>
         <p className="mt-5 text-center type-caption text-[var(--text-secondary)]">
-          来自 SURGE 工作汇报系统的分享
+          来自 {APP_FULL_NAME} 的分享
         </p>
       </div>
     </main>

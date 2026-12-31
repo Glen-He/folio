@@ -24,7 +24,7 @@ export function useReviewUnread(
   selected: string | null,
 ) {
   const key = review
-    ? "surge:review-read:" + (owner ? "owner" : "reviewer") + ":" + review.id
+    ? "workspace:v1:review-read:" + (owner ? "owner" : "reviewer") + ":" + review.id
     : "";
   const [read, setRead] = useState<{
     key: string;

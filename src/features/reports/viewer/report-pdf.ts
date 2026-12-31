@@ -1,5 +1,4 @@
-export const REPORT_PDF_MESSAGE_KEY = "__surgeReportPdf";
-export const REPORT_PDF_DOWNLOAD_PARAM = "__surge_download";
+export const REPORT_PDF_DOWNLOAD_PARAM = "__pdf_download_v1";
 
 type ReportPdfAction = "preview" | "download";
 

@@ -238,16 +238,10 @@ export const environmentSchema = {
   },
 
   /* ── 测试执行控制（不进 .env.example / 生产）── */
-  SURGE_DB_INTEGRATION: {
+  TEST_DATABASE_URL: {
     kind: "test",
     required: "optional",
-    enum: ["0", "1"],
-    note: "为 1 时运行 PostgreSQL 集成测试",
-  },
-  SURGE_TEST_REPORTS_DATA_DIR: {
-    kind: "test",
-    required: "optional",
-    note: "单元与数据库集成测试的隔离报告目录",
+    note: "PostgreSQL 集成测试专用隔离库",
   },
   E2E_PORT: {
     kind: "test",

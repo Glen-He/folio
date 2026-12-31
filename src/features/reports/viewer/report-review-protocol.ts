@@ -7,9 +7,6 @@
  * - 所有上行消息均经 bridgeToken 与 e.source 双重校验，且锚点 payload 在服务端与父页均做白名单结构校验。
  */
 
-export const REPORT_REVIEW_EVENT_KEY = "__surgeReportReviewEvent";
-export const REPORT_REVIEW_CMD_KEY = "__surgeReportReviewCmd";
-
 /** 沙箱内的批注只接收平台设计角色，不继承上传文档的外观。 */
 export const REVIEW_THEME_ROLES = [
   "surface",

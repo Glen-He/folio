@@ -2,7 +2,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { db } from "@/infrastructure/database/client";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import { clientIp } from "@/infrastructure/security/client-ip";
-import { verifyInternalAuthProof } from "@/infrastructure/security/internal-auth-proof";
+import { AUTH_PROOF_HEADER, verifyInternalAuthProof } from "@/infrastructure/security/internal-auth-proof";
 import { verifyPasswordLoginInternalProof } from "./auth-attempts";
 import { isGuestEmail, verifyGuestInternalProof } from "./guest/guest-identity";
 import { checkOtpRateLimit } from "./otp-rate-limit";
@@ -32,7 +32,7 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
     !verifyInternalAuthProof(
       "set-password",
       ctx.headers?.get("cookie") ?? "",
-      ctx.headers?.get("x-surge-set-password-proof"),
+      ctx.headers?.get(AUTH_PROOF_HEADER.setPassword),
     )
   ) {
     throw new APIError("FORBIDDEN", {
@@ -44,7 +44,7 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
     !verifyInternalAuthProof(
       "end-session",
       ctx.headers?.get("cookie") ?? "",
-      ctx.headers?.get("x-surge-end-session-proof"),
+      ctx.headers?.get(AUTH_PROOF_HEADER.endSession),
     )
   ) {
     throw new APIError("FORBIDDEN", {
@@ -60,7 +60,7 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
       !email ||
       !verifyPasswordLoginInternalProof(
         email,
-        ctx.headers?.get("x-surge-password-login-proof"),
+        ctx.headers?.get(AUTH_PROOF_HEADER.passwordLogin),
       )
     ) {
       throw new APIError("FORBIDDEN", {
@@ -70,7 +70,7 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
   }
   if (
     ctx.path === "/sign-in/anonymous" &&
-    !verifyGuestInternalProof(ctx.headers?.get("x-surge-guest-proof"))
+    !verifyGuestInternalProof(ctx.headers?.get(AUTH_PROOF_HEADER.guest))
   ) {
     throw new APIError("FORBIDDEN", {
       message: "请使用游客登录入口",
@@ -101,7 +101,7 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
       isGuestEmail(email) ||
       !verifyRegistrationInternalProof(
         email,
-        ctx.headers?.get("x-surge-registration-proof"),
+        ctx.headers?.get(AUTH_PROOF_HEADER.registration),
         registrationOperation,
       )
     ) {

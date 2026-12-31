@@ -156,7 +156,7 @@ describe("SMTP MIME 结构", () => {
     attachments: readonly object[];
   }): Promise<string> {
     const info = await transport.sendMail({
-      from: "noreply@surge.test",
+      from: "noreply@example.test",
       to: "user@example.test",
       subject: result.subject,
       text: result.text,
@@ -179,8 +179,8 @@ describe("SMTP MIME 结构", () => {
     expect(raw).toContain("multipart/related");
     expect(raw).toContain("multipart/alternative");
     expect(raw).toContain("Content-Type: image/png");
-    expect(raw).toContain("Content-ID: <mail-icon-email@surge>");
-    expect(raw).toContain("Content-ID: <mail-icon-clock@surge>");
+    expect(raw).toContain("Content-ID: <mail-icon-email@message.invalid>");
+    expect(raw).toContain("Content-ID: <mail-icon-clock@message.invalid>");
     expect(raw).toContain("Content-Disposition: inline");
   });
 });

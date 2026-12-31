@@ -15,7 +15,7 @@ import {
 
 // 分享设置的写入路径（暂停 / 有效期 / 提取码）与公开读取的 fail closed 行为，
 // 需要真实数据库（access_epoch 递增、disabled_at 生效都在 SQL 层）。
-describe.skipIf(process.env.SURGE_DB_INTEGRATION !== "1")("分享设置", () => {
+describe("分享设置", () => {
   let userId = "";
   const slug = `r_${crypto.randomUUID().slice(0, 8)}`;
 

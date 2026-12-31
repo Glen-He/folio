@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { APP_FULL_NAME } from "@/shared/brand";
 import {
   passwordLoginAction,
   type PasswordLoginState,
@@ -264,7 +265,7 @@ export function AuthPageClient({
           <aside className="auth-brand">
             <div className="auth-brand-logo">
               <span className="auth-brand-dot" aria-hidden />
-              工作汇报系统
+              {APP_FULL_NAME}
             </div>
             <h2 className="auth-brand-title">
               让工作记录更清晰，

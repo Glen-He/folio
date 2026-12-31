@@ -26,8 +26,10 @@ process.env.BETTER_AUTH_URL = baseURL;
 // 同一测试进程的两个 loopback host 模拟生产主站域和独立内容域。
 process.env.REPORTS_ORIGIN = reportsURL;
 process.env.TRUSTED_PROXIES = "127.0.0.1,::1";
-process.env.REPORTS_DATA_DIR =
-  process.env.E2E_REPORTS_DATA_DIR ?? "/tmp/surge-e2e-reports";
+if (!process.env.E2E_REPORTS_DATA_DIR?.trim()) {
+  throw new Error("E2E_REPORTS_DATA_DIR must point to an isolated directory");
+}
+process.env.REPORTS_DATA_DIR = process.env.E2E_REPORTS_DATA_DIR;
 process.env.SHARE_SECRET = "e2e-share-secret-at-least-32-characters";
 process.env.SHARE_TOKEN_ENCRYPTION_KEY =
   "e2e-share-token-encryption-key-at-least-32-characters";

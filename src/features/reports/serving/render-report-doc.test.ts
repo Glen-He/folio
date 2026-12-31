@@ -21,7 +21,7 @@ describe("reportDocCsp", () => {
   it("包含沙箱且只允许 capability 资源、数据、媒体与 Worker", () => {
     const csp = reportDocCsp(
       "https://reports.example/report/CAP123",
-      "https://surge.example",
+      "https://app.example",
     );
     expect(csp).toContain(
       "sandbox allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals",
@@ -44,7 +44,7 @@ describe("reportDocCsp", () => {
     expect(csp).not.toContain("img-src https://reports.example ");
     expect(csp).toContain("img-src https://reports.example/report/CAP123/ data: blob:");
     expect(csp).toContain("frame-src https://reports.example/report/CAP123/");
-    expect(csp).toContain("frame-ancestors https://surge.example");
+    expect(csp).toContain("frame-ancestors https://app.example");
     expect(csp).toContain("form-action 'none'");
     expect(csp).not.toMatch(/(?:^|[ ;])https:(?:[ ;]|$)/);
   });
@@ -59,9 +59,9 @@ describe("报告内容域", () => {
 
   it("优先可信 Host + proto，并忽略 X-Forwarded-Host", () => {
     const req = new Request("http://x/", {
-      headers: { "host": "surge.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+      headers: { "host": "app.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
     });
-    expect(requestOrigin(req)).toBe("https://surge.example");
+    expect(requestOrigin(req)).toBe("https://app.example");
   });
 
   it("本地 host 缺省 proto 用 http", () => {
@@ -70,9 +70,9 @@ describe("报告内容域", () => {
   });
 
   it("生产内容域独立于主站并生成绝对 capability URL", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example/app");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example/app");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example");
-    expect(applicationOrigin()).toBe("https://surge.example");
+    expect(applicationOrigin()).toBe("https://app.example");
     expect(reportsOrigin()).toBe("https://reports.example");
     expect(reportDocumentUrl("CAP.123")).toBe(
       "https://reports.example/report/CAP.123/report.html",
@@ -83,7 +83,7 @@ describe("报告内容域", () => {
   });
 
   it("缺失 Host 时使用请求 URL，拒绝 X-Forwarded-Host 回退", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example/app");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example/app");
     const req = new Request("http://x/", {
       headers: { "x-forwarded-host": "evil.example" },
     });
@@ -101,7 +101,7 @@ describe("report capability", () => {
     const forged = Buffer.from(payload.replace("share.share-id.2", "owner.-.0")).toString("base64url") + "." + signature;
     expect(verifyCapability(forged)).toBeNull();
     const old = "v1.read.r-123.rev-abc.0.9999999999";
-    const key = Buffer.from(hkdfSync("sha256", process.env.BETTER_AUTH_SECRET!, "surge-report-capability", "v1", 32));
+    const key = Buffer.from(hkdfSync("sha256", process.env.BETTER_AUTH_SECRET!, "application-keys", "report-capability:v3", 32));
     const oldCap = Buffer.from(old).toString("base64url") + "." + createHmac("sha256", key).update(old).digest("base64url");
     expect(verifyCapability(oldCap)).toBeNull();
   });
@@ -169,8 +169,8 @@ describe("report capability", () => {
     const cap = issueCapability("r-123", "rev-abc", 5, { kind: "owner" });
     const dot = cap.indexOf(".");
     for (const payload of [
-      "v2.read.r-456.rev-abc.5.9999999999.owner.-.0",
-      "v2.read.r-123.rev-abc.6.9999999999.owner.-.0",
+      "v3.read.r-456.rev-abc.5.9999999999.owner.-.0",
+      "v3.read.r-123.rev-abc.6.9999999999.owner.-.0",
     ]) {
       const forged =
         Buffer.from(payload).toString("base64url") + cap.slice(dot);
@@ -241,29 +241,29 @@ describe("renderReportDoc", () => {
     const stylePos = out.indexOf("scrollbar-width:none");
     expect(stylePos).toBeGreaterThan(headPos);
     expect(stylePos).toBeLessThan(out.indexOf("</head>"));
-    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}html[data-surge-restoring] body,html[data-surge-restoring] body *{visibility:hidden!important}");
+    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}html[data-viewer-restoring] body,html[data-viewer-restoring] body *{visibility:hidden!important}");
     const restoreGateScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes("surge-resume"));
+      .find((body) => body.includes("viewer-resume-v1"));
     expect(restoreGateScript).toBeDefined();
     expect(() => new Script(restoreGateScript!)).not.toThrow();
-    expect(out.indexOf("surge-resume")).toBeLessThan(out.indexOf("</head>"));
-    expect(out).not.toContain("__surgeReportHeight");
-    expect(out).toContain("data-surge-report-header");
+    expect(out.indexOf("viewer-resume-v1")).toBeLessThan(out.indexOf("</head>"));
+    expect(out).not.toContain("__reportV1Height");
+    expect(out).toContain("data-viewer-header");
     const headerScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes("__surgeReportHeaderReady"));
+      .find((body) => body.includes("__reportV1HeaderReady"));
     expect(headerScript).toBeDefined();
     expect(() => new Script(headerScript!)).not.toThrow();
-    expect(out).toContain("__surgeReportHeaderAction");
+    expect(out).toContain("__reportV1HeaderAction");
     expect(out).toContain("event.isTrusted");
     expect(out).toContain("document.currentScript");
     expect(out).toContain("bridgeToken:bridgeToken");
     expect(out).toContain('action("download","下载",downloadTitle)');
 
     const reviewScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes("__surgeReportReviewEvent"));
+      .find((body) => body.includes("__reportV1ReviewEvent"));
     expect(reviewScript).toBeDefined();
     expect(() => new Script(reviewScript!)).not.toThrow();
-    expect(out).toContain("data-surge-review-layer");
+    expect(out).toContain("data-viewer-review-layer");
     expect(out).toContain('cmd.type==="scroll-top"');
     expect(out).toContain('cmd.type==="reveal-document"');
     expect(out).toContain("revealDocument()");
@@ -272,7 +272,7 @@ describe("renderReportDoc", () => {
   it("在报告脚本之前注入 PDF 桥接，拦截下载链接与 iframe 预览", () => {
     const marker = '<script id="report-script"></script>';
     const out = run(marker);
-    const bridgePos = out.indexOf("__surgeReportPdf");
+    const bridgePos = out.indexOf("__reportV1Pdf");
     expect(bridgePos).toBeGreaterThan(out.indexOf("<head>"));
     expect(bridgePos).toBeLessThan(out.indexOf(marker));
     expect(out).toContain('link.hasAttribute("download")');

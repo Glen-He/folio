@@ -1,3 +1,4 @@
+import { AUTH_PROOF_HEADER } from "@/infrastructure/security/internal-auth-proof";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import {
   internalAuthBaseUrl,
@@ -42,7 +43,7 @@ export async function sendRegistrationOtp(input: {
 
   const headers = internalAuthHeaders(input.headers);
   headers.set(
-    "x-surge-registration-proof",
+    AUTH_PROOF_HEADER.registration,
     registrationInternalProof(input.email, "send-otp"),
   );
   const response = await auth.handler(

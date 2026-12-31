@@ -18,7 +18,7 @@ describe("结构化日志脱敏", () => {
       "test",
       "failure",
       new Error(
-        "GET /share/SecretShareToken /board/BoardSecret/item/id https://reports.example/report/CapSecret/report.html for person@example.test from 203.0.113.8 with Bearer abc123",
+        "GET /share/SecretShareToken /board/BoardSecret/item/id https://reports.example/report/CapSecret/report.html for person@example.test from 203.0.113.8 pat_v1_sensitive-data_ with Bearer abc123",
       ),
     );
     const line = String(write.mock.calls[0]?.[0] ?? "");
@@ -28,6 +28,7 @@ describe("结构化日志脱敏", () => {
     expect(line).not.toContain("person@example.test");
     expect(line).not.toContain("203.0.113.8");
     expect(line).not.toContain("abc123");
+    expect(line).not.toContain("sensitive-data");
     expect(line).toContain("[redacted]");
     expect(line).toContain("fp:");
   });

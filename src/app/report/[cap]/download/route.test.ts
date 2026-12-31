@@ -3,7 +3,6 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 const mocked = vi.hoisted(() => {
-  process.env.REPORTS_DATA_DIR = "/tmp/surge-report-download-route-tests";
   return {
     authorize: vi.fn(),
     rateLimit: vi.fn(),
@@ -30,7 +29,7 @@ describe("GET /report/[cap]/download 分享快照下载路由", () => {
   const storageKey = "a_22222222222222222222222222222222";
 
   beforeEach(async () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example");
     mocked.authorize.mockReset();
     mocked.rateLimit.mockReset();
@@ -58,7 +57,7 @@ describe("GET /report/[cap]/download 分享快照下载路由", () => {
       id: "s-1",
       epoch: 0,
     });
-    const wrongOrigin = await GET(reportReq(shareCap, "https://surge.example"), {
+    const wrongOrigin = await GET(reportReq(shareCap, "https://app.example"), {
       params: Promise.resolve({ cap: shareCap }),
     });
     expect(wrongOrigin.status).toBe(404);

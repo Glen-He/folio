@@ -1,25 +1,17 @@
-import { createHash, hkdfSync } from "node:crypto";
+import { deriveKey } from "@/infrastructure/security/derive-key";
+import { createHash } from "node:crypto";
 import { serverEnv } from "@/infrastructure/environment/server";
 import {
   openSecret,
   sealSecret,
 } from "@/infrastructure/security/aes-gcm-envelope";
 
-function encryptionRoot(): string {
-  // 该配置始终必需：缺失或过短由 serverEnv 校验抛错。
-  return serverEnv.SHARE_TOKEN_ENCRYPTION_KEY;
-}
-
 function key(): Buffer {
-  return Buffer.from(
-    hkdfSync("sha256", encryptionRoot(), "surge-share-token-store", "v1", 32),
-  );
+  return deriveKey(serverEnv.SHARE_TOKEN_ENCRYPTION_KEY, "share-token:v2");
 }
 
 function passcodeKey(): Buffer {
-  return Buffer.from(
-    hkdfSync("sha256", encryptionRoot(), "surge-share-token-store", "v1-passcode", 32),
-  );
+  return deriveKey(serverEnv.SHARE_TOKEN_ENCRYPTION_KEY, "share-passcode:v2");
 }
 
 export function shareTokenHash(token: string): string {

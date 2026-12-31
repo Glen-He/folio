@@ -168,12 +168,12 @@ describe("review-export", () => {
     const receipt = formatReviewReceipt({
       reportTitle: "P15 候选筛选结果",
       reviewTitle: "陈明",
-      reviewUrl: "https://surge.example/share/abc12345?r=k9m2p7q4",
+      reviewUrl: "https://app.example/share/abc12345?r=k9m2p7q4",
       items: sampleItems,
     });
     expect(receipt).toContain("共 2 条批注，已解决 1 条，待处理 1 条");
     expect(receipt).toContain(
-      "https://surge.example/share/abc12345?r=k9m2p7q4",
+      "https://app.example/share/abc12345?r=k9m2p7q4",
     );
   });
 });

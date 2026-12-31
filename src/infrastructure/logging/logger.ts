@@ -1,4 +1,5 @@
-import { createHmac, hkdfSync } from "node:crypto";
+import { deriveKey } from "@/infrastructure/security/derive-key";
+import { createHmac } from "node:crypto";
 import { serverEnv, frameworkEnv } from "@/infrastructure/environment/server";
 
 // 轻量结构化日志（服务端）：单行 JSON 输出，带时间/级别/模块/上下文。
@@ -29,9 +30,7 @@ const isErr = (x: unknown): x is Error => x instanceof Error;
 
 function fingerprint(value: string): string {
   const root = serverEnv.LOG_REDACTION_SECRET ?? serverEnv.BETTER_AUTH_SECRET;
-  const key = Buffer.from(
-    hkdfSync("sha256", root, "surge-log-redaction", "v1", 32),
-  );
+  const key = deriveKey(root, "log-redaction:v1");
   return createHmac("sha256", key).update(value).digest("hex").slice(0, 12);
 }
 
@@ -39,7 +38,7 @@ function sanitizeText(value: string): string {
   return value
     .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
     .replace(/\b\d{10}\.[0-9a-f]{32}\.[0-9a-f]{64}\b/g, "[redacted]")
-    .replace(/\bsgk_[A-Za-z0-9_-]+\b/g, "sgk_[redacted]")
+    .replace(/\bpat_v\d+_[A-Za-z0-9_-]+/g, "[redacted]")
     .replace(
       /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
       (email) => `fp:${fingerprint(email.toLowerCase())}`,

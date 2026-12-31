@@ -6,7 +6,7 @@ describe("独立报告内容域代理边界", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("内容域只允许 /report/*", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.com");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example.net");
 
     const denied = proxy(new NextRequest("https://reports.example.net/api/health"));
@@ -20,9 +20,9 @@ describe("独立报告内容域代理边界", () => {
   });
 
   it("主站请求和同源本地开发不受影响", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.com");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example.net");
-    expect(proxy(new NextRequest("https://surge.example.com/home")).status).toBe(200);
+    expect(proxy(new NextRequest("https://app.example.com/home")).status).toBe(200);
 
     vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
     vi.stubEnv("REPORTS_ORIGIN", "http://localhost:3000");
@@ -40,9 +40,9 @@ describe("独立报告内容域代理边界", () => {
   });
 
   it("拒绝携带会话的跨站自定义写请求", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.com");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example.net");
-    const request = new NextRequest("https://surge.example.com/api/reports/x", {
+    const request = new NextRequest("https://app.example.com/api/reports/x", {
       method: "DELETE",
       headers: {
         origin: "https://evil.example",
@@ -54,19 +54,19 @@ describe("独立报告内容域代理边界", () => {
   });
 
   it("允许同源写请求并主页签发每请求 CSP nonce", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.com");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example.net");
-    const mutation = new NextRequest("https://surge.example.com/api/reports/x", {
+    const mutation = new NextRequest("https://app.example.com/api/reports/x", {
       method: "DELETE",
       headers: {
-        origin: "https://surge.example.com",
+        origin: "https://app.example.com",
         cookie: "better-auth.session_token=secret",
         "sec-fetch-site": "same-origin",
       },
     });
     expect(proxy(mutation).status).toBe(200);
 
-    const response = proxy(new NextRequest("https://surge.example.com/home"));
+    const response = proxy(new NextRequest("https://app.example.com/home"));
     const csp = response.headers.get("content-security-policy") ?? "";
     expect(csp).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
     expect(csp).toContain("frame-src https://reports.example.net");
@@ -85,10 +85,10 @@ describe("独立报告内容域代理边界", () => {
   });
 
   it("HSTS 只在配置为 HTTPS 的域名上下发", () => {
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.com");
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example.net");
     expect(
-      proxy(new NextRequest("https://surge.example.com/home")).headers.get(
+      proxy(new NextRequest("https://app.example.com/home")).headers.get(
         "strict-transport-security",
       ),
     ).toContain("max-age=");

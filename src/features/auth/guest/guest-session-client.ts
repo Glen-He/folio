@@ -1,6 +1,6 @@
-export const GUEST_WELCOME_KEY = "surge:guest-login-toast";
-export const GUEST_EXPIRY_KEY = "surge:guest-expires-at";
-export const GUEST_EXPIRY_EVENT = "surge:guest-expiry-changed";
+export const GUEST_WELCOME_KEY = "workspace:v1:guest-login-toast";
+export const GUEST_EXPIRY_KEY = "workspace:v1:guest-expires-at";
+export const GUEST_EXPIRY_EVENT = "guest:expiry-changed:v1";
 
 export function rememberGuestExpiry(expiresAt: string): void {
   try {

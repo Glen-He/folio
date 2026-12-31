@@ -36,7 +36,7 @@ import {
 import { ReportTouchSensor } from "@/features/report-management/board/report-touch-sensor";
 import type { ReportCardView as Report } from "@/features/reports/data/report-cards";
 
-const REPORT_REORDER_ERROR_KEY = "surge:report-reorder-error";
+const REPORT_REORDER_ERROR_KEY = "workspace:v1:report-reorder-error";
 const REPORT_MOTION_DURATION_MS = 260;
 const REPORT_MOTION_EASING = "cubic-bezier(0.25, 1, 0.5, 1)";
 

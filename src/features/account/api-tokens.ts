@@ -1,3 +1,4 @@
+import { API_TOKEN_PREFIX } from "@/features/account/api-token-format";
 import { createHash, randomBytes } from "crypto";
 import { db } from "@/infrastructure/database/client";
 import {
@@ -13,7 +14,7 @@ import { decryptApiToken, encryptApiToken } from "@/features/account/api-token-c
 // 用于程序化上传（/api/v1/*）：脚本/AI 无法走浏览器会话，
 // 以 Bearer 令牌认证。每用户仅一个有效令牌，账户页可再次查看明文。
 // 安全设计：
-// - 明文 sgk_ + 43 位 base64url（32 字节 CSPRNG，≈256bit 熵），不可枚举
+// - 明文 pat_v1_ + 43 位 base64url（32 字节 CSPRNG，≈256bit 熵），不可枚举
 // - token_lookup 用 SHA-256 指纹完成索引认证，不需要解密全表
 // - token_enc 用独立密钥 AES-256-GCM 加密，仅供令牌所有者回显
 // - 更换（rotate）立即失效旧值；撤销即时生效；游客禁止使用
@@ -28,7 +29,7 @@ function tokenLookup(token: string): string {
 
 export function generateApiToken(): string {
   // base64url 无 padding：32 字节 → 43 字符
-  return `sgk_${randomBytes(32).toString("base64url")}`;
+  return `${API_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
 }
 
 export type ApiTokenInfo = {
@@ -165,7 +166,9 @@ export type TokenAuthUser = { id: string; email: string };
 export function parseApiBearerToken(authHeader: string | null): string | null {
   const match = authHeader?.match(/^\s*([A-Za-z]+)[\t ]+(\S+)\s*$/);
   if (!match || match[1].toLowerCase() !== "bearer") return null;
-  return /^sgk_[A-Za-z0-9_-]{43}$/.test(match[2]) ? match[2] : null;
+  const token = match[2];
+  if (!token.startsWith(API_TOKEN_PREFIX)) return null;
+  return /^[A-Za-z0-9_-]{43}$/.test(token.slice(API_TOKEN_PREFIX.length)) ? token : null;
 }
 
 /**

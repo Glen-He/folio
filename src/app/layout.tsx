@@ -4,9 +4,10 @@ import { Toaster } from "sonner";
 import { GuestOtpModal } from "@/features/auth/guest/guest-otp-modal";
 import { GuestToasts } from "@/features/auth/guest/guest-toasts";
 import { connection } from "next/server";
+import { APP_FULL_NAME } from "@/shared/brand";
 
 export const metadata: Metadata = {
-  title: "工作汇报系统",
+  title: APP_FULL_NAME,
   description: "清晰记录工作进展，妥善留存每次汇报。",
 };
 

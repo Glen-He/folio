@@ -4,7 +4,7 @@ import { validateRuntimeEnvironment } from "@/infrastructure/environment/validat
 describe("生产内容域环境约束", () => {
   beforeEach(() => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("DATABASE_URL", "postgresql://user:pass@db/surge");
+    vi.stubEnv("DATABASE_URL", "postgresql://user:pass@db/test");
     vi.stubEnv("BETTER_AUTH_SECRET", "a".repeat(32));
     vi.stubEnv("API_TOKEN_ENCRYPTION_KEY", "t".repeat(32));
     vi.stubEnv("INVITE_CODE_SECRET", "i".repeat(32));
@@ -13,9 +13,9 @@ describe("生产内容域环境约束", () => {
     vi.stubEnv("MAINTENANCE_SECRET", "c".repeat(32));
     vi.stubEnv("SMTP_HOST", "smtp.example.com");
     vi.stubEnv("SMTP_PORT", "465");
-    vi.stubEnv("SMTP_USER", "surge@example.com");
+    vi.stubEnv("SMTP_USER", "mail@example.com");
     vi.stubEnv("SMTP_PASS", "secret");
-    vi.stubEnv("BETTER_AUTH_URL", "https://surge.example.com");
+    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.com");
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -24,7 +24,7 @@ describe("生产内容域环境约束", () => {
     vi.stubEnv("REPORTS_ORIGIN", "");
     expect(() => validateRuntimeEnvironment()).toThrow("REPORTS_ORIGIN");
 
-    vi.stubEnv("REPORTS_ORIGIN", "https://surge.example.com");
+    vi.stubEnv("REPORTS_ORIGIN", "https://app.example.com");
     expect(() => validateRuntimeEnvironment()).toThrow("distinct from the main site");
 
     vi.stubEnv("REPORTS_ORIGIN", "http://reports.example.net");

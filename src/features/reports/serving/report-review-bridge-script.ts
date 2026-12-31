@@ -1,3 +1,4 @@
+import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { reportThumbnailScript } from "./report-thumbnail-script";
 import { reportPreflightScript } from "./report-preflight-script";
 import { reportReadingScript } from "./report-reading-script";
@@ -6,8 +7,6 @@ import { resizeGripPath } from "@/shared/ui/icons";
 import {
   REVIEW_DISPLAY_COLORS,
   REVIEW_THEME_ROLES,
-  REPORT_REVIEW_CMD_KEY,
-  REPORT_REVIEW_EVENT_KEY,
 } from "@/features/reports/viewer/report-review-protocol";
 
 /**
@@ -20,8 +19,8 @@ import {
  * - 审阅面板关闭时立即隐藏宿主并清除捕获态，绝不拦截正文任何点击事件。
  */
 export function reportReviewBridgeScript(bridgeToken: string): string {
-  const evtKey = JSON.stringify(REPORT_REVIEW_EVENT_KEY);
-  const cmdKey = JSON.stringify(REPORT_REVIEW_CMD_KEY);
+  const evtKey = JSON.stringify(REPORT_MESSAGE.reviewEvent);
+  const cmdKey = JSON.stringify(REPORT_MESSAGE.reviewCommand);
   const tokenLit = JSON.stringify(bridgeToken);
 
   return `<script>(function(bridgeToken){
@@ -116,7 +115,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
   function isOwnNode(node){
     var el=node&&node.nodeType===1?node:node&&node.parentElement;
     if(!el)return false;
-    return Boolean(el.closest("[data-surge-review-layer],[data-surge-report-header]"));
+    return Boolean(el.closest("[data-viewer-review-layer],[data-viewer-header]"));
   }
 
   function clearCameraRestoreTimers(){
@@ -128,7 +127,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
   function ensureLayer(){
     if(host&&host.isConnected)return;
     host=document.createElement("div");
-    host.setAttribute("data-surge-review-layer","");
+    host.setAttribute("data-viewer-review-layer","");
     host.style.cssText="position:absolute!important;top:0!important;left:0!important;width:0!important;height:0!important;overflow:visible!important;pointer-events:none!important;z-index:2147483000!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;display:none;";
     root=host.attachShadow({mode:"open"});
     var style=document.createElement("style");
@@ -194,8 +193,8 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       ".inline-btn-save:hover:not(:disabled){background:var(--accent-hover)}"+
       ".inline-btn-save:disabled{background:var(--control-bg);color:var(--text-disabled);cursor:not-allowed}"+
       ".inline-btn-cancel:disabled{opacity:var(--disabled-opacity);cursor:not-allowed}"+
-      "@keyframes surgePulse{0%{transform:translate(-50%,-50%) scale(.75);opacity:.9}100%{transform:translate(-50%,-50%) scale(2.2);opacity:0}}"+
-      ".pulse-ring{position:absolute;width:34px;height:34px;border-radius:var(--radius-pill);border:3px solid var(--accent);pointer-events:none;animation:surgePulse .95s ease-out 2}";
+      "@keyframes reviewPulse{0%{transform:translate(-50%,-50%) scale(.75);opacity:.9}100%{transform:translate(-50%,-50%) scale(2.2);opacity:0}}"+
+      ".pulse-ring{position:absolute;width:34px;height:34px;border-radius:var(--radius-pill);border:3px solid var(--accent);pointer-events:none;animation:reviewPulse .95s ease-out 2}";
     root.appendChild(style);
 
     captureLayer=document.createElement("div");
@@ -592,7 +591,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
 
   /** 查找元素链路或容器内登记的 3Dmol GLViewer 实例。 */
   function find3DmolViewerForNode(el){
-    var reg=window.__surge3DmolRegistry;
+    var reg=window.__viewer3DmolRegistry;
     if(!reg||!el)return null;
     var cur=el.nodeType===1?el:el.parentElement;
     while(cur&&cur!==document.documentElement){
@@ -605,7 +604,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
 
   // 标识与序号均限于锚点所在区域，绝不跨卡猜测另一个视图。
   function viewerNodes(scope){
-    var reg=window.__surge3DmolRegistry;
+    var reg=window.__viewer3DmolRegistry;
     if(!scope||!reg)return [];
     return [scope].concat(Array.from(scope.querySelectorAll("div,canvas,section"))).filter(function(node){
       return reg.has(node);
@@ -732,7 +731,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
         }
       }
       // 切换模式可能重建画布，下一轮重新取实例，等待新模型完成默认取景。
-      var viewer=window.__surge3DmolRegistry.get(node);
+      var viewer=window.__viewer3DmolRegistry.get(node);
       if(!viewer||typeof viewer.setView!=="function")return false;
       try{
         viewer.setView(fp.cameraView.slice());

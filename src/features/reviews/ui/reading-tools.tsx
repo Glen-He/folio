@@ -104,7 +104,7 @@ function frameOffset(): { left: number; top: number } {
 }
 
 export function readingStorageKey(revisionId: string, owner: boolean): string {
-  return `surge:reading:${owner ? "" : "guest:"}${revisionId}`;
+  return `workspace:v1:reading:${owner ? "" : "guest:"}${revisionId}`;
 }
 
 export function savedReadingPosition(key: string): ReadingPosition | null {
@@ -351,7 +351,7 @@ export function ReadingTools({
   function setCursor(i: number) {
     selectMark(marks[i]?.markId);
   }
-  const marksKey = "surge:talk:" + revisionId;
+  const marksKey = "workspace:v1:talk:" + revisionId;
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       try {

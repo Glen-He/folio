@@ -128,7 +128,7 @@ function withItems(
   };
 }
 
-const REVIEW_SEEN_STORAGE_KEY = "surge:review-seen";
+const REVIEW_SEEN_STORAGE_KEY = "workspace:v1:review-seen";
 
 function readSeenMap(): Record<string, number> {
   try {
@@ -181,11 +181,11 @@ function writeReviewSeen(
 }
 
 function draftKeyForDetail(revisionId: string, code: string): string {
-  return `surge:review-draft:${revisionId}:${code}`;
+  return `workspace:v1:review-draft:${revisionId}:${code}`;
 }
 
 function draftKeyForNew(revisionId: string, title: string): string {
-  return `surge:review-draft:new:${revisionId}:${title}`;
+  return `workspace:v1:review-draft:new:${revisionId}:${title}`;
 }
 
 function readStoredDraft(key: string): {
@@ -427,14 +427,14 @@ export function ReportReviewViewer({
   const preferredOrder = useRef(initialQuery(isOwner).order);
   function storePref(key: string, value: string) {
     try {
-      localStorage.setItem("surge:review-pref:" + key, value);
+      localStorage.setItem("workspace:v1:review-pref:" + key, value);
     } catch {}
   }
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       try {
         const read = (key: string) =>
-          localStorage.getItem("surge:review-pref:" + key);
+          localStorage.getItem("workspace:v1:review-pref:" + key);
         const order = read("order"),
           chosen = read("color");
         if (order === "document" || order === "created") {

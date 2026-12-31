@@ -1,5 +1,5 @@
+import { GUEST_EMAIL_DOMAIN } from "@/features/auth/guest/guest-domain";
 import {
-  GUEST_EMAIL_DOMAIN,
   isGuestEmail,
 } from "@/features/auth/guest/guest-identity";
 import { logSecurity } from "@/features/security-audit/security-log";

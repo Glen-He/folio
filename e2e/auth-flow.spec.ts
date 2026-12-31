@@ -140,10 +140,10 @@ test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, tes
   ).toBeVisible();
   await page.getByRole("button", { name: "注册", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "当前未开放注册", exact: true }),
+    page.getByRole("button", { name: "当前暂未开放注册", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "当前未开放注册", exact: true }),
+    page.getByRole("button", { name: "当前暂未开放注册", exact: true }),
   ).toBeDisabled();
 
   await db.query(
@@ -584,7 +584,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
     expect(finalCorrection).toBeLessThanOrEqual(2);
     if (verifyHoverSuppression) {
       const cardGroup = source.locator(":scope > div").first();
-      const reportAction = source.getByText("查看汇报", { exact: true });
+      const reportAction = source.getByText("打开汇报", { exact: true });
       const editAction = source.locator('a[aria-label^="编辑 "]');
       await expect(source).toHaveAttribute(
         "data-report-hover-suppressed",
@@ -716,7 +716,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
 
   // 保存失败通知与游客提示使用完全相同的顶部通知外观。
   await page.evaluate(() => {
-    sessionStorage.setItem("surge:report-reorder-error", "1");
+    sessionStorage.setItem("workspace:v1:report-reorder-error", "1");
   });
   await page.reload();
   const saveErrorNotice = page.locator("[data-sonner-toast]");
@@ -1137,7 +1137,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await apiTokenRow.getByRole("button", { name: /创建|管理/ }).click();
   await page.getByRole("button", { name: "新建令牌" }).click();
   const apiTokenModal = page.locator(".security-modal");
-  const apiToken = apiTokenModal.locator("code").filter({ hasText: /^sgk_/ }).first();
+  const apiToken = apiTokenModal.locator("code").filter({ hasText: /^pat_v1_/ }).first();
   await expect(apiToken).toBeVisible();
   const apiTokenText = await apiToken.textContent();
   await page.getByRole("button", { name: "关闭" }).click();
@@ -1204,7 +1204,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await invitePage.goto(
     `${new URL(page.url()).origin}/#invite=${inviteCodeText}`,
   );
-  const lockedInvite = invitePage.getByLabel("邀请码（邀请链接已填写）");
+  const lockedInvite = invitePage.getByLabel("邀请码（已自动填入）");
   await expect(lockedInvite).toHaveValue(inviteCodeText ?? "");
   await expect(lockedInvite).toHaveAttribute("readonly", "");
   await inviteContext.close();
@@ -1214,7 +1214,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await embeddedReport.locator("body").evaluate(() => {
     window.parent.postMessage(
       {
-        __surgeReportHeaderAction: {
+        __reportV1HeaderAction: {
           bridgeToken: "forged",
           action: "share",
         },

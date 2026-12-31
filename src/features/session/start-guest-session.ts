@@ -1,3 +1,4 @@
+import { AUTH_PROOF_HEADER } from "@/infrastructure/security/internal-auth-proof";
 import { randomUUID } from "node:crypto";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import {
@@ -55,7 +56,7 @@ export async function startGuestSession(input: {
 
     stage = "anonymous-auth";
     const headers = internalAuthHeaders(input.headers);
-    headers.set("x-surge-guest-proof", guestInternalProof());
+    headers.set(AUTH_PROOF_HEADER.guest, guestInternalProof());
     const authResponse = await auth.handler(
       new Request(`${internalAuthBaseUrl(input.requestUrl)}/api/auth/sign-in/anonymous`, {
         method: "POST",

@@ -2,7 +2,6 @@ import { promises as fs } from "fs";
 import type { Dirent } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
-import { tmpdir } from "node:os";
 import { serverEnv } from "@/infrastructure/environment/server";
 import { db } from "@/infrastructure/database/client";
 import { logger } from "@/infrastructure/logging/logger";
@@ -13,6 +12,8 @@ import { logger } from "@/infrastructure/logging/logger";
 export const REPORT_DATA_DIR = path.resolve(
   /* turbopackIgnore: true */ serverEnv.REPORTS_DATA_DIR,
 );
+// 未解析完的上传只落在当前实例的数据卷内，避免跨实例扫描系统临时目录。
+export const UPLOAD_STAGING_DIR = path.join(REPORT_DATA_DIR, ".uploads");
 const REPORT_TRASH_DIR = path.join(REPORT_DATA_DIR, ".trash");
 export const REPORT_DEMO_TEMPLATES_DIR = path.join(
   process.cwd(),
@@ -402,6 +403,14 @@ export async function purgeOrphanedReportStorage(): Promise<{ removed: number }>
     if (!userEntry.isDirectory() || userEntry.name === ".trash") continue;
     const userId = userEntry.name;
     const userDir = userReportsDir(userId);
+    if (userDir === UPLOAD_STAGING_DIR) {
+      for (const entry of await fs.readdir(userDir, { withFileTypes: true })) {
+        if (entry.isDirectory() && await removeIfStale(path.join(userDir, entry.name), grace)) {
+          removed += 1;
+        }
+      }
+      continue;
+    }
     if (!knownUsers.has(userId)) {
       if (await removeIfStale(userDir, grace)) removed += 1;
       continue;
@@ -426,12 +435,6 @@ export async function purgeOrphanedReportStorage(): Promise<{ removed: number }>
       }
       if (await removeIfStale(full, grace)) removed += 1;
     }
-  }
-
-  const osEntries = await fs.readdir(tmpdir(), { withFileTypes: true });
-  for (const entry of osEntries) {
-    if (!entry.name.startsWith("surge-upload-")) continue;
-    if (await removeIfStale(path.join(tmpdir(), entry.name), grace)) removed += 1;
   }
 
   if (removed > 0) logger.info("storage", "orphaned storage purged", { removed });
