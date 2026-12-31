@@ -32,11 +32,11 @@ location / {
 
 这里覆盖客户端传入的转发头，不能直接透传伪造值。应用和 Better Auth 共用 XFF 解析规则：从右向左跳过 `TRUSTED_PROXIES` 中的可信代理，使用第一个非代理地址；无有效地址时进入共享限流桶。IPv4 映射地址统一为 IPv4，IPv6 按 /64 子网归一化。
 
-如果前面还有 CDN / 负载均衡，必须限制源站只接受这些可信入口，并按照该服务的真实来源机制配置代理：最外层清除伪造地址，后续可信节点追加其连接来源。`TRUSTED_PROXIES` 只填写实际代理 IP / CIDR，不得填写整个互联网地址范围。配置后通过实际请求确认限流识别的是客户端，不能机械套用单层示例覆盖为 CDN 的地址。
+如果前面还有 CDN / 负载均衡，必须限制源站只接受这些可信入口，并按照该服务的真实来源机制配置代理：最外层清除伪造地址，后续可信节点追加其连接来源。`TRUSTED_PROXIES` 只填写实际代理 IP / CIDR，不得填写整个互联网地址范围。配置后通过实际请求确认限流识别的是客户端，不要照搬单层示例，否则会把客户端地址覆写为 CDN 地址。
 
 ## 日志和维护
 
-分享 token、报告 capability、提取码以及密码重置参数均可能出现在 URL 中。应用日志脱敏不会替代理服务器脱敏；Nginx/CDN/APM 不应记录原始 URL、查询参数、Cookie、Authorization、请求体或内部认证 proof。可在 Nginx `http` 块定义仅记录方法、状态和耗时的日志格式：
+分享 token、报告 capability、提取码以及密码重置参数均可能出现在 URL 中。应用的日志脱敏不覆盖代理服务器；Nginx/CDN/APM 不应记录原始 URL、查询参数、Cookie、Authorization、请求体或内部认证 proof。可在 Nginx `http` 块定义仅记录方法、状态和耗时的日志格式：
 
 ```nginx
 log_format surge_safe '$request_method $status $body_bytes_sent $request_time';
@@ -45,9 +45,9 @@ access_log /var/log/nginx/surge-access.log surge_safe;
 
 同时检查错误日志和上游观测平台的采集配置，避免原始请求被另一路日志收集。数据库中的安全审计记录按 `SECURITY_LOG_RETENTION_DAYS` 清理，需限制访问并保护备份。
 
-应用启动后会自动运行维护调度器。需要从服务器定时任务主动触发时，可向 `POST /api/internal/maintenance` 发送请求，在 `Authorization: Bearer` 中提供 `MAINTENANCE_SECRET`。凭证由受限配置文件或服务管理器注入，不能写进 URL 或公开日志。该任务清理过期安全数据、过期账号和存储遗留内容；游客沙箱由进程内每 60 秒的独立调度器清理，不由外部维护接口触发。多实例共用数据库锁协调执行；本轮租约已被其他实例持有时接口返回 `{ok:true,skipped:true}`，不视为失败。不使用 GitHub Actions。
+应用启动后会自动运行维护调度器。需要从服务器定时任务主动触发时，可向 `POST /api/internal/maintenance` 发送请求，在 `Authorization: Bearer` 中提供 `MAINTENANCE_SECRET`。凭证由受限配置文件或服务管理器注入，不能写进 URL 或公开日志。该任务清理过期安全数据、过期账号和残留存储文件；游客沙箱由进程内每 60 秒的独立调度器清理，不由外部维护接口触发。多实例共用数据库锁协调执行；本轮租约已被其他实例持有时接口返回 `{ok:true,skipped:true}`，不视为失败。不使用 GitHub Actions。
 
-`GET /api/health` 可用于健康探测，公开整体状态、最近维护成功时间和存储可用性。维护失败、失联超过两个调度周期，或报告目录不可读写、剩余空间低于 `STORAGE_MIN_FREE_BYTES` 时返回 503；新实例在启动后 45 分钟内允许尚无首次成功记录。失败原因会写入服务端日志，响应体不暴露细节。
+`GET /api/health` 可用于健康探测，公开整体状态、最近维护成功时间和存储可用性。维护失败、失联超过两个调度周期，或报告目录不可读写、剩余空间低于 `STORAGE_MIN_FREE_BYTES` 时返回 503；新实例启动后 45 分钟内，即使尚未完成首次维护也不报错。失败原因会写入服务端日志，响应体不暴露细节。
 
 ## 升级与验证
 

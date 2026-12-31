@@ -1,6 +1,6 @@
 # 注释、日志、异常与文案规范
 
-适用范围：`src/**`、`scripts/**` 与项目方维护的共享脚本。核心原则：**四类信息严格分层，禁止混写**——注释给维护者（中文）、日志与内部异常给开发排查（英文）、用户文案给终端用户（中文、集中管理）。
+适用范围：`src/**`、`scripts/**` 与项目维护的共享脚本。核心原则是四类信息严格分层，禁止混写：注释面向维护者（中文），日志与内部异常面向开发排查（英文），用户文案面向终端用户（中文、集中管理）。
 
 ---
 
@@ -8,7 +8,7 @@
 
 - **[MUST]** 说明性注释使用中文；变量、类型、属性、函数、CSS 选择器、组件/库、协议字段等可检索技术标识保留英文原拼写（如 `Modal（弹窗）`、`step`、`pg_advisory_lock`），不机械翻译。
 - **[MUST]** 中文与英文、数字之间加一个半角空格（例：`最多创建 20 个分享面板`、`使用 pg_advisory_lock 串行化`）。
-- **[SHOULD]** 同一文件注释语言一致；只解释“为什么 / 边界条件 / 坑点”，不写复述代码的废话注释；导出 API 使用中文 JSDoc。
+- **[SHOULD]** 同一文件注释语言一致；只解释“为什么 / 边界条件 / 易错点”，不写重复代码含义的注释；导出 API 使用中文 JSDoc。
 - **[MAY]** 自动生成文件、构建产物与直接下载的第三方库（如 `echarts.min.js`、`3Dmol-min.js`）保持原样；确需补丁修改时仅给新增片段写中文注释。
 
 ---
@@ -17,7 +17,7 @@
 
 载体：`src/infrastructure/logging/logger.ts`。
 
-- **[MUST]** `message` 使用面向排查的英文短语（小写开头、简明描述事件，如 `"failed to rotate report storage pointer"`），`scope` 使用英文 `kebab-case`。
+- **[MUST]** `message` 使用便于排查的英文短语（小写开头、简明描述事件，如 `"failed to rotate report storage pointer"`），`scope` 使用英文 `kebab-case`。
 - **[MUST]** 业务参数（`userId`、`slug`、`token` 等）一律放入 `ctx` 对象，禁止拼接进 `message` 字符串；`message` 严禁出现面向用户的中文文案。
 
 ---
@@ -25,7 +25,7 @@
 ## 三、内部异常（英文 + 错误码）
 
 - **[MUST]** `throw new Error(...)` 与自定义异常类的 `message` 一律使用稳定英文信息；用户输入、路径、token、账号等动态参数放入强类型字段或日志 `ctx`，避免日志采集时泄漏敏感数据。
-- **[MUST]** 需要向用户展示失败原因的跨层业务异常，只携带稳定错误码 + 强类型 `params`（参考 `UploadError`、`ShareBoardError`），`message` 只写稳定英文码（如 `upload rejected: ZIP_FILE_COUNT`）；**严禁在异常对象里塞入中文文案或 HTTP 状态码**。
+- **[MUST]** 需要向用户展示失败原因的跨层业务异常，只携带稳定错误码 + 强类型 `params`（参考 `UploadError`、`ShareBoardError`），`message` 只写稳定英文码（如 `upload rejected: ZIP_FILE_COUNT`）；**严禁在异常对象里写入中文文案或 HTTP 状态码**。
 - **[MUST]** 错误码与 `params` 通过映射类型在 `tsc` 编译期绑定：需要参数的错误码漏传/错传须编译失败，无参错误码不得接收多余参数。
 
 ---
@@ -36,7 +36,7 @@
   1. **领域文案模块**（唯一文案源，如 `src/features/*/*-errors.ts`、`password-policy.ts`）：新增可复用领域提示一律收入对应文案模块，禁止散落在业务代码中。
   2. **API 边界层**：Route Handler 根据业务层返回的结构化错误码 + `params`，通过映射函数统一生成中文响应与 HTTP 状态；或 Better Auth 适配层（`auth-request-policy.ts`）的 `APIError`。
   3. **纯 UI / 单层校验返回值**：仅在不继续跨层流转时直接返回中文（如前端 JSX 文案、`passwordPolicyError`）；凡跨层校验（如 OTP、上传）必须返回结构化结果对象。
-- **[MUST] 客户端兜底文案同样收入领域文案模块**：请求未到达服务端（网络异常、响应体不可解析）时没有错误码可译，这类兜底中文必须由领域文案模块导出（如 `networkFailureCopy`），禁止在组件、页面或 `src/app/**` 里写死「网络异常…」「上传失败，请重试」等字符串。
+- **[MUST] 客户端兜底文案同样收入领域文案模块**：请求未到达服务端（网络异常、响应体不可解析）时没有错误码可译，这类兜底中文必须由领域文案模块导出（如 `networkFailureCopy`），禁止在组件、页面或 `src/app/**` 里硬编码「网络异常…」「上传失败，请重试」等字符串。
 - **[MUST] 客户端提交逻辑归属 feature**：表单装配（`FormData`）、`fetch` 调用与错误映射统一放在对应 feature 的客户端模块（如 `features/reports/upload/report-client.ts`），页面与表单组件只负责渲染、跳转与把结果文案交给 UI；`src/app/**` 不得出现 `fetch("/api/…")` 或提交逻辑。
 - **[SHOULD]** 中文界面微文案规范：中英文/数字间加 1 个空格；动作按钮明确动词与对象（如「保存修改」「撤销链接」），危险操作不使用模糊的「确定」。
 

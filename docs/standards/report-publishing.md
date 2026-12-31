@@ -32,7 +32,7 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 - **[MUST] 新建走 `POST`，更新走 `PATCH`**：
   - 新项目一律 `POST /api/v1/reports` 获取新 `slug`；**仅当明确更新同一既有项目时**才允许 `PATCH /api/v1/reports/{slug}`（PATCH 会无确认整体替换目标项目文件与元数据）。
   - 上传前必须先查本地台账 `workshop/upload.sqlite` 的 `reports` 表核对 `slug` 与路径归属（命令见第五节，按 `slug` 唯一约束防错）；禁止复用 `.local/deploy.env` 里残留的旧 slug 给其他报告做 PATCH。
-- **[MUST] 六字段一次填全，`<title>` 字面一致**：每次 POST/PATCH 必须随文件一次提交 `title`、`date`、`tag`、`tagColor`、`description`、`keywords`，禁止留空或套模板；`title` 与 HTML `<title>` 字面完全一致（平台硬上限 ≤ 20 等效中文字符，全角 1 / 半角 0.5；项目命名口径更严，必须大于 10、小于 16 权字，见第四节）。
+- **[MUST] 六字段一次填全，`<title>` 字面一致**：每次 POST/PATCH 必须随文件一次提交 `title`、`date`、`tag`、`tagColor`、`description`、`keywords`，禁止留空或套模板；`title` 与 HTML `<title>` 字面完全一致（平台硬上限 ≤ 20 计权长度，全角 1 / 半角 0.5；项目命名口径更严，必须大于 10、小于 16，见第四节）。
 
 | 字段 | 限制与约束 |
 |---|---|
@@ -53,7 +53,7 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 2. **判定动作**：新建走 `POST /api/v1/reports`，更新走 `PATCH`。**PATCH 前必须查本地台账（第五节）确认目标 slug 归属**——PATCH 没有确认机制，传错 slug 会直接覆盖线上另一个报告。
 3. 按第四节规则生成元数据，需要研究线信息时查第五节 `research_lines` 表。
 4. 上传。
-5. **验证两步**：报告 URL 返回 200 且内容正确；项目卡片标题/标签/颜色渲染无误。缺一不算传完。
+5. **验证两步**：报告 URL 返回 200 且内容正确；项目卡片标题/标签/颜色渲染无误。两项均通过才视为发布完成。
 6. **台账落库**：按第五节写入 `workshop/upload.sqlite`：更新 `reports` 当前元数据与快照信息，并追加 `publish_events` 事件记录；失败也要记（`result='failed'`，备注写原因与回滚）。
 
 ### 报告 HTML 脚本与离线数据加载规范
@@ -68,7 +68,7 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 
 ## 四、元数据生成规则
 
-**总原则：每个字段由下面的规则生成，不从已有报告模仿、不临场发挥。同一实体在任何报告里的表示必须字面一致。**
+**总原则：各字段须按以下规则编写，不得照搬旧报告或随意发挥。同一实体在任何报告里的表示必须字面一致。**
 
 ### 标题（大于 10、小于 16 字）
 
@@ -81,15 +81,15 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 
 ### 标签（2–6 字）与颜色
 
-标签标识**研究线**，不是报告类型。研究线 = 会持续产出多份报告的客观实体（一条肽、一个靶点体系、一套方法系）；判定方法：问「这个对象以后还会出后续报告吗」——会，就是研究线；只是分类词（综述 / 预研 / 复盘 / 阶段总结），不是。
+标签标识研究线（即会持续产出多份报告的具体对象，如某条肽、靶点体系或方法系列），而非「综述」「预研」「复盘」等报告类型。
 
-1. **[MUST] 先查台账 `research_lines`**：属于已有研究线 → 标签、颜色原样复用，一个字都不改（防同义词漂移）。
+1. **[MUST] 先查台账 `research_lines`**：属于已有研究线时，须原样沿用既有标签与颜色，避免命名不一致。
 2. **[MUST] 不属于任何已有线** → 新建：
    - 标签 = 研究线短名，优先取实体名（如肽名、靶点名），2–6 字；
    - 颜色 = 从未用色中取与已用色**区分度最大**的一个（色轮对角 > 邻近色相；色板见 `src/features/reports/tag-colors.ts`，共 7 色）；
    - **先在台账 `research_lines` 登记，再上传**。
 3. 颜色一经分配永久锁定；同一研究线的所有报告同标签同色（数据库联合外键强制）。
-4. 建新线永远比错分类好——禁止把报告硬归到不相关的研究线。
+4. 宁可新建研究线，也不得将报告强行归入无关研究线。
 5. 7 色用尽后：允许同色相降饱和复用，条件是肉眼仍可区分。
 
 ### 简介（60–100 字）
@@ -114,7 +114,7 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 - **[MUST] 唯一事实源为 `workshop/upload.sqlite`**：Mac 本地数据库，被 `.gitignore` 忽略、不参与两端同步，不生成 Markdown 只读视图。禁止另建 Markdown 台账，禁止手写与其并行的状态副本。
 - **[MUST] 结构与约束由数据库强制**：外键开启后写入；`reports.slug` 唯一，`reports(path)` 归属现行报告，`(tag, tag_color)` 联合外键引用 `research_lines(tag, color)`，色板、时间格式、动作与结果枚举均由 `CHECK` 约束。
 - **[MUST] 写入方式**：通过 `workshop/upload-ledger.py` 写入，或使用 `sqlite3` 直接执行带校验的 SQL；禁止绕过约束关闭外键批量手改。
-- **[MUST] 每次 POST / PATCH 都必须落库**：更新 `reports` 的六字段当前值，以及 API 返回的 `version` / `snapshot_id` / `content_sha256`；在 `publish_events` 追加事件（`at` 为 `YYYY-MM-DD HH:MM`，`action` 为 `POST` / `PATCH` / `SNAPSHOT`，`result` 为 `ok` / `failed`）。事件只记录本次操作事实与变化，不重复抄写未变六字段；要查当前元数据看 `reports`，历史元数据变更在 `action_detail` / `note` 中记述。`SNAPSHOT` 仅用于补记既有线上快照。历史旧记录已按此口径归一：仅保留能归属到现行报告的单报告线上事件，早期合并批量记录与无法规范化的条目已舍弃。
+- **[MUST] 每次 POST / PATCH 都必须落库**：更新 `reports` 的六字段当前值，以及 API 返回的 `version` / `snapshot_id` / `content_sha256`；在 `publish_events` 追加事件（`at` 为 `YYYY-MM-DD HH:MM`，`action` 为 `POST` / `PATCH` / `SNAPSHOT`，`result` 为 `ok` / `failed`）。事件只记录本次操作事实与变化，不重复抄写未变六字段；要查当前元数据看 `reports`，历史元数据变更在 `action_detail` / `note` 中记述。`SNAPSHOT` 仅用于补记既有线上快照。历史记录已按此口径整理：仅保留能归属到现行报告的单报告线上事件，早期合并批量记录与无法规范化的条目已舍弃。
 
 ### 数据库结构
 
@@ -188,7 +188,7 @@ sqlite3 workshop/upload.sqlite "SELECT at, action, action_detail, version, snaps
 python3 workshop/upload-ledger.py add-line --tag ActRII \
   --line 'ActRII 受体背景、多肽作用机制与环肽筛选（受体 A/B）' --color '#DBEAFE' --first-online 2026-11-06
 
-# 登记或更新报告当前元信息（六字段一次写全；新报告 POST 成功后带 v1 快照三件套）
+# 登记或更新报告当前元信息（六字段一次写全；新报告 POST 成功后附带 v1 的三项快照信息）
 python3 workshop/upload-ledger.py upsert-report --path 2026-12-07/report-01 --slug r_753b09e0 \
   --title '自有实验数据微调多肽模型调研' --tag 多肽模型 \
   --description '…' --keywords '多肽模型, 模型微调, 数据规模, 湿实验, 效果对照' \
@@ -202,7 +202,7 @@ python3 workshop/upload-ledger.py add --path 2026-12-07/report-01 --at '2026-12-
 # 失败事件也要记：--failed --note '原因与回滚'
 ```
 
-脚本内置校验：路径 / slug 格式、标签存在且 2–6 字、标题计权长度严格 `10 < 权重 < 16`、简介 ≤ 200、关键词 ≤ 50、`snapshot` 6–40 位小写十六进制、`sha` 64 位小写十六进制、`--version` / `--snapshot` / `--sha` 必须三件套同时提供。
+脚本内置校验：路径 / slug 格式、标签存在且 2–6 字、标题计权长度严格 `10 < 权重 < 16`、简介 ≤ 200、关键词 ≤ 50、`snapshot` 6–40 位小写十六进制、`sha` 64 位小写十六进制，`--version`、`--snapshot`、`--sha` 三个参数必须同时提供。
 
 ---
 
