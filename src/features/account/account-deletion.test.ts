@@ -3,25 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocked = vi.hoisted(() => ({
   query: vi.fn(),
   remove: vi.fn(async () => {}),
-  restore: vi.fn(async () => {}),
+  move: vi.fn(async () => ({ trashed: "data", manifest: "manifest" })),
 }));
 
 vi.mock("@/infrastructure/database/client", () => ({
   db: { query: vi.fn(), connect: vi.fn() },
   withStorageLocks: vi.fn(
-    async (_userId: string, fn: (client: { query: typeof mocked.query }) => unknown) =>
-      fn({ query: mocked.query }),
+    async (_userId: string, fn: (client: { query: typeof mocked.query; getTransactionStatus: () => string }) => unknown) =>
+      fn({ query: mocked.query, getTransactionStatus: () => "I" }),
   ),
 }));
 
 vi.mock("@/features/reports/storage/report-storage", () => ({
-  moveUserDirToTrash: vi.fn(async () => ({
-    original: "/reports/user-1",
-    trashed: "/reports/.trash/one.data",
-    manifest: "/reports/.trash/one.json",
-  })),
+  moveUserDirToTrash: mocked.move,
   removeTrashedDir: mocked.remove,
-  restoreTrashedDir: mocked.restore,
 }));
 
 import { deleteUserPermanently } from "@/features/account/account-deletion";
@@ -30,11 +25,12 @@ describe("账号物理删除", () => {
   beforeEach(() => {
     mocked.query.mockReset();
     mocked.remove.mockClear();
-    mocked.restore.mockClear();
+    mocked.move.mockClear();
   });
 
   it("在删除账号的同一事务中清除按邮箱保存的个人数据", async () => {
     mocked.query.mockImplementation(async (sql: string) => {
+      if (sql === "COMMIT" || sql === "ROLLBACK") return { command: sql };
       if (sql.includes("SELECT email FROM")) {
         return { rows: [{ email: "person@example.test" }], rowCount: 1 };
       }
@@ -52,17 +48,29 @@ describe("账号物理删除", () => {
     );
     expect(sql).toContain("COMMIT");
     expect(mocked.remove).toHaveBeenCalledOnce();
-    expect(mocked.restore).not.toHaveBeenCalled();
+    expect(mocked.move).toHaveBeenCalledOnce();
   });
 
-  it("删除资格已失效时回滚并恢复用户目录", async () => {
+  it("删除资格已失效时不移动用户目录", async () => {
     mocked.query.mockImplementation(async (sql: string) => {
+      if (sql === "COMMIT" || sql === "ROLLBACK") return { command: sql };
       if (sql.includes("SELECT email FROM")) return { rows: [], rowCount: 0 };
       return { rows: [], rowCount: 0 };
     });
 
     await expect(deleteUserPermanently("user-1", "account")).resolves.toBe(false);
-    expect(mocked.restore).toHaveBeenCalledOnce();
+    expect(mocked.move).not.toHaveBeenCalled();
+    expect(mocked.remove).not.toHaveBeenCalled();
+  });
+
+  it("提交应答丢失时保留清单和数据，交由后台核对", async () => {
+    mocked.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("SELECT email FROM")) return { rows: [{ email: "guest@example.test" }] };
+      if (sql === "COMMIT") throw new Error("connection lost");
+      return { rowCount: 1 };
+    });
+    await expect(deleteUserPermanently("user-1", "guest")).rejects.toThrow("connection lost");
+    expect(mocked.move).toHaveBeenCalledOnce();
     expect(mocked.remove).not.toHaveBeenCalled();
   });
 });

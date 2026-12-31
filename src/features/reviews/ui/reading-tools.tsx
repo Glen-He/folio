@@ -39,6 +39,7 @@ import {
   useState,
   type Ref,
 } from "react";
+import { isReadingPosition } from "@/features/reports/viewer/report-review-protocol";
 import type {
   PresentationRect,
   ProjectReport,
@@ -108,30 +109,10 @@ function readingStorageKey(revisionId: string, owner: boolean): string {
 }
 
 function savedReadingPosition(key: string): ReadingPosition | null {
-  if (location.hash || new URLSearchParams(location.search).has("at"))
-    return null;
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(key) ?? "null",
-    ) as ReadingPosition | null;
-    if (
-      saved &&
-      Number.isSafeInteger(saved.y) &&
-      (saved.y > 0 ||
-        (saved.y === 0 &&
-          Array.isArray(saved.searches) &&
-          saved.searches.some(Boolean))) &&
-      saved.y < 1e7 &&
-      Number.isSafeInteger(saved.sectionIndex) &&
-      saved.sectionIndex >= 0 &&
-      saved.sectionIndex < 10000 &&
-      Number.isSafeInteger(saved.offset) &&
-      Math.abs(saved.offset) < 1e7 &&
-      (saved.state === undefined ||
-        (typeof saved.state === "string" && saved.state.length <= 2400))
-    ) {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (isReadingPosition(saved) && (saved.y > 0 || saved.searches?.some(Boolean)))
       return saved;
-    }
   } catch {
     /* 禁用存储或进度损坏时从篇首阅读。 */
   }
@@ -147,7 +128,7 @@ export function ReadingTools({
   view,
   index,
   back,
-  skipResume,
+  reviewEntry,
   reviewOpen = false,
   onToggleReview,
   send,
@@ -160,14 +141,14 @@ export function ReadingTools({
   view: "read" | "browse" | "review";
   index: number;
   back: boolean;
-  skipResume: boolean;
+  reviewEntry: boolean;
   reviewOpen?: boolean;
   onToggleReview?: () => void;
   send: (cmd: ReviewParentCommand) => void;
 }) {
   const reviewing = view === "review";
   // 直达只供临时核对，包含后续自动滚动和试探性浏览。
-  const temporary = useRef(skipResume);
+  const temporary = useRef(reviewEntry);
   const [checking, setChecking] = useState(false);
   const [passed, setPassed] = useState(false);
   useEffect(() => {
@@ -263,23 +244,8 @@ export function ReadingTools({
   }, []);
 
   const latest = useRef<ReadingPosition | null>(null);
-  const resume = useRef<{ position: ReadingPosition; sent: boolean } | null>(
-    null,
-  );
-  useLayoutEffect(() => {
-    const position =
-      !skipResume && !latest.current && savedReadingPosition(storageKey);
-    if (!position) return;
-    resume.current = { position, sent: false };
-    // 超时只放弃本次续读，不等待迟到的消息，也不阻塞正文和导航。
-    const timeout = window.setTimeout(() => {
-      resume.current = null;
-    }, 4000);
-    return () => {
-      window.clearTimeout(timeout);
-      resume.current = null;
-    };
-  }, [storageKey, skipResume]);
+  // 保留进入本页时的进度。当前滚动只更新下次打开的记录。
+  const [lastPosition, setLastPosition] = useState<ReadingPosition | null>(null);
   const [filtersChanged, setFiltersChanged] = useState(false);
   const [finding, setFinding] = useState(false);
   const [count, setCount] = useState("");
@@ -344,26 +310,23 @@ export function ReadingTools({
     selectMark(marks[i]?.markId);
   }
   const marksKey = "workspace:v1:talk:" + revisionId;
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      try {
-        const saved = JSON.parse(localStorage.getItem(marksKey) ?? "[]");
-        if (Array.isArray(saved))
-          setMarks(
-            (savedMarks.current = saved
-              .filter(
-                (m) =>
-                  (m?.label === undefined || typeof m.label === "string") &&
-                  Number.isSafeInteger(m?.sectionIndex) &&
-                  Number.isFinite(m.y) &&
-                  Number.isFinite(m.offset),
-              )
-              .map((m) => ({ ...m, markId: m.markId || crypto.randomUUID() }))),
-          );
-      } catch {}
-    });
-    return () => cancelAnimationFrame(id);
-  }, [marksKey]);
+  function loadMarks() {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(marksKey) ?? "[]");
+      const valid = Array.isArray(saved)
+        ? saved.filter((mark): mark is Mark =>
+            isReadingPosition(mark) && "markId" in mark &&
+            typeof mark.markId === "string" && mark.markId.length > 0,
+          )
+        : [];
+      savedMarks.current = valid;
+      setMarks(valid);
+    } catch {
+      // 本地存储不可用时仍允许在当前页面添加标记。
+      savedMarks.current = [];
+      setMarks([]);
+    }
+  }
   function addMark() {
     const pos = latest.current;
     if (!pos) return;
@@ -787,22 +750,9 @@ export function ReadingTools({
           Math.abs(pos.y - marks[cursor].y) > window.innerHeight * 0.7)
       )
         setDetour(true);
-      const pending = resume.current;
-      if (pending) {
-        // 原生历史恢复优先。主动恢复期间不把篇首或中间帧当作新进度。
-        if (!pending.sent && pos.y === 0 && !event.jumped) {
-          pending.sent = true;
-          send({
-            type: "resume-position",
-            position: pending.position,
-            automatic: true,
-          });
-          return;
-        }
-        if (pending.sent && !event.restored && !event.jumped) return;
-        resume.current = null;
-      }
-      if (!latest.current && !skipResume) {
+      // 章节与正文首次就绪后再载入本机标记，不抢在沙箱初始化前派发跳转。
+      if (!latest.current && owner) loadMarks();
+      if (!latest.current && !reviewEntry) {
         const url = new URL(location.href);
         const at = url.searchParams.get("at");
         const params = new URLSearchParams(url.hash.slice(1));
@@ -810,6 +760,7 @@ export function ReadingTools({
           source = params.get("source");
         const entry = params.get("entry");
         temporary.current = !!(at || find || source || entry);
+        if (!temporary.current) setLastPosition(savedReadingPosition(storageKey));
         if (at) {
           const [rev, section, offset, y, ...extra] = at.split(":");
           const dest = {
@@ -818,17 +769,7 @@ export function ReadingTools({
             y: Number(y),
             state: extra.join(":").slice(0, 2400),
           };
-          if (
-            rev === revisionId &&
-            Number.isSafeInteger(dest.sectionIndex) &&
-            dest.sectionIndex >= 0 &&
-            dest.sectionIndex < 10000 &&
-            Number.isSafeInteger(dest.offset) &&
-            Math.abs(dest.offset) < 1e7 &&
-            Number.isSafeInteger(dest.y) &&
-            dest.y >= 0 &&
-            dest.y < 1e7
-          ) {
+          if (rev === revisionId && isReadingPosition(dest)) {
             send({
               type: "resume-position",
               position: dest,
@@ -850,6 +791,7 @@ export function ReadingTools({
         const previous = latest.current;
         if (
           !temporary.current &&
+          !presenting &&
           view === "read" &&
           !finding &&
           previous &&
@@ -857,9 +799,11 @@ export function ReadingTools({
             previous.state !== pos.state ||
             JSON.stringify(previous.searches) !== JSON.stringify(pos.searches))
         ) {
-          if (pos.y === 0 && !pos.searches?.some(Boolean))
+          if (pos.y > 0 || pos.searches?.some(Boolean)) {
+            localStorage.setItem(storageKey, JSON.stringify(pos));
+          } else if (previous.y > 0 || previous.searches?.some(Boolean)) {
             localStorage.removeItem(storageKey);
-          else localStorage.setItem(storageKey, JSON.stringify(pos));
+          }
         }
       } catch {
         /* 禁用本地存储时仍可阅读。 */
@@ -1272,6 +1216,21 @@ export function ReadingTools({
                   />
                 </button>
               </div>
+              {tab === "contents" && view === "read" && !presenting && lastPosition && (
+                <div className="reading-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      send({ type: "resume-position", position: lastPosition });
+                      setLastPosition(null);
+                      setOpen(false);
+                      trigger.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    继续上次阅读
+                  </button>
+                </div>
+              )}
               <div className="reading-list option-list" data-density="compact">
                 {bookmarks && owner
                   ? marks.map((mark, i) => (

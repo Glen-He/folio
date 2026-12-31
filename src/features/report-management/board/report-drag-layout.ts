@@ -1,8 +1,6 @@
-export type DatedReport = { slug: string; date: string };
+import type { ReportOrderItem } from "@/features/reports/data/report-order";
 
-export type ReportOrderItem = Pick<DatedReport, "slug" | "date">;
-
-export function reportDate(item: DatedReport): string {
+export function reportDate(item: ReportOrderItem): string {
   return item.date.slice(0, 10);
 }
 
@@ -10,7 +8,7 @@ export function reportDate(item: DatedReport): string {
  * 把项目移动到指定日期内的插入槽；targetIndex 是移除当前项目后的组内索引。
  * 日期分组始终按日期倒序排列，同一天内保留数组顺序。
  */
-export function moveReportToDateIndex<T extends DatedReport>(
+export function moveReportToDateIndex<T extends ReportOrderItem>(
   items: T[],
   movingSlug: string,
   targetDate: string,
@@ -54,8 +52,8 @@ export function moveReportToDateIndex<T extends DatedReport>(
 }
 
 export function sameReportOrder(
-  left: DatedReport[],
-  right: DatedReport[],
+  left: ReportOrderItem[],
+  right: ReportOrderItem[],
 ): boolean {
   return (
     left.length === right.length &&
@@ -67,22 +65,6 @@ export function sameReportOrder(
   );
 }
 
-export function reportOrderItems(items: DatedReport[]): ReportOrderItem[] {
+export function reportOrderItems(items: ReportOrderItem[]): ReportOrderItem[] {
   return items.map((item) => ({ slug: item.slug, date: reportDate(item) }));
-}
-
-/** 使用服务器返回的顺序重新排列本地视图模型，并同步日期。 */
-export function applyReportOrder<T extends DatedReport>(
-  items: T[],
-  order: ReportOrderItem[],
-): T[] | null {
-  if (items.length !== order.length) return null;
-  const bySlug = new Map(items.map((item) => [item.slug, item]));
-  const next: T[] = [];
-  for (const ordered of order) {
-    const item = bySlug.get(ordered.slug);
-    if (!item) return null;
-    next.push({ ...item, date: ordered.date });
-  }
-  return next;
 }

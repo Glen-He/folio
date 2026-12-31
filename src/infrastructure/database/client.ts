@@ -1,56 +1,76 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
+import { logger } from "@/infrastructure/logging/logger";
 import { serverEnv } from "@/infrastructure/environment/server";
 
-const DB_QUERY_TIMEOUT_MS = serverEnv.DB_QUERY_TIMEOUT_MS;
+function createPool(timeout: number): Pool {
+  const pool = new Pool({
+    connectionString: serverEnv.DATABASE_URL,
+    max: serverEnv.DB_POOL_MAX,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 30_000,
+    query_timeout: timeout,
+    statement_timeout: timeout,
+    lock_timeout: Math.min(timeout, 5_000),
+  });
+  pool.on("error", (error) => logger.error("database", "idle pool connection failed", error));
+  return pool;
+}
 
-// 业务数据访问用共享连接池（auth 也有自己的 Pool）
-export const db = new Pool({
-  connectionString: serverEnv.DATABASE_URL,
-  // 池参数显式化：默认 max=10 不变（可通过 DB_POOL_MAX 调整）；
-  // 建连/空闲超时兜底，防止数据库或代理抖动时请求无限挂起
-  max: serverEnv.DB_POOL_MAX,
-  connectionTimeoutMillis: 10_000,
-  idleTimeoutMillis: 30_000,
-  // 同时约束客户端等待与 PostgreSQL 执行：认证与写操作必须显式失败，
-  // 而不是让 UI 永远挂起。
-  query_timeout: DB_QUERY_TIMEOUT_MS,
-  statement_timeout: DB_QUERY_TIMEOUT_MS,
-  lock_timeout: Math.min(DB_QUERY_TIMEOUT_MS, 5_000),
-});
+// 注册时业务连接持有邮箱锁，认证中间件与认证库共用独立池，避免在同一池中嵌套借用。
+export const db = createPool(serverEnv.DB_QUERY_TIMEOUT_MS);
+export const authDb = createPool(serverEnv.AUTH_DB_QUERY_TIMEOUT_MS);
 
-/**
- * 串行化同时影响全站配额与单用户文件的操作。
- * 所有调用方都按「全局 → 用户」的顺序加锁，并用持锁连接执行数据库工作，
- * 因此 DB_POOL_MAX=1 也不会自死锁。
- */
-export async function withStorageLocks<T>(
-  userId: string,
-  fn: (client: import("pg").PoolClient) => Promise<T>,
-  options: { global?: boolean } = {},
+// 清理故障不能覆盖已提交的业务结果。锁名可能含用户标识，不写入日志。
+async function unlockSession(client: PoolClient, keys: readonly string[]): Promise<boolean> {
+  if (client.getTransactionStatus() !== "I") return false;
+  try {
+    for (const key of keys.toReversed()) {
+      const { rows } = await client.query<{ released: boolean }>(
+        "SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS released",
+        [key],
+      );
+      if (!rows[0]?.released) throw new Error("session lock was not held");
+    }
+    return true;
+  } catch {
+    logger.error("database", "discarding session after advisory unlock failure");
+    return false;
+  }
+}
+
+/** 按调用方给定的顺序持有会话锁。只把已确认解锁的空闲连接放回池中。 */
+export async function withSessionLocks<T>(
+  keys: readonly [string, ...string[]],
+  run: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await db.connect();
-  const globalKey = "storage-quota:global";
-  const userKey = `storage-quota:${userId}`;
-  const useGlobal = options.global !== false;
+  let acquired = false;
   try {
-    if (useGlobal) {
-      await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-        globalKey,
-      ]);
+    for (const key of keys) {
+      await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [key]);
     }
-    await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-      userKey,
-    ]);
-    return await fn(client);
+    acquired = true;
+    const result = await run(client);
+    if (client.getTransactionStatus() !== "I") {
+      throw new Error("session lock callback left an unfinished transaction");
+    }
+    return result;
   } finally {
-    await client
-      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [userKey])
-      .catch(() => {});
-    if (useGlobal) {
-      await client
-        .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [globalKey])
-        .catch(() => {});
-    }
-    client.release();
+    // 获取部分锁后超时也可能仍持锁，直接销毁该会话。
+    const reusable = acquired && await unlockSession(client, keys);
+    client.release(!reusable);
   }
+}
+
+const GLOBAL_STORAGE_LOCK = "storage-quota:global";
+
+/** 全站维护只持配额锁，涉及单个用户时始终按全局、用户顺序加锁。 */
+export function withStorageLocks<T>(
+  userId: string | null,
+  run: (client: PoolClient) => Promise<T>,
+  options: { global?: boolean } = {},
+): Promise<T> {
+  if (userId === null) return withSessionLocks([GLOBAL_STORAGE_LOCK], run);
+  const key = `storage-quota:${userId}`;
+  return withSessionLocks(options.global === false ? [key] : [GLOBAL_STORAGE_LOCK, key], run);
 }

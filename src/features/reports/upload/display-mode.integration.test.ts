@@ -1,12 +1,11 @@
-import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
+import { initializeSchema } from "@/infrastructure/database/migrations";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { initializeGuestSandbox } from "@/features/guest/guest-sandbox";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
-import { ensureSchemaVersioned } from "@/infrastructure/database/migrations";
-import { ensureBetterAuthSchemaCompatible } from "@/infrastructure/auth/better-auth-migration";
 import { REPORT_DISPLAY_MODE } from "@/infrastructure/database/migrations/027-report-display-mode";
 import { getReportBySlug } from "../data/reports-db";
 import { userReportsDir } from "../storage/report-storage";
@@ -26,11 +25,7 @@ describe("展示模式存储与分享", () => {
 
   beforeAll(async () => {
     const context = await auth.$context;
-    await withSchemaInitializationLock(async () => {
-      await ensureBetterAuthSchemaCompatible();
-      await context.runMigrations();
-      await ensureSchemaVersioned();
-    });
+    await initializeSchema(() => context.runMigrations());
     userId = (await context.internalAdapter.createUser({ name: "Display mode test", email, emailVerified: true }, { method: "test" })).id;
     inputDir = await fs.mkdtemp(path.join(os.tmpdir(), "mode-input-"));
     const html = "<!doctype html><html><body>website</body></html>";
@@ -63,7 +58,7 @@ describe("展示模式存储与分享", () => {
   });
 
   it("上传、编辑与文件替换正确保存模式；模式切换使旧 capability 失效", async () => {
-    const created = await createReport(userId, email, meta, file);
+    const created = await createReport(userId, meta, file);
     expect(created.ok).toBe(true);
     if (!created.ok) throw new Error("test report creation failed");
     expect((await getReportBySlug(userId, created.slug))?.display_mode).toBe("frame");
@@ -82,8 +77,36 @@ describe("展示模式存储与分享", () => {
     expect(report?.display_mode).toBe("frame");
   });
 
+  it("并发初始化只生成一组游客模板，私有快照和新建共用上传额度", async () => {
+    const context = await auth.$context;
+    const guest = await context.internalAdapter.createUser({
+      name: "Guest sandbox",
+      email: `sandbox-${crypto.randomUUID()}@example.test`,
+      emailVerified: true,
+    }, { method: "test" });
+    try {
+      const first = await Promise.all([
+        initializeGuestSandbox(guest.id, 30),
+        initializeGuestSandbox(guest.id, 60),
+      ]);
+      expect(first[0]).toEqual(first[1]);
+      const { rows } = await db.query<{ slug: string }>(
+        "SELECT slug FROM reports WHERE user_id = $1 AND template_key IS NOT NULL", [guest.id],
+      );
+      expect(rows).toHaveLength(5);
+      const { slug } = rows[0];
+      expect(await replaceReportFile(guest.id, slug, file)).toMatchObject({ ok: true, versionNumber: 1 });
+      expect(await createReport(guest.id, meta, file)).toMatchObject({ code: "GUEST_UPLOAD_LIMIT" });
+      expect(await replaceReportFile(guest.id, rows[1].slug, file)).toMatchObject({ code: "GUEST_UPLOAD_LIMIT" });
+      expect(await replaceReportFile(guest.id, slug, file)).toMatchObject({ ok: true, versionNumber: 2 });
+    } finally {
+      await db.query('DELETE FROM "user" WHERE id = $1', [guest.id]);
+      await fs.rm(userReportsDir(guest.id), { recursive: true, force: true });
+    }
+  });
+
   it("网页沿用分享过期、面板停用、成员移除与报告删除规则", async () => {
-    const created = await createReport(userId, email, { ...meta, displayMode: "bare" }, file);
+    const created = await createReport(userId, { ...meta, displayMode: "bare" }, file);
     if (!created.ok) throw new Error("test website creation failed");
     const share = await createReportShare({ userEmail: "owner@example.test", userId, slug: created.slug, passwordProtected: false });
     expect(share.token).toMatch(/^[a-z0-9]{8}$/);

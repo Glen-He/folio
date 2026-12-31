@@ -48,17 +48,11 @@ export async function POST(req: Request) {
     if (!file) {
       return Response.json({ error: "缺少 file 字段（HTML 或 ZIP）" }, { status: 400 });
     }
-    const result = await createReport(user.id, user.email, metaFromForm(form), file);
+    const result = await createReport(user.id, metaFromForm(form), file);
     if (!result.ok) {
       return uploadFailureResponse(result);
     }
-    return Response.json({
-      ok: true,
-      slug: result.slug,
-      versionNumber: result.versionNumber,
-      snapshotId: result.snapshotId,
-      contentSha256: result.contentSha256,
-    });
+    return Response.json(result);
   } finally {
     await cleanup();
   }

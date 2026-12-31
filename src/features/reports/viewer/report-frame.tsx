@@ -6,11 +6,9 @@ import { reportLoadCopy } from "./report-load-copy";
 import { REPORT_HEADER_ROLES } from "./report-header-theme";
 import { Modal } from "@/shared/ui/modal/modal";
 import {
-  advancePdfLoadState,
   isReportPdfMessage,
   pdfDownloadUrl,
   resolveReportPdfUrl,
-  type PdfLoadState,
 } from "@/features/reports/viewer/report-pdf";
 import {
   REVIEW_THEME_ROLES,
@@ -29,8 +27,7 @@ export type ReportReviewChannel = {
 // （原独立文件 report-header.ts 仅含此常量，按内聚原则并入其主要消费方）
 export const REPORT_SHARE_REQUEST_EVENT = "report:share-request:v1";
 
-type PdfPreview = { id: number; url: string; title: string };
-type PdfReadyTimer = { previewId: number; timer: number };
+type PdfPreview = { url: URL; title: string };
 
 /**
  * 报告沙箱 iframe（登录态查看页与分享页共用）。
@@ -60,26 +57,7 @@ function FramedReport({
     "loading" | "unconfirmed" | "ready"
   >("loading");
   const [pdfPreview, setPdfPreview] = useState<PdfPreview | null>(null);
-  const [pdfLoadState, setPdfLoadState] =
-    useState<PdfLoadState>("loading");
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const pdfPreviewIdRef = useRef(0);
-  const pdfReadyTimerRef = useRef<PdfReadyTimer | null>(null);
-
-  const clearPdfReadyTimer = useCallback((previewId?: number) => {
-    const pending = pdfReadyTimerRef.current;
-    if (!pending || (previewId !== undefined && pending.previewId !== previewId)) {
-      return;
-    }
-    window.clearTimeout(pending.timer);
-    pdfReadyTimerRef.current = null;
-  }, []);
-
-  const closePdfPreview = useCallback(() => {
-    pdfPreviewIdRef.current += 1;
-    clearPdfReadyTimer();
-    setPdfPreview(null);
-  }, [clearPdfReadyTimer]);
 
   const sendReportHeaderConfig = useCallback((el: HTMLIFrameElement) => {
     const shell = el.closest<HTMLElement>(".report-viewer-shell");
@@ -197,13 +175,8 @@ function FramedReport({
       if (!resource) return;
 
       if (message.action === "preview") {
-        clearPdfReadyTimer();
-        const id = pdfPreviewIdRef.current + 1;
-        pdfPreviewIdRef.current = id;
-        setPdfLoadState("loading");
         setPdfPreview({
-          id,
-          url: resource.href,
+          url: resource,
           title: message.title?.trim().slice(0, 160) || "PDF 预览",
         });
         return;
@@ -221,7 +194,6 @@ function FramedReport({
     return () => window.removeEventListener("message", onMessage);
   }, [
     bridgeToken,
-    clearPdfReadyTimer,
     downloadUrl,
     onReviewEvent,
     sendReportHeaderConfig,
@@ -233,28 +205,6 @@ function FramedReport({
     const el = iframeRef.current;
     if (el) sendReportHeaderConfig(el);
   }, [sendReportHeaderConfig]);
-
-  useEffect(() => {
-    if (!pdfPreview) return;
-    const previewId = pdfPreview.id;
-    const isCurrent = () => pdfPreviewIdRef.current === previewId;
-    const slowTimer = window.setTimeout(() => {
-      if (!isCurrent()) return;
-      setPdfLoadState((state) => advancePdfLoadState(state, "slow"));
-    }, 2500);
-    // 内置 PDF 阅读器在 Chromium/WebKit 中都不保证触发 iframe load。
-    // 最迟四秒后露出阅读器自身界面，避免加载提示永久遮住已可交互的 PDF。
-    const revealTimer = window.setTimeout(() => {
-      if (!isCurrent()) return;
-      setPdfLoadState((state) => advancePdfLoadState(state, "ready"));
-    }, 4000);
-
-    return () => {
-      window.clearTimeout(slowTimer);
-      window.clearTimeout(revealTimer);
-      clearPdfReadyTimer(previewId);
-    };
-  }, [clearPdfReadyTimer, pdfPreview]);
 
   // sandbox 补充：
   // - allow-downloads：保留报告内非 PDF 附件的原生下载能力；PDF 由父页桥接
@@ -285,64 +235,30 @@ function FramedReport({
         allowFullScreen
         className="report-frame"
         onLoad={(event) => sendReportHeaderConfig(event.currentTarget)}
-        onError={() => setDocumentState("unconfirmed")}
       />
       <Modal
         open={pdfPreview !== null}
-        onClose={closePdfPreview}
+        onClose={() => setPdfPreview(null)}
         title={pdfPreview?.title ?? "PDF 预览"}
         wide
       >
         {pdfPreview && (
           <div className="report-pdf-shell">
+            {/* 原生阅读器负责加载与报错。始终提供同一授权资源的下载入口。 */}
             <iframe
-              key={pdfPreview.id}
-              src={pdfPreview.url}
+              key={pdfPreview.url.href}
+              src={pdfPreview.url.href}
               title={pdfPreview.title}
-              className={`report-pdf-preview${
-                pdfLoadState === "ready" ? " report-pdf-preview--ready" : ""
-              }`}
-              onLoad={() => {
-                const previewId = pdfPreview.id;
-                clearPdfReadyTimer(previewId);
-                const timer = window.setTimeout(() => {
-                  if (pdfPreviewIdRef.current !== previewId) return;
-                  pdfReadyTimerRef.current = null;
-                  setPdfLoadState((state) =>
-                    advancePdfLoadState(state, "ready"),
-                  );
-                }, 800);
-                pdfReadyTimerRef.current = { previewId, timer };
-              }}
-              onError={() => {
-                const previewId = pdfPreview.id;
-                if (pdfPreviewIdRef.current !== previewId) return;
-                clearPdfReadyTimer(previewId);
-                setPdfLoadState((state) =>
-                  advancePdfLoadState(state, "error"),
-                );
-              }}
+              className="report-pdf-preview"
             />
-            {pdfLoadState !== "ready" && (
-              <div className="report-pdf-loading" role="status" aria-live="polite">
-                {pdfLoadState === "error" ? (
-                  <>
-                    <p>PDF 加载失败</p>
-                    <span>请关闭后重试，或返回汇报下载文件查看</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="report-pdf-spinner" aria-hidden />
-                    <p>
-                      {pdfLoadState === "slow"
-                        ? "加载时间较长，请稍候…"
-                        : "正在加载 PDF…"}
-                    </p>
-                    <span>首次打开可能需要数秒</span>
-                  </>
-                )}
-              </div>
-            )}
+            <a
+              href={pdfDownloadUrl(pdfPreview.url)}
+              download
+              rel="noopener"
+              className="btn-light"
+            >
+              下载 PDF
+            </a>
           </div>
         )}
       </Modal>

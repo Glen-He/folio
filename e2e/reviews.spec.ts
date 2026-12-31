@@ -7,7 +7,6 @@ import {
 } from "@/features/sharing/share-board";
 import { findPublicShareBoard } from "@/features/sharing/public-share-board";
 import { createReportShare } from "@/features/sharing/report-share";
-import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
 import { userReportsDir } from "@/features/reports/storage/report-storage";
@@ -272,6 +271,7 @@ test("宽屏整体居中，悬浮时保留正文尺寸，收折后工具栏归�
 test("网页连续批注、回复和编辑保护、返回列表撤销、旧页面拒绝写入", async ({
   page,
 }) => {
+  await page.clock.install();
   const slug = await startReview(page, "bare");
   const body = page.getByPlaceholder("输入批注…");
   for (const text of ["第一条", "第二条"]) {
@@ -312,10 +312,10 @@ test("网页连续批注、回复和编辑保护、返回列表撤销、旧页�
   await button(page, "返回审阅列表").click();
   const undo = button(page, "撤销");
   await undo.hover();
-  await page.waitForTimeout(5300);
+  await page.clock.fastForward(5300);
   await undo.focus();
   await page.mouse.move(15, 350);
-  await page.waitForTimeout(5300);
+  await page.clock.fastForward(5300);
   await expect(undo).toBeFocused();
   await undo.press("Enter");
   await button(page, "进入「第一轮」").click();
@@ -376,6 +376,7 @@ test("图钉只恢复目标视图，并在模式就绪后还原相机", async ({
       for (const button of buttons) button.onclick = () => {
         for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
         target.dataset.ready = "false";
+        if (target.hasAttribute("data-hold")) return;
         requestAnimationFrame(() => {
           target.dataset.zoom = "10";
           target.dataset.ready = "true";
@@ -413,7 +414,22 @@ test("图钉只恢复目标视图，并在模式就绪后还原相机", async ({
   await button(page, "审阅目录").click();
   await page.getByRole("menuitem", { name: "返回刚才的位置" }).click();
   await expect(frame.getByText("单体")).toHaveAttribute("aria-pressed", "true");
-  await expect(frame.locator("#right")).toHaveAttribute("data-zoom", "10");
+  const right = frame.locator("#right");
+  await expect(right).toHaveAttribute("data-zoom", "10");
+  await expect(right).toHaveAttribute("data-ready", "true");
+  // 模型仍在加载时读者已经接手操作，迟到的就绪通知不能再覆盖取景。
+  await right.evaluate((node) => node.setAttribute("data-hold", ""));
+  await note.click();
+  await expect(right).toHaveAttribute("data-ready", "false");
+  await right.click();
+  await right.evaluate(async (node) => {
+    node.setAttribute("data-zoom", "57");
+    node.setAttribute("data-ready", "true");
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  await expect(right).toHaveAttribute("data-zoom", "57");
 });
 
 test("审阅表单等高，密码可自定，修改姓名保留已有密码", async ({ page }) => {
@@ -498,6 +514,41 @@ test("审阅表单等高，密码可自定，修改姓名保留已有密码", as
   expect(await rowHeights()).toEqual(heights.slice(0, 3));
   await button(page, "开始审阅").click();
   await expect(dialog).toBeHidden();
+});
+
+test("重复文字跨行内标签划词后，重新打开仍标注实际选中的第二处", async ({ page }) => {
+  await startReview(
+    page,
+    "frame",
+    '<p>甲组：重复样本，需复测</p><div style="height:170px"></div>' +
+      '<p id="second">乙组：<span>重复</span><strong>样本</strong>，已确认</p>',
+  );
+  const frame = page.frameLocator(".report-frame");
+  await button(page, "选择").click();
+  await expect(frame.locator(".capture.on")).toHaveCount(0);
+  const target = frame.locator("#second span");
+  await target.evaluate((span) => {
+    const range = document.createRange();
+    range.setStart(span.firstChild!, 0);
+    range.setEnd(span.nextElementSibling!.firstChild!, 2);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await frame.getByRole("button", { name: "批注选中内容" }).click();
+  await frame.getByPlaceholder("输入批注…").fill("核对乙组");
+  await frame.getByRole("button", { name: "保存", exact: true }).click();
+  const note = page.getByText("核对乙组", { exact: true });
+  await expect(note).toBeVisible();
+  await page.goto(await copyAnnotationLink(page, 1));
+  await expect(note).toBeVisible();
+  const highlight = frame.locator(".hit-fill").first();
+  await expect(highlight).toBeVisible();
+  await expect.poll(async () => {
+    const box = await highlight.boundingBox();
+    const text = await target.boundingBox();
+    return box && text && Math.abs(box.y - text.y) < 3 && Math.abs(box.x - text.x) < 3;
+  }).toBe(true);
 });
 
 test("划词批注的短错误不移动操作，输入和拖动均可扩展编辑框", async ({
@@ -680,7 +731,14 @@ test("标注色在图钉和侧栏同步，解决后转绿，重新打开恢复�
   await expect(preview).toHaveCSS("color", "rgb(255, 255, 255)");
 });
 
-test("同版续读不隐藏正文，损坏的进度不阻塞阅读", async ({ page }) => {
+async function continueReading(page: Page) {
+  await button(page, "阅读目录").click();
+  await page.getByRole("region", { name: "阅读导航" })
+    .getByRole("button", { name: "继续上次阅读", exact: true }).click();
+  await expect(button(page, "阅读目录")).toBeFocused();
+}
+
+test("重开默认从头阅读，目录主动续读，损坏记录不提供入口", async ({ page }) => {
   const slug = await startReview(
     page,
     "frame",
@@ -734,31 +792,83 @@ test("同版续读不隐藏正文，损坏的进度不阻塞阅读", async ({ pa
   } finally {
     release();
   }
-  await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(1450);
-  await expect(button(page, "回到顶部")).toBeVisible();
-  await expect(button(page, "从头阅读")).toHaveCount(0);
-  // 在续读指令送达前，读者已经点过正文。等到子页确认处理后再检查最终位置。
-  await page.addInitScript(({ reviewEvent }) => {
-    if (window === window.top) {
-      window.addEventListener("message", (event) => {
-        const message = event.data?.[reviewEvent];
-        if (message?.type === "reading-position" && message.restored)
-          document.documentElement.dataset.resumeY = String(message.position.y);
-      });
-    } else {
-      document.addEventListener("DOMContentLoaded", () => {
-        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      });
-    }
-  }, REPORT_MESSAGE);
-  await page.goto(url);
-  await expect(page.locator("html")).toHaveAttribute("data-resume-y", "0");
+  await page.waitForLoadState("load");
+  await button(page, "阅读目录").click();
+  const resume = button(page, "继续上次阅读");
+  await expect(resume).toBeVisible();
   expect(await body.evaluate(() => window.scrollY)).toBe(0);
-  await page.evaluate((key) => localStorage.setItem(key, "{"), key);
+  await page.keyboard.press("Escape");
+  // 本次浏览更新下一次进度，不能让「上次」指向刚滚到的位置。
+  await body.evaluate(() => window.scrollTo(0, 600));
+  await expect.poll(() => page.evaluate((k) => JSON.parse(localStorage[k]).y, key)).toBe(600);
+  await continueReading(page);
+  await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(1450);
+  await button(page, "阅读目录").click();
+  await expect(resume).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await button(page, "返回刚才的位置").click();
+  await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(600);
+  await expect.poll(() => page.evaluate((k) => JSON.parse(localStorage[k]).y, key)).toBe(600);
+  await page.goto("/home");
+  await page.evaluate((k) => localStorage.setItem(k, "{"), key);
   await page.goto(url);
-  await expect(shell).not.toHaveAttribute("inert", "");
-  await expect(button(page, "回到顶部")).toHaveCount(0);
-  await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(0);
+  await button(page, "阅读目录").click();
+  await expect(page.locator(".reading-list button").first()).toBeVisible();
+  await expect(resume).toHaveCount(0);
+  await expect(body.locator("h2")).toBeInViewport();
+});
+
+test("页首仅搜索条件变化时也可续读并返回原视图", async ({ page }) => {
+  const slug = await startReview(page, "frame", '<input type="search" id="query">');
+  const url = "/view/" + slug;
+  await page.goto(url);
+  const input = page.frameLocator(".report-frame").locator("#query");
+  await button(page, "阅读目录").click();
+  await expect(page.locator(".reading-list button").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await input.fill("样本");
+  await expect.poll(() => page.evaluate(() =>
+    Object.keys(localStorage).some((key) =>
+      key.startsWith("workspace:v1:reading:") && localStorage[key].includes("样本"),
+    ),
+  )).toBe(true);
+  await page.goto("/home");
+  await page.goto(url);
+  await expect(input).toHaveValue("");
+  await continueReading(page);
+  await expect(input).toHaveValue("样本");
+  await button(page, "返回刚才的位置").click();
+  await expect(input).toHaveValue("");
+});
+
+test("更新汇报版本后不沿用旧进度", async ({ page }) => {
+  const slug = await startReview(page, "frame", '<div style="height:2400px"></div>');
+  const path = "/view/" + slug;
+  await page.goto(path);
+  const frame = page.frameLocator(".report-frame");
+  await frame.locator("body").evaluate(() => window.scrollTo(0, 880));
+  await expect(button(page, "回到顶部")).toBeVisible();
+  await page.goto(path);
+  await button(page, "阅读目录").click();
+  await expect(button(page, "继续上次阅读")).toBeVisible();
+  const response = await page.request.patch("/api/reports/" + slug, {
+    headers: { Origin: new URL(page.url()).origin },
+    multipart: {
+      title: "审阅验收",
+      date: "2026-12-25",
+      file: {
+        name: "report.html",
+        mimeType: "text/html",
+        buffer: Buffer.from('<html><body><h2>新章节</h2><div style="height:2600px"></div></body></html>'),
+      },
+    },
+  });
+  expect(response.status()).toBe(200);
+  await page.goto(path);
+  await expect(frame.locator("h2")).toBeInViewport();
+  await button(page, "阅读目录").click();
+  await expect(page.locator(".reading-list")).toContainText("新章节");
+  await expect(button(page, "继续上次阅读")).toHaveCount(0);
 });
 
 test("父页脚本未启动也能阅读、返回并通过历史记录重新打开", async ({
@@ -878,7 +988,9 @@ test("阅读快捷入口随滚动或超时收起，目录保留操作与返回�
     )
     .toBe(true);
   await page.goto(url);
-  await expect.poll(y).toBeGreaterThan(300);
+  await expect.poll(y).toBe(0);
+  await expect(toTop).toHaveCount(0);
+  await page.frameLocator(".report-frame").locator("body").evaluate(() => window.scrollTo(0, 540));
   await expect(toTop).toBeVisible();
   const topBeforeClick = await toTop.boundingBox();
   await toTop.click();
@@ -895,7 +1007,7 @@ test("阅读快捷入口随滚动或超时收起，目录保留操作与返回�
   await expect(toTop).toBeVisible();
 });
 
-test("目录跳转可返回，续读限定同一版，临时指示不创建批注", async ({ page }) => {
+test("目录跳转和手动续读可返回，临时指示不创建批注", async ({ page }) => {
   const slug = await startReview(
     page,
     "frame",
@@ -999,35 +1111,33 @@ test("目录跳转可返回，续读限定同一版，临时指示不创建批�
   await expect(chapters.last()).toHaveAttribute("aria-current", "true");
   await page.keyboard.press("Escape");
   await page.goto(`/view/${slug}`);
+  await expect.poll(y).toBe(0);
+  await continueReading(page);
   await expect.poll(y).toBeGreaterThan(1300);
-  const toTop = button(page, "回到顶部");
-  await expect(toTop).toBeVisible();
-  await expect(button(page, "从头阅读")).toHaveCount(0);
-  await expect(button(page, "返回刚才的位置")).toHaveCount(0);
-  await toTop.click();
-  await expect.poll(y).toEqual(0);
-  await expect(toTop).toHaveCount(0);
   await button(page, "返回刚才的位置").click();
-  await expect.poll(y).toBeGreaterThan(1300);
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        Object.keys(localStorage).some(
-          (key) =>
-            key.startsWith("workspace:v1:reading:") &&
-            JSON.parse(localStorage.getItem(key)!).y > 1300,
-        ),
-      ),
-    )
-    .toBe(true);
-  await page.goto(`/view/${slug}`);
-  await expect.poll(y).toBeGreaterThan(1300);
-  await toTop.click();
-  await expect.poll(y).toEqual(0);
-  await page.goto(`/view/${slug}`);
-  await expect(tools).toBeVisible();
-  await expect(toTop).toHaveCount(0);
-  await expect.poll(y).toEqual(0);
+  await expect.poll(y).toBe(0);
+  await expect(button(page, "回到顶部")).toHaveCount(0);
+  await tools.click();
+  await expect(button(page, "继续上次阅读")).toHaveCount(0);
+});
+
+test("演讲计时跨后台节流保持准确，暂停不计时，双击归零", async ({ page }) => {
+  const slug = await startReview(page, "frame");
+  await page.clock.install();
+  await page.goto("/view/" + slug);
+  await button(page, "演讲模式").click();
+  const clock = page.locator(".presenter-timer");
+  await expect(clock).toHaveText("00:00");
+  await page.clock.fastForward(65_000);
+  await expect(clock).toHaveText("01:05");
+  await clock.click();
+  const paused = await clock.innerText();
+  await page.clock.fastForward(32_000);
+  await expect(clock).toHaveText(paused);
+  await clock.dblclick();
+  await expect(clock).toHaveText("00:00");
+  await page.clock.fastForward(5_000);
+  await expect(clock).toHaveText("00:05");
 });
 
 test("演讲模式聚焦与笔迹淡出不移动控场栏，撤销按钮常驻原位", async ({ page }) => {
@@ -1534,6 +1644,23 @@ test("同项目导航只列出当前入口能访问的同标签汇报", async ({
   }
 });
 
+async function copyAnnotationLink(page: Page, number: number) {
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value: string) => {
+          document.body.dataset.copied = value;
+        },
+      },
+    }),
+  );
+  await button(page, `批注 #${number} 更多操作`).click();
+  await page.getByRole("menuitem", { name: "复制批注链接" }).click();
+  const direct = await page.locator("body").getAttribute("data-copied");
+  expect(direct).toContain("ri=");
+  return direct!;
+}
+
 test("分页、展开项与返回点联动，切页后不显示其他页标记", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
   await startReview(
@@ -1545,10 +1672,12 @@ test("分页、展开项与返回点联动，切页后不显示其他页标记",
       <span id="p">1 / 2</span>
       <button onclick="document.getElementById('p').textContent='2 / 2'">下页</button>
     </div>
-    <details open><summary>数据明细</summary><div style="height:260px">柱形图</div></details>
+    <details><summary>数据明细</summary><div style="height:260px">柱形图</div></details>
     <div style="height:1400px"></div>`,
   );
   const frame = page.frameLocator(".report-frame");
+  await button(page, "选择").click();
+  await frame.locator("summary").click();
   await button(page, "图钉").click();
   await expect(frame.locator(".capture.on")).toBeVisible();
   const box = (await frame.locator("details div").boundingBox())!;
@@ -1568,6 +1697,11 @@ test("分页、展开项与返回点联动，切页后不显示其他页标记",
   await page.getByRole("menuitem", { name: "返回刚才的位置" }).click();
   await expect(frame.locator("#p")).toHaveText("2 / 2");
   await expect(frame.locator("details div")).toBeHidden();
+  // 新文档初始折叠，直达链接须等批注数据和沙箱都就绪后再定位。
+  const direct = await copyAnnotationLink(page, 1);
+  await page.goto(direct);
+  await expect(note).toBeVisible();
+  await expect(frame.locator("details div")).toBeInViewport();
 });
 
 test("首次选中、筛选、翻页、解决与直达链接始终对应同一条批注", async ({
@@ -1613,19 +1747,7 @@ test("首次选中、筛选、翻页、解决与直达链接始终对应同一�
   await next.click();
   await check("2 / 3", 2);
 
-  await page.evaluate(() =>
-    Object.defineProperty(navigator, "clipboard", {
-      value: {
-        writeText: async (value: string) => {
-          document.body.dataset.copied = value;
-        },
-      },
-    }),
-  );
-  await button(page, "批注 #2 更多操作").click();
-  await page.getByRole("menuitem", { name: "复制批注链接" }).click();
-  const direct = await page.locator("body").getAttribute("data-copied");
-  expect(direct).toContain("ri=");
+  const direct = await copyAnnotationLink(page, 2);
   await page.keyboard.press("Escape");
   await current.getByRole("button", { name: "标记解决" }).click();
   await check("2 / 2", 3);
@@ -1643,7 +1765,7 @@ test("首次选中、筛选、翻页、解决与直达链接始终对应同一�
   expect(md).toContain("甲意见");
   expect(md).toContain("丙意见");
   expect(md).not.toContain("乙意见");
-  await page.goto(direct!);
+  await page.goto(direct);
   await check("2 / 3", 2);
   await button(page, "筛选与排序").click();
   const toggle = page.getByRole("switch", { name: "连续审阅" });
@@ -1879,7 +2001,8 @@ test("连续返回、临时聚焦和分享位置不改变访问权限", async ({
     await expect
       .poll(() => y(page))
       .toBeGreaterThan(title === "定位二" ? 1300 : 2600);
-    await page.waitForTimeout(300);
+    await expect.poll(() => page.frameLocator(".report-frame").getByText(title, { exact: true })
+      .evaluate((heading) => Math.round(heading.getBoundingClientRect().top))).toBeCloseTo(28, -1);
   }
   const back = button(page, "返回刚才的位置");
   await back.click();
@@ -1920,6 +2043,23 @@ test("连续返回、临时聚焦和分享位置不改变访问权限", async ({
     const tab = await visitor.newPage();
     await tab.goto(link!);
     await expect.poll(() => y(tab)).toBeGreaterThan(1300);
+    const regular = new URL(link!);
+    regular.search = "";
+    await tab.goto(regular.href);
+    await button(tab, "阅读目录").click();
+    await expect(button(tab, "继续上次阅读")).toHaveCount(0);
+    await tab.keyboard.press("Escape");
+    await tab.frameLocator(".report-frame").locator("body").evaluate(() => window.scrollTo(0, 920));
+    await expect.poll(() => tab.evaluate(() =>
+      Object.keys(localStorage).some((key) => key.startsWith("workspace:v1:reading:guest:") &&
+        JSON.parse(localStorage[key]).y === 920),
+    )).toBe(true);
+    await tab.goto(link!);
+    await expect.poll(() => y(tab)).toBeGreaterThan(1300);
+    await tab.goto(regular.href);
+    await expect.poll(() => y(tab)).toBe(0);
+    await continueReading(tab);
+    await expect.poll(() => y(tab)).toBe(920);
     expect(
       (
         await tab.request.get(new URL("/api/reports/search?q=test", link!).href)
@@ -2194,6 +2334,7 @@ test("分享草稿关闭保护，链接操作分层退出并只在确认后提�
 });
 
 test("查找支持恢复筛选、正文 Esc 和首页高亮的阅读时间", async ({ page }) => {
+  await page.clock.install();
   const slug = await startReview(
     page,
     "frame",
@@ -2231,7 +2372,7 @@ test("查找支持恢复筛选、正文 Esc 和首页高亮的阅读时间", asy
   await expect.poll(highlighted).toBe(true);
   await page.mouse.move(310, 340);
   await page.mouse.wheel(0, 85);
-  await page.waitForTimeout(4300);
+  await page.clock.fastForward(4300);
   expect(await highlighted()).toBe(true);
   await page.mouse.wheel(0, 1350);
   await expect.poll(highlighted).toBe(false);
@@ -2299,7 +2440,8 @@ test("本机筛选随续读恢复，临时直达不改进度，自检发现失�
         Object.keys(localStorage).some(
           (k) =>
             k.startsWith("workspace:v1:reading:") &&
-            localStorage[k].includes("本机条件"),
+            JSON.parse(localStorage[k]).y === 1040 &&
+            JSON.parse(localStorage[k]).searches.includes("本机条件"),
         ),
       ),
     )
@@ -2307,10 +2449,15 @@ test("本机筛选随续读恢复，临时直达不改进度，自检发现失�
   await page.goto("/home");
   await page.goto(url + "#find=" + encodeURIComponent("失效章节"));
   await expect(q).toHaveValue("");
-  await q.evaluate(() => window.scrollTo(0, 620));
-  await page.waitForTimeout(280);
+  // 先确认直达搜索已命中。真实滚轮事件让读者接管位置，取消尚未完成的布局对齐。
+  await expect.poll(() => q.evaluate(() => CSS.highlights.has("viewer-find"))).toBe(true);
+  await page.mouse.move(310, 340);
+  await page.mouse.wheel(0, 620);
+  await expect(button(page, "回到顶部")).toBeVisible();
   await page.goto("/home");
   await page.goto(url);
+  await expect(q).toHaveValue("");
+  await continueReading(page);
   await expect(q).toHaveValue("本机条件");
   await expect.poll(() => q.evaluate(() => window.scrollY)).toBe(1040);
   await button(page, "阅读目录").click();
@@ -2516,6 +2663,8 @@ test("续读先展开动态列表，再恢复搜索词和匹配页码", async ({
     )
     .toBeTruthy();
   await page.reload();
+  await expect(frame.locator("#panel")).toBeHidden();
+  await continueReading(page);
   await expect(frame.locator("#term")).toHaveValue("样本编号");
   await expect(frame.locator("#position")).toHaveText("2");
 });

@@ -6,7 +6,7 @@ vi.mock("better-auth/api", () => ({
     constructor(readonly status: string, body: { message: string }) { super(body.message); }
   },
 }));
-vi.mock("@/infrastructure/database/client", () => ({ db: { query: mocks.query } }));
+vi.mock("@/infrastructure/database/client", () => ({ authDb: { query: mocks.query } }));
 vi.mock("./otp-rate-limit", () => ({ checkOtpRateLimit: vi.fn().mockResolvedValue({ ok: true }) }));
 vi.mock("@/infrastructure/database/rate-limit", () => ({ consumeSharedRateLimit: vi.fn().mockResolvedValue({ allowed: true }) }));
 import { authRequestPolicy } from "./auth-request-policy";

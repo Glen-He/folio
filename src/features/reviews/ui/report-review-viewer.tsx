@@ -319,7 +319,7 @@ export function ReportReviewViewer({
   initialOpenDrawer?: boolean;
 }) {
   const readingRef = useRef<ReadingHandle>(null);
-  const skipResume = Boolean(initialReviewCode || initialOpenDrawer);
+  const reviewEntry = Boolean(initialReviewCode || initialOpenDrawer);
   const [sectionIndex, setSectionIndex] = useState(0);
   const [canReturn, setCanReturn] = useState(false);
   const returnLeft = useRef<number[]>([]);
@@ -613,20 +613,9 @@ export function ReportReviewViewer({
       pendingFocusItemIdRef.current = null;
       return;
     }
-    if (hit.resolution !== "open" && statusFilterRef.current === "open") {
-      setStatusFilter("all");
-    }
+    if (hit.resolution !== "open") setStatusFilter("all");
     setActiveItemId(hit.id);
-    if (hit.anchorType === "document") {
-      pendingFocusItemIdRef.current = null;
-      return;
-    }
-    if (iframeReadyRef.current) {
-      pendingFocusItemIdRef.current = null;
-      window.setTimeout(() => {
-        channelRef.current?.send({ type: "focus-item", itemId: hit.id });
-      }, 80);
-    }
+    if (hit.anchorType === "document") pendingFocusItemIdRef.current = null;
   }, []);
 
   const commitPendingDelete = useCallback(
@@ -1534,6 +1523,15 @@ export function ReportReviewViewer({
       draftBody: canAnnotate ? draftBody : "",
       submittingDraft: submittingItem,
     });
+    // 同一窗口按发送顺序处理消息。等目标进入本次同步的批注列表后再定位一次。
+    const target = pendingFocusItemIdRef.current;
+    if (
+      target && iframeReadyRef.current && drawerOpen &&
+      mode.kind === "detail" && selectedItemId === target
+    ) {
+      pendingFocusItemIdRef.current = null;
+      channelRef.current?.send({ type: "focus-item", itemId: target });
+    }
   }, [
     inQueue,
     canAnnotate,
@@ -1668,9 +1666,6 @@ export function ReportReviewViewer({
         case "ready":
           iframeReadyRef.current = true;
           syncIframeState();
-          if (modeRef.current.kind === "detail") {
-            applyPendingDeepLink(modeRef.current.review);
-          }
           break;
         case "sections":
           setSections(event.sections);
@@ -1896,7 +1891,6 @@ export function ReportReviewViewer({
     },
     [
       applyItemAnchorLocal,
-      applyPendingDeepLink,
       canAnnotate,
       handleShortcut,
       markSeen,
@@ -1985,6 +1979,7 @@ export function ReportReviewViewer({
   }
 
   function handleSelectItem(item: ReviewItemView) {
+    pendingFocusItemIdRef.current = null;
     setActiveItemId(item.id);
     setSelectedShapeIndex(null);
     syncToolbarColorFromItem(item.id);
@@ -2399,7 +2394,7 @@ export function ReportReviewViewer({
           sections={sections}
           index={sectionIndex}
           back={canReturn}
-          skipResume={skipResume}
+          reviewEntry={reviewEntry}
           reviewOpen={drawerOpen}
           onToggleReview={handleToggleDrawer}
           send={sendReadingCommand}

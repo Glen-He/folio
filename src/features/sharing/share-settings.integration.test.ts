@@ -1,9 +1,7 @@
-import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
+import { initializeSchema } from "@/infrastructure/database/migrations";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
-import { ensureSchemaVersioned } from "@/infrastructure/database/migrations";
-import { ensureBetterAuthSchemaCompatible } from "@/infrastructure/auth/better-auth-migration";
 import {
   createReportShare,
   findValidShare,
@@ -21,11 +19,7 @@ describe("分享设置", () => {
 
   beforeAll(async () => {
     const context = await auth.$context;
-    await withSchemaInitializationLock(async () => {
-      await ensureBetterAuthSchemaCompatible();
-      await context.runMigrations();
-      await ensureSchemaVersioned();
-    });
+    await initializeSchema(() => context.runMigrations());
     userId = (
       await context.internalAdapter.createUser(
         {
@@ -107,7 +101,8 @@ describe("分享设置", () => {
       regeneratePassword: true,
     });
     expect(result.passcode).toMatch(/^[A-Z0-9]{4}$/);
-    expect(result.passcode).not.toBe(share.passcode);
+    const visitor = await findValidShare(share.token);
+    expect(Object.keys(visitor!.share).sort()).toEqual(["access_epoch", "expires_at", "id", "password_hash"]);
     const rotated = await shareRow(share.id);
     expect(rotated.passcode).toBe(result.passcode);
     expect(await verifySharePassword(result.passcode!, rotated.password_hash!)).toBe(true);

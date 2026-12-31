@@ -1,53 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
 import { IconLock } from "@/shared/ui/icons";
 import { TopNotice } from "@/features/auth/top-notice";
 import {
   subscribeGuestOtp,
-  type GuestOtpState,
+  getGuestOtp,
 } from "@/features/auth/guest/guest-otp-store";
 
-/**
- * 游客验证码通知 —— 顶部居中胶囊 Toast。
- *
- * 单一职责：本组件只订阅 store 并渲染（含复制交互）。
- * 显示 / 5s 自动消失的生命周期完全由 store 管（单一事实来源）。
- */
+/** 退场期间仅保留上一帧内容，下一次通知会取消旧的卸载操作。 */
 export function GuestOtpModal() {
-  const [state, setState] = useState<GuestOtpState | null>(null);
-  const [mounted, setMounted] = useState(false);
-  const unmountTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const current = useSyncExternalStore(subscribeGuestOtp, getGuestOtp, () => null);
+  const [displayed, setDisplayed] = useState(current);
+  const host = useRef<HTMLDivElement>(null);
+  if (current && current !== displayed) setDisplayed(current);
 
   useEffect(() => {
-    const unsubscribe = subscribeGuestOtp((s) => {
-      if (unmountTimer.current) {
-        clearTimeout(unmountTimer.current);
-        unmountTimer.current = null;
-      }
-      if (s) {
-        setState(s);
-        requestAnimationFrame(() => setMounted(true));
-      } else {
-        // 先播放退场动画，260ms 后卸载 DOM
-        setMounted(false);
-        unmountTimer.current = setTimeout(() => setState(null), 260);
-      }
+    if (current || !host.current) return;
+    let cancelled = false;
+    const animations = host.current.getAnimations();
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (!cancelled && !getGuestOtp()) setDisplayed(null);
     });
-    return () => {
-      if (unmountTimer.current) clearTimeout(unmountTimer.current);
-      unsubscribe();
-    };
-  }, []);
+    return () => { cancelled = true; };
+  }, [current]);
 
-  if (!state) return null;
-
-  const code = state.code.padStart(6, "0");
-
+  const code = current ?? displayed;
+  if (!code) return null;
   return (
     <TopNotice
-      mounted={mounted}
+      ref={host}
+      mounted={!!current}
       interactive
       className="top-notice-card-otp"
     >

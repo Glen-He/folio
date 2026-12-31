@@ -174,32 +174,13 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
     report.locator("#modal").click(),
   ]);
 
+  // 原生阅读器可能迟迟不发出加载事件，预览和下载都必须可用。
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
   await page.route(/\/paper\.pdf$/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pending;
     await route.continue();
-  });
-  await page.evaluate(() => {
-    const state = window as typeof window & {
-      __pdfLoadingTransitions?: string[];
-      __pdfLoadingObserver?: MutationObserver;
-    };
-    state.__pdfLoadingTransitions = [];
-    let previous = "";
-    const sample = () => {
-      const current = document.querySelector(".report-pdf-loading")
-        ? "visible"
-        : "hidden";
-      if (current === previous) return;
-      previous = current;
-      state.__pdfLoadingTransitions?.push(current);
-    };
-    state.__pdfLoadingObserver = new MutationObserver(sample);
-    state.__pdfLoadingObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-    sample();
-  });
+  }, { times: 1 });
   await report.locator("#preview").click();
   const preview = page.locator("iframe.report-pdf-preview");
   await expect(preview).toBeVisible();
@@ -209,28 +190,15 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
   await expect(pdfModalClose).not.toBeFocused();
   await expect(pdfModalClose).toHaveCSS("outline-style", "none");
   await expect(preview).toHaveAttribute("src", /\/report\/[^/]+\/paper\.pdf$/);
-  await expect(page.getByRole("status")).toContainText("正在加载 PDF");
-  await page.waitForTimeout(4_300);
-  await expect(page.getByRole("status")).toBeHidden();
-  const loadingTransitions = await page.evaluate(() => {
-    const state = window as typeof window & {
-      __pdfLoadingTransitions?: string[];
-      __pdfLoadingObserver?: MutationObserver;
-    };
-    state.__pdfLoadingObserver?.disconnect();
-    return state.__pdfLoadingTransitions ?? [];
-  });
-  const firstVisible = loadingTransitions.indexOf("visible");
-  const firstHiddenAfterVisible = loadingTransitions.indexOf(
-    "hidden",
-    firstVisible + 1,
-  );
-  expect(firstVisible).toBeGreaterThanOrEqual(0);
-  expect(firstHiddenAfterVisible).toBeGreaterThan(firstVisible);
-  expect(loadingTransitions.slice(firstHiddenAfterVisible + 1)).not.toContain(
-    "visible",
-  );
-
+  const save = pdfModal.getByRole("link", { name: "下载 PDF" });
+  try {
+    await expect(preview).toHaveCSS("opacity", "1");
+    await expect(save).toBeVisible();
+    const [file] = await Promise.all([page.waitForEvent("download"), save.click()]);
+    expect(file.suggestedFilename()).toContain("paper.pdf");
+  } finally {
+    release();
+  }
   await page.getByRole("button", { name: "关闭" }).click();
   const downloadPromise = page.waitForEvent("download");
   await report.locator("#download").click();

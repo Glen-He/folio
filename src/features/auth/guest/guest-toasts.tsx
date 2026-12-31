@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { TopNotice } from "@/features/auth/top-notice";
 import { IconClock, IconUser } from "@/shared/ui/icons";
 import {
@@ -32,13 +32,8 @@ type Variant = {
 };
 
 function Card({ variant }: { variant: Variant }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setMounted(true));
-    return () => cancelAnimationFrame(raf);
-  }, []);
   return (
-    <TopNotice mounted={mounted}>
+    <TopNotice>
       {variant.icon}
       <span
         className="type-label"
@@ -71,49 +66,45 @@ function ClockIcon() {
   return <IconClock className="h-5 w-5 shrink-0 text-[var(--warning-text)]" />;
 }
 
-/** 根布局挂载：欢迎卡（sessionStorage 标记）+ 到期卡（?guestExpired=1） */
+// 首屏通知取自当前标签页，等客户端接管后再读取一次，避免服务端与客户端标记不一致。
+const subscribeToHydration = () => () => {};
+
 export function GuestToasts() {
-  const [welcomeTtl, setWelcomeTtl] = useState<number | null>(null);
-  const [showExpired, setShowExpired] = useState(false);
+  const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  return ready ? <GuestNotices /> : null;
+}
+
+function arrivalNotice(): "expired" | number | null {
+  if (new URLSearchParams(window.location.search).get("guestExpired") === "1") return "expired";
+  if (window.location.pathname !== "/home") return null;
+  try {
+    const ttl = Number(sessionStorage.getItem(GUEST_WELCOME_KEY));
+    return Number.isSafeInteger(ttl) && ttl > 0 ? ttl : null;
+  } catch {
+    return null;
+  }
+}
+
+function GuestNotices() {
+  const [arrival, setArrival] = useState(arrivalNotice);
   const [showWarning, setShowWarning] = useState(false);
 
   useEffect(() => {
-    let nextWelcome: number | null = null;
-    let nextExpired = false;
-    // 欢迎卡：游客登录成功整页跳转前落的标记，落到 /home 后展示。
-    // 只在 /home 路径下展示：Safari cookie 时序下跳转可能被 307 弹回登录页，
-    // 此时静默丢弃标记，避免「提示登录成功人却还在登录页」的误导。
     try {
-      const raw = sessionStorage.getItem(GUEST_WELCOME_KEY);
-      if (raw) {
-        sessionStorage.removeItem(GUEST_WELCOME_KEY);
-        if (window.location.pathname.startsWith("/home")) {
-          const n = Number(raw);
-          nextWelcome = Number.isFinite(n) && n > 0 ? n : 60;
-        }
-      }
+      sessionStorage.removeItem(GUEST_WELCOME_KEY);
     } catch {
-      /* 无痕等场景静默忽略 */
+      // 存储被禁用时不影响会话检查。
     }
-    // 到期卡：被强制退出回登录页时带上的参数，读完即清（刷新不重复弹）
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("guestExpired") === "1") {
+    if (arrival === "expired") {
       removeGuestExpiry();
-      params.delete("guestExpired");
-      const rest = params.toString();
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${rest ? `?${rest}` : ""}`,
-      );
-      nextExpired = true;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("guestExpired");
+      window.history.replaceState(window.history.state, "", url);
     }
-    const timer = window.setTimeout(() => {
-      if (nextWelcome !== null) setWelcomeTtl(nextWelcome);
-      if (nextExpired) setShowExpired(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+    if (arrival === null) return;
+    const timer = setTimeout(() => setArrival(null), AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [arrival]);
 
   // 根级绝对过期计时器。localStorage 让刷新、新标签页与路由切换都不丢失；
   // 它只用于前端提醒，真正授权仍由服务端 guest_sessions.expires_at 决定。
@@ -129,18 +120,14 @@ export function GuestToasts() {
     async function endSession() {
       if (ended) return;
       ended = true;
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 20_000);
       try {
         const response = await fetch("/api/auth/end-session", {
           method: "POST",
-          signal: controller.signal,
+          signal: AbortSignal.timeout(20_000),
         });
         if (response.ok) removeGuestExpiry();
       } catch {
         // 仍跳转：下一个服务端页面请求会再次执行绝对过期销毁。
-      } finally {
-        window.clearTimeout(timeout);
       }
       // 整页跳转：若设备唤醒期间清理请求被中断，
       // 下一个服务端页面请求会再次强制执行过期销毁。
@@ -192,36 +179,24 @@ export function GuestToasts() {
   }, []);
 
   useEffect(() => {
-    if (welcomeTtl === null) return;
-    const t = setTimeout(() => setWelcomeTtl(null), AUTO_DISMISS_MS);
-    return () => clearTimeout(t);
-  }, [welcomeTtl]);
-
-  useEffect(() => {
-    if (!showExpired) return;
-    const t = setTimeout(() => setShowExpired(false), AUTO_DISMISS_MS);
-    return () => clearTimeout(t);
-  }, [showExpired]);
-
-  useEffect(() => {
     if (!showWarning) return;
     const timer = setTimeout(() => setShowWarning(false), AUTO_DISMISS_MS);
     return () => clearTimeout(timer);
   }, [showWarning]);
 
-  if (welcomeTtl !== null) {
+  if (typeof arrival === "number") {
     return (
       <Card
         variant={{
           icon: <PersonIcon />,
           title: "游客登录成功",
-          sub: `本次体验有效期 ${welcomeTtl} 分钟`,
+          sub: `本次体验有效期 ${arrival} 分钟`,
           subColor: "var(--accent-text)",
         }}
       />
     );
   }
-  if (showExpired) {
+  if (arrival === "expired") {
     return (
       <Card
         variant={{

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({ query: vi.fn() }));
-vi.mock("@/infrastructure/database/client", () => ({
+vi.mock("@/infrastructure/database/client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/infrastructure/database/client")>(),
   db: { query: mocked.query },
 }));
 

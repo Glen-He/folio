@@ -1,6 +1,7 @@
+import { withTransaction } from "@/infrastructure/database/transaction";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { withShareTokenRetry } from "./share-token-retry";
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "crypto";
 import { promisify } from "node:util";
 import { serverEnv } from "@/infrastructure/environment/server";
 import { db } from "@/infrastructure/database/client";
@@ -31,19 +32,12 @@ import {
 const TOKEN_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const SHARE_TOKEN_RE = /^[a-z0-9]{8}$/;
 
-/** 使用密码学随机源与拒绝采样生成分享 token，默认八位。 */
-export function generateShareToken(len = 8): string {
-  // 拒绝采样：丢弃 >= 252 的字节，保证 36 个字符等概率。
-  const LIMIT = 256 - (256 % TOKEN_ALPHABET.length);
-  let out = "";
-  while (out.length < len) {
-    const bytes = randomBytes(len);
-    for (let i = 0; i < bytes.length && out.length < len; i++) {
-      if (bytes[i] < LIMIT)
-        out += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
-    }
-  }
-  return out;
+function randomCode(alphabet: string, length: number): string {
+  return Array.from({ length }, () => alphabet[randomInt(alphabet.length)]).join("");
+}
+
+export function generateShareToken(length: 4 | 8 = 8): string {
+  return randomCode(TOKEN_ALPHABET, length);
 }
 
 /** 校验外部传入的当前版本分享 token，避免对异常长度输入做哈希或数据库查询。 */
@@ -60,17 +54,7 @@ const SHARE_PASSCODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /** 生成四位密码学安全的随机提取码。 */
 export function generateSharePasscode(): string {
-  const limit = 256 - (256 % SHARE_PASSCODE_ALPHABET.length);
-  let result = "";
-  while (result.length < SHARE_PASSCODE_LENGTH) {
-    for (const byte of randomBytes(SHARE_PASSCODE_LENGTH)) {
-      if (byte < limit)
-        result +=
-          SHARE_PASSCODE_ALPHABET[byte % SHARE_PASSCODE_ALPHABET.length];
-      if (result.length === SHARE_PASSCODE_LENGTH) break;
-    }
-  }
-  return result;
+  return randomCode(SHARE_PASSCODE_ALPHABET, SHARE_PASSCODE_LENGTH);
 }
 
 // 自定义提取码接受完整字母数字；自动生成排除易混字符只为便于人工辨认。
@@ -131,7 +115,7 @@ export function unlockCookieName(token: string): string {
 
 const MAX_SHARES_PER_REPORT = 5;
 
-export type ManagedShare = {
+type ManagedShare = {
   id: string;
   token: string;
   hasPassword: boolean;
@@ -176,9 +160,7 @@ export async function createReportShare(input: {
   const id = generateShareId();
   let token = "";
   const createdAt = new Date();
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  await withTransaction(async (client) => {
     const report = await client.query<{ id: string }>(
       `SELECT id FROM reports
        WHERE user_id = $1 AND slug = $2
@@ -221,13 +203,7 @@ export async function createReportShare(input: {
         );
       },
     );
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 
   return {
     id,
@@ -314,9 +290,7 @@ export async function updateReportShareSettings(input: {
     throw new ReportShareError("SHARE_NO_CHANGES");
   }
 
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  await withTransaction(async (client) => {
     const current = await client.query<{
       id: string;
       disabled_at: Date | null;
@@ -356,13 +330,7 @@ export async function updateReportShareSettings(input: {
         accessChanged,
       ],
     );
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 
   return { passcode };
 }
@@ -378,7 +346,7 @@ export async function saveShareNote(user: string, id: string, note: unknown) {
   );
   if (!result.rowCount) throw new ReportShareError("SHARE_NOT_FOUND");
 }
-export interface ShareRow {
+interface ShareRow {
   access_epoch: number;
   id: string;
   report_id: string;
@@ -461,9 +429,9 @@ export async function listAllShares(userId: string): Promise<
   }));
 }
 
-export interface ValidShare {
+interface ValidShare {
   displayMode: DisplayMode;
-  share: ShareRow;
+  share: Pick<ShareRow, "id" | "access_epoch" | "expires_at" | "password_hash">;
   ownerId: string;
   reportTitle: string;
   reportId: string;
@@ -479,7 +447,8 @@ export async function findValidShare(
 ): Promise<ValidShare | null> {
   if (!isValidShareToken(token)) return null;
   const r = await db.query<
-    StoredShareRow & {
+    ValidShare["share"] & {
+      report_id: string;
       display_mode: DisplayMode;
       owner_id: string;
       report_title: string;
@@ -489,36 +458,28 @@ export async function findValidShare(
       snapshot_id: string;
     }
   >(
-    `SELECT s.*, r.user_id AS owner_id, r.title AS report_title,
+    `SELECT s.id, s.report_id, s.access_epoch, s.expires_at, s.password_hash,
+            r.user_id AS owner_id, r.title AS report_title,
             r.revision_id, r.capability_epoch, r.display_mode,
             r.version_number, r.snapshot_id
      FROM report_shares s
      JOIN reports r ON r.id = s.report_id
-     WHERE s.token_hash = $1 LIMIT 1`,
+     WHERE s.token_hash = $1 AND s.disabled_at IS NULL
+       AND (s.expires_at IS NULL OR s.expires_at > NOW()) LIMIT 1`,
     [shareTokenHash(token)],
   );
   const row = r.rows[0];
   if (!row) return null;
-  // 暂停分享（disabled_at）与过期都按"无效"处理，公开路径 fail closed
-  if (row.disabled_at) return null;
-  if (row.expires_at && row.expires_at.getTime() <= Date.now()) return null;
   const {
-    display_mode,
-    owner_id,
-    report_title,
-    revision_id,
-    capability_epoch,
-    version_number,
-    snapshot_id,
-    ...storedShare
+    display_mode, owner_id, report_title, revision_id, capability_epoch,
+    version_number, snapshot_id, report_id, ...share
   } = row;
-  const share = revealShare(storedShare);
   return {
     share,
     ownerId: owner_id,
     displayMode: display_mode,
     reportTitle: report_title,
-    reportId: share.report_id,
+    reportId: report_id,
     revisionId: revision_id,
     capabilityEpoch: capability_epoch,
     versionNumber: version_number,

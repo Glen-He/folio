@@ -9,6 +9,7 @@ vi.mock("@/infrastructure/database/client", () => ({
   db: {
     connect: vi.fn(async () => ({
       query: mocked.query,
+      getTransactionStatus: () => "I",
       release: mocked.release,
     })),
   },
@@ -30,6 +31,7 @@ describe("游客共享模板沙箱", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocked.query.mockImplementation(async (sql: string) => {
+      if (sql === "COMMIT" || sql === "ROLLBACK") return { command: sql };
       if (sql.includes("SELECT expires_at")) return { rows: [] };
       return { rows: [], rowCount: 1 };
     });
@@ -53,7 +55,6 @@ describe("游客共享模板沙箱", () => {
     expect(expiresAt.getTime()).toBeGreaterThan(Date.now());
     expect(mocked.query.mock.calls.map(([sql]) => sql)).toEqual([
       "BEGIN",
-      expect.stringContaining("SELECT expires_at"),
       expect.stringContaining("INSERT INTO guest_sessions"),
       expect.stringContaining("INSERT INTO reports"),
       "COMMIT",
@@ -68,6 +69,7 @@ describe("游客共享模板沙箱", () => {
 
   it("写入报告失败时回滚整个初始化", async () => {
     mocked.query.mockImplementation(async (sql: string) => {
+      if (sql === "COMMIT" || sql === "ROLLBACK") return { command: sql };
       if (sql.includes("SELECT expires_at")) return { rows: [] };
       if (sql.includes("INSERT INTO reports")) throw new Error("write failed");
       return { rows: [], rowCount: 1 };

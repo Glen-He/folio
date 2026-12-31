@@ -169,15 +169,7 @@ describe("report-snapshot-zip 命名、冲突隔离与流式打包", () => {
     ]);
 
     // 流结束后延迟清理应自动删除旧目录
-    for (let i = 0; i < 30; i += 1) {
-      const gone = await fs
-        .access(tmpDir)
-        .then(() => false)
-        .catch(() => true);
-      if (gone) break;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    await expect(fs.access(tmpDir)).rejects.toThrow();
+    await expect.poll(() => fs.access(tmpDir).then(() => null, (error) => error.code)).toBe("ENOENT");
   });
 
   it("文件在读取阶段被外部意外删除时将错误传递到响应流且不产生未捕获异常", async () => {

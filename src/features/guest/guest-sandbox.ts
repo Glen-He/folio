@@ -1,3 +1,4 @@
+import { withTransaction } from "@/infrastructure/database/transaction";
 import { randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import { db } from "@/infrastructure/database/client";
@@ -13,7 +14,7 @@ import {
   isGuestEmail,
 } from "@/features/auth/guest/guest-identity";
 
-export interface DemoTemplate {
+interface DemoTemplate {
   tplDir: DemoTemplateKey; // 服务端掌管的模板白名单 key
   title: string;
   date: string; // YYYY-MM-DD
@@ -109,23 +110,20 @@ export async function initializeGuestSandbox(
       }
       return a.index - b.index;
     });
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    const existing = await client.query<{ expires_at: Date }>(
-      `SELECT expires_at FROM guest_sessions WHERE user_id = $1 FOR UPDATE`,
-      [userId],
-    );
-    if (existing.rows[0]) {
-      await client.query("COMMIT");
-      return existing.rows[0].expires_at;
-    }
-
-    await client.query(
+  return withTransaction(async (client) => {
+    const inserted = await client.query(
       `INSERT INTO guest_sessions (user_id, expires_at)
-       VALUES ($1, $2)`,
+       VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING`,
       [userId, expiresAt],
     );
+    if (!inserted.rowCount) {
+      const existing = await client.query<{ expires_at: Date }>(
+        "SELECT expires_at FROM guest_sessions WHERE user_id = $1",
+        [userId],
+      );
+      if (!existing.rows[0]) throw new Error("guest session disappeared during initialization");
+      return existing.rows[0].expires_at;
+    }
 
     const values: unknown[] = [];
     const rows = ordered.map(({ template }, sortOrder) => {
@@ -153,14 +151,8 @@ export async function initializeGuestSandbox(
        VALUES ${rows.join(", ")}`,
       values,
     );
-    await client.query("COMMIT");
     return expiresAt;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function destroyGuestUser(userId: string): Promise<void> {
@@ -195,20 +187,9 @@ export async function purgeStaleGuests(): Promise<{ removed: number }> {
     }
   }
   if (failures > 0) {
-    throw new Error(`${failures} expired guest deletions failed`);
+    throw new Error("expired guest deletions failed");
   }
   return { removed };
-}
-
-// ── 工具：判断游客会话是否已过期（创建起 60 分钟，不续期）──
-
-async function isGuestExpired(userId: string): Promise<boolean> {
-  const r = await db.query<{ e: Date }>(
-    `SELECT expires_at AS e FROM guest_sessions WHERE user_id = $1 LIMIT 1`,
-    [userId],
-  );
-  if (!r.rows.length) return true; // 没有沙箱记录视为过期
-  return r.rows[0].e.getTime() < Date.now();
 }
 
 /** 读取游客沙箱的到期时间（非游客 / 无记录返回 null） */
@@ -219,7 +200,7 @@ export async function getGuestExpiry(
     `SELECT expires_at AS e FROM guest_sessions WHERE user_id = $1 LIMIT 1`,
     [userId],
   );
-  return r.rows.length ? new Date(r.rows[0].e.getTime()) : null;
+  return r.rows[0]?.e ?? null;
 }
 
 /**
@@ -232,7 +213,8 @@ export async function expireGuestIfNeeded(
   session: { user: { id: string; email: string } } | null | undefined,
 ): Promise<boolean> {
   if (!session || !isGuestEmail(session.user.email)) return false;
-  if (!(await isGuestExpired(session.user.id))) return false;
+  const expiresAt = await getGuestExpiry(session.user.id);
+  if (expiresAt && expiresAt.getTime() > Date.now()) return false;
   await destroyGuestUser(session.user.id);
   return true;
 }

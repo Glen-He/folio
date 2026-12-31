@@ -1,6 +1,6 @@
 // 与审阅桥共用章节、分页与相机定位。只有主动跳转才保存返回点，滚轮滚动只更新进度。
 export const reportReadingScript = String.raw`
-  var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0,autoRestoreEpoch=0;
+  var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0;
   // 优先定位阅读区内有稳定编号的条目，普通内容记录版本内的结构序号。
   function landmarks(root){return controls(root,"[data-entry-key],article.hit,details:not(.hit > details),tbody > tr,figure,h3,[_echarts_instance_]").filter(function(e){return !e.closest("dialog,template")})}
   function landmark(root){
@@ -31,12 +31,15 @@ export const reportReadingScript = String.raw`
   ["wheel","touchstart","keydown"].forEach(function(name){
     window.addEventListener(name,beginReadingScroll,{passive:true});
   });
-  function readingPosition(jumped,restored){
+  function readingSearches(root){
+    return searchInputs(root).slice(0,32).map(function(e){return e.value.length<=240?e.value:""});
+  }
+  function readingPosition(jumped){
     if(!initialized)return;
     var y=Math.round(scrollY()),index=0,top=0;
     if(jumped)readingScrollStart=null;
     // 手动滚回栈顶返回点附近且页面状态一致时，说明读者已回到原处，自动清理该返回点。
-    if(!jumped&&!restored&&readingScrollStart!==null&&returnPoints.length){
+    if(!jumped&&readingScrollStart!==null&&returnPoints.length){
       var topPoint=returnPoints.at(-1);
       if(topPoint&&Math.abs(y-topPoint.y)<=120&&Math.abs(y-readingScrollStart)>=200&&sameViewState(snapshotPosition(),topPoint)){
         returnPoints.pop();
@@ -51,9 +54,8 @@ export const reportReadingScript = String.raw`
       if(!atEnd&&r.top>Math.min(140,innerHeight*0.25))break;
       if(r.height){index=i;top=Math.round(r.top+y)}
     }
-    var target=landmark(readingRoot(index));
-    var searches=searchInputs(readingRoot(index)).slice(0,32).map(function(e){return e.value.length<=240?e.value:""});
-    emit({type:"reading-position",position:{searches:searches,label:target?.name,y:y,sectionIndex:index,offset:y-top,state:readingState(readingRoot(index),target)},jumped:!!jumped,restored:!!restored,scrollScreens:scrollScreens,depth:returnPoints.length});
+    var root=readingRoot(index),target=landmark(root),searches=readingSearches(root);
+    emit({type:"reading-position",position:{searches:searches,label:target?.name,y:y,sectionIndex:index,offset:y-top,state:readingState(root,target)},jumped:!!jumped,scrollScreens:scrollScreens,depth:returnPoints.length});
   }
   function searchInputs(root){return controls(root,'input[type="search"]').filter(function(e){return !e.closest("dialog")})}
   var pagerSel=".pages,.catalog-pages", groupSel=".segments,[role=group]:has(>button[data-value][aria-pressed])";
@@ -107,37 +109,25 @@ export const reportReadingScript = String.raw`
     });
     if(searched&&widgets)window.reportUI?.restore?.(root,widgets);
   }
-  function afterReadingLayout(epoch,fn,maxWaitMs){
-    var frames=0,done=false,timer=0;
-    function run(){
-      if(done)return;
-      done=true;
-      if(timer){clearTimeout(timer);timer=0}
-      if(epoch===readingEpoch)fn();
-    }
-    function settle(){
-      if(done||epoch!==readingEpoch){if(timer){clearTimeout(timer);timer=0}return}
-      if(++frames>=4)run();else requestAnimationFrame(settle);
-    }
-    if(maxWaitMs)timer=setTimeout(run,maxWaitMs);
-    requestAnimationFrame(settle);
+  // 分页与折叠会在下一帧补偿布局，随后按更新后的坐标定位。新操作使旧任务失效。
+  function afterReadingLayout(epoch,fn){
+    requestAnimationFrame(function(){
+      if(epoch!==readingEpoch)return;
+      requestAnimationFrame(function(){if(epoch===readingEpoch)fn()});
+    });
   }
   ["wheel","touchstart","pointerdown","keydown"].forEach(function(event){
     window.addEventListener(event,function(e){
       if(event==="keydown"&&["Control","Meta","Alt","Shift"].includes(e.key))return;
-      var cancelledAuto=autoRestoreEpoch&&autoRestoreEpoch===readingEpoch;
       readingEpoch++;
-      if(cancelledAuto){autoRestoreEpoch=0;readingPosition(false,true)}
+      clearCameraRestores();
     },{passive:true,capture:true});
   });
-  function restoreReading(pos,automatic){
-    // 读者已操作正文或浏览器已恢复位置时，迟到的续读指令不能覆盖当前视图。
-    if(automatic&&(readingEpoch!==0||scrollY()!==0)){readingPosition(false,true);return}
+  function restoreReading(pos){
     readingScrollStart=null;
     var root=readingRoot(pos.sectionIndex),data=readState(pos.state),h=headings[pos.sectionIndex];
-    clearCameraRestoreTimers();
+    clearCameraRestores();
     var epoch=++readingEpoch;
-    autoRestoreEpoch=automatic?epoch:0;
     var anchor=null;
     if(data){
       var local=Array.isArray(pos.searches)&&pos.searches.length<=32&&pos.searches.every(function(t){return typeof t==="string"&&t.length<=240});
@@ -155,25 +145,14 @@ export const reportReadingScript = String.raw`
       window.scrollTo({top:Math.max(0,anchor?.getClientRects().length?docRectOf(anchor).top-data.a[1]:h&&pos.sectionIndex>0?docRectOf(h.el).top+pos.offset:pos.y),behavior:"instant"});
       scheduleReading();
     }
-    // 自动续读只在布局稳定后定位一次，手动跳转立即记录，便于直接返回。
-    if(!automatic){align();readingPosition(false)}
-    function finish(){
-      if(epoch!==readingEpoch)return;
+    align();
+    readingPosition(false);
+    afterReadingLayout(epoch,function(){
       align();
-      if(automatic){
-        autoRestoreEpoch=0;
-        readingPosition(false,true);
-      }
       var c=data?.c;
       if(Array.isArray(c)&&Number.isInteger(c[0])&&c[0]>=0&&Array.isArray(c[1])&&c[1].length===8&&c[1].every(Number.isFinite)&&typeof c[2]==="string")
         restoreCameraViewIn(root,{viewerIndex:c[0],cameraView:c[1],cameraMode:c[2]},true);
-    }
-    afterReadingLayout(epoch,function(){
-      // 字体替换会改变换行。只在续读首屏等候，慢字体不能阻塞阅读。
-      if(automatic&&document.fonts?.status==="loading"){
-        Promise.race([document.fonts.ready,new Promise(function(resolve){setTimeout(resolve,350)})]).then(finish,finish);
-      }else finish();
-    },automatic?300:0);
+    });
   }
   function resetSection(index){
     if(!headings[index])return;
@@ -256,6 +235,36 @@ export const reportReadingScript = String.raw`
     if(window.CSS?.highlights)CSS.highlights.delete("viewer-find");
     findStyle?.remove();
   }
+  // 查找与划词批注共用原始文本偏移。行内标签连续拼接，块之间才插入分隔。
+  function collectTextMap(scope,search){
+    var walk=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
+    var nodes=[],content="",node,block;
+    while((node=walk.nextNode())){
+      var p=node.parentElement;
+      if(!p||isOwnNode(p)||p.closest("script,style,noscript,template,select,textarea,iframe,canvas"))continue;
+      if(search&&p.closest("dialog,[data-dynamic-table],[aria-hidden=true]"))continue;
+      var hidden=search&&p.closest("[hidden]");
+      if(hidden&&!hidden.closest(".card,section,article")?.querySelector(pagerSel)&&!hidden.parentElement?.closest(".card,section")?.querySelector(pagerSel))continue;
+      var next=p.closest("p,div,h1,h2,h3,h4,h5,h6,section,article,li,tr,td,th,summary,details,header,footer,button");
+      if(next!==block&&content)content+=" ";
+      block=next;
+      nodes.push({node:node,at:content.length});
+      content+=node.data;
+    }
+    return {nodes,content};
+  }
+  function textMatches(content,needle,flags){
+    var pattern=needle.split(/\s+/).map(function(s){return s.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&")}).join("\\s+");
+    return content.matchAll(new RegExp(pattern,flags));
+  }
+  function rangeForMatch(nodes,match){
+    const start=match.index,end=start+match[0].length;
+    const first=nodes.findLast(n=>n.at<=start),last=nodes.findLast(n=>n.at<end);
+    const range=new Range();
+    range.setStart(first.node,start-first.at);
+    range.setEnd(last.node,end-last.at);
+    return range;
+  }
   function revealSearch(text,step,interactive,hit){
     clearFind();findRows=[];
     var needle=normText(text).toLowerCase();
@@ -265,22 +274,8 @@ export const reportReadingScript = String.raw`
       if(!interactive)findOrigin=null;
       return;
     }
-    var walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-    var nodes=[],content="",node,block;
-    while((node=walk.nextNode())){
-      var p=node.parentElement;
-      if(!p||isOwnNode(p)||p.closest("dialog,[data-dynamic-table],script,style,noscript,template,select,textarea,iframe,canvas,[aria-hidden=true]"))continue;
-      var hidden=p.closest("[hidden]");
-      if(hidden&&!hidden.closest(".card,section,article")?.querySelector(pagerSel)&&!hidden.parentElement?.closest(".card,section")?.querySelector(pagerSel))continue;
-      var next=p.closest("p,div,h1,h2,h3,h4,h5,h6,section,article,li,tr,td,th,summary,details,header,footer,button");
-      if(next!==block&&content)content+=" ";
-      block=next;
-      nodes.push({node:node,at:content.length});
-      content+=node.data;
-    }
-    var pattern=needle.split(/\s+/).map(function(s){return s.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&")}).join("\\s+");
-    var matches=Array.from(content.matchAll(new RegExp(pattern,"gi")));
-    function locate(index){for(var i=nodes.length-1;i>=0;i--)if(nodes[i].at<=index)return nodes[i]}
+    var {nodes,content}=collectTextMap(document.body,true);
+    var matches=Array.from(textMatches(content,needle,"gi"));
 
     if(interactive){
       let at=0;
@@ -324,14 +319,11 @@ export const reportReadingScript = String.raw`
       if(!openRecord(match.id))return findResult(0,matches.length);
       findResult(findIndex+1,matches.length);return;
     }
-    var first=locate(match.index),last=locate(match.index+match[0].length-1);
-    var parent=first.node.parentElement;
+    var range=rangeForMatch(nodes,match);
+    var parent=range.startContainer.parentElement;
     for(var el=parent;el;el=el.parentElement)if(el.tagName==="DETAILS"&&!el.querySelector("summary")?.contains(parent))el.open=true;
     revealPage(parent);
     for(var el=parent;el;el=el.parentElement)if(el.tagName==="DETAILS"&&!el.querySelector("summary")?.contains(parent))el.open=true;
-    var range=new Range();
-    range.setStart(first.node,match.index-first.at);
-    range.setEnd(last.node,match.index+match[0].length-last.at);
     function align(){
       var box=range.getBoundingClientRect();
       if(box.height)window.scrollTo({top:scrollY()+box.top-innerHeight*.35,behavior:"instant"});
@@ -411,6 +403,7 @@ export const reportReadingScript = String.raw`
     return point;
   }
   function commitReturnPoint(point,force){
+    clearCameraRestores();
     if(landingY!==null)clearFind();
     var last=returnPoints.at(-1);
     if(!force&&last&&Math.abs(last.y-point.y)<80&&sameViewState(last,point)){
@@ -433,7 +426,7 @@ export const reportReadingScript = String.raw`
     var point=returnPoints.pop();
     if(!point)return;
     var epoch=++readingEpoch;
-    clearCameraRestoreTimers();
+    clearCameraRestores();
     setFilters(document.body,point.filters);
     point.pages.forEach(function(p){if(p[0].isConnected)restorePageState(p[0],p[1],p[2])});
     point.details.forEach(function(d){
@@ -448,7 +441,7 @@ export const reportReadingScript = String.raw`
     }
     restore();
     readingPosition(false);
-    requestAnimationFrame(function(){requestAnimationFrame(restore)});
+    afterReadingLayout(epoch,restore);
   }
   ["input","change","click","toggle","pointerup"].forEach(function(kind){document.addEventListener(kind,scheduleReading,true)});
   window.addEventListener("scroll",scheduleReading,{passive:true});

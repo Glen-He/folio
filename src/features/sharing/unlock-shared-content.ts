@@ -5,7 +5,7 @@ import {
   verifySharePassword,
 } from "./report-share";
 
-export type ShareUnlockAttempt =
+type ShareUnlockAttempt =
   | { kind: "no-password" }
   | { kind: "ok" }
   | { kind: "unlock-rate"; retryAfter: number }

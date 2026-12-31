@@ -93,6 +93,8 @@ export function PresenterDock({
   onExit: () => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
+  const startedAt = useRef<number | null>(null);
+  const accumulated = useRef(0);
   const [paused, setPaused] = useState(false);
   const [quiet, setQuiet] = useState(false);
   const [lastPenKind, setLastPenKind] = useState<ActivePenKind>("laser");
@@ -109,11 +111,21 @@ export function PresenterDock({
   const visibleMenu: PresenterPopover =
     contentsOpen || blackout ? null : openMenu;
 
-  // 演讲计时器（进入演讲自动开始，单击暂停/继续，双击归零）
+  // 用单调时钟累计演讲时间。刷新频率不影响计时，暂停保留不足一秒的部分。
   useEffect(() => {
     if (paused) return;
-    const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => window.clearInterval(id);
+    startedAt.current = performance.now();
+    function refresh() {
+      if (startedAt.current !== null) {
+        setElapsed(Math.floor((accumulated.current + performance.now() - startedAt.current) / 1000));
+      }
+    }
+    const id = window.setInterval(refresh, 1000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [paused]);
 
   // 颜色色板外部点击与 Esc 收起
@@ -550,10 +562,17 @@ export function PresenterDock({
             data-paused={paused || undefined}
             onClick={() => {
               setOpenMenu(null);
-              setPaused((p) => !p);
+              if (startedAt.current !== null) {
+                accumulated.current += performance.now() - startedAt.current;
+                startedAt.current = null;
+                setElapsed(Math.floor(accumulated.current / 1000));
+              }
+              setPaused(!paused);
             }}
             onDoubleClick={(e) => {
               e.preventDefault();
+              accumulated.current = 0;
+              startedAt.current = performance.now();
               setElapsed(0);
               setPaused(false);
             }}

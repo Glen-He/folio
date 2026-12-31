@@ -18,7 +18,7 @@ import { formatStorageSize } from "@/features/account/storage-format";
 import type { ApiTokenInfo } from "@/features/account/api-tokens";
 import type { InviteSummary } from "@/features/auth/registration-invites";
 
-export type AccountStorageSummary = {
+type AccountStorageSummary = {
   usedBytes: number;
   maxBytes: number;
 };

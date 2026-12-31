@@ -1,10 +1,8 @@
-import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
+import { initializeSchema } from "@/infrastructure/database/migrations";
 import { encryptSharePasscode } from "@/features/sharing/share-credentials";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
-import { ensureBetterAuthSchemaCompatible } from "@/infrastructure/auth/better-auth-migration";
-import { ensureSchemaVersioned } from "@/infrastructure/database/migrations";
 import { initializeGuestSandbox } from "@/features/guest/guest-sandbox";
 import { issueCapability, type CapabilitySource } from "@/features/reports/report-capability";
 import { reportDocumentUrl } from "@/features/reports/serving/report-origin";
@@ -23,11 +21,7 @@ describe("分享来源隔离与频控事务", () => {
   const email = `scoped-access-${crypto.randomUUID()}@example.test`;
   beforeAll(async () => {
     const context = await auth.$context;
-    await withSchemaInitializationLock(async () => {
-      await ensureBetterAuthSchemaCompatible();
-      await context.runMigrations();
-      await ensureSchemaVersioned();
-    });
+    await initializeSchema(() => context.runMigrations());
     userId = (await context.internalAdapter.createUser({ name: "Scoped access test", email, emailVerified: true }, { method: "test" })).id;
     await initializeGuestSandbox(userId);
     report = (await db.query("SELECT id, slug, revision_id, capability_epoch FROM reports WHERE user_id = $1 LIMIT 1", [userId])).rows[0];

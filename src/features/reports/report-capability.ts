@@ -120,7 +120,7 @@ export type CapabilitySource =
   | { kind: "owner" }
   | { kind: "share" | "board"; id: string; epoch: number };
 
-export type CapabilityGrant = {
+type CapabilityGrant = {
   source: CapabilitySource;
   reportId: string;
   revisionId: string;

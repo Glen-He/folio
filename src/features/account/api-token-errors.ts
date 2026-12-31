@@ -1,6 +1,6 @@
 import type { ApiTokenErrorCode } from "./api-tokens";
 
-export type ApiTokenManagementErrorCode =
+type ApiTokenManagementErrorCode =
   | ApiTokenErrorCode
   | "TOKEN_MUTATION_RATE_LIMIT"
   | "TOKEN_NOT_FOUND";

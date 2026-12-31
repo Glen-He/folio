@@ -5,30 +5,10 @@ import { logger } from "@/infrastructure/logging/logger";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { logSecurity } from "@/features/security-audit/security-log";
 import {
-  AVATAR_MAX_UPLOAD_BYTES,
   isAvatarJpegBytes,
   isValidAuthUserId,
 } from "./profile-display";
-
-export type AvatarErrorCode =
-  | "GUEST_UNSUPPORTED"
-  | "INVALID_AVATAR"
-  | "RATE_LIMITED"
-  | "SAVE_FAILED";
-
-export class AccountAvatarError extends Error {
-  readonly code: AvatarErrorCode;
-  readonly userMessage: string;
-  readonly status: number;
-
-  constructor(code: AvatarErrorCode, userMessage: string, status: number) {
-    super(`account avatar error: ${code}`);
-    this.name = "AccountAvatarError";
-    this.code = code;
-    this.userMessage = userMessage;
-    this.status = status;
-  }
-}
+import { ProfileError } from "./profile-errors";
 
 /** 校验并保存客户端裁剪后的 JPEG 头像，单条 CTE 同步更新 user.image 版本地址。 */
 export async function saveUserAvatar(input: {
@@ -39,11 +19,7 @@ export async function saveUserAvatar(input: {
   clientIp: string;
 }): Promise<{ image: string }> {
   if (isGuestEmail(input.email)) {
-    throw new AccountAvatarError(
-      "GUEST_UNSUPPORTED",
-      "游客模式不支持上传头像",
-      403,
-    );
+    throw new ProfileError("AVATAR_GUEST");
   }
 
   const rate = await consumeSharedRateLimit(
@@ -57,25 +33,15 @@ export async function saveUserAvatar(input: {
       userId: input.userId,
       ip: input.clientIp,
     });
-    throw new AccountAvatarError(
-      "RATE_LIMITED",
-      "头像更新过于频繁，请稍后再试",
-      429,
-    );
+    throw new ProfileError("AVATAR_RATE");
   }
 
   const normalizedType = input.contentType.split(";", 1)[0].trim().toLowerCase();
   if (
     normalizedType !== "image/jpeg" ||
-    input.bytes.byteLength === 0 ||
-    input.bytes.byteLength > AVATAR_MAX_UPLOAD_BYTES ||
     !isAvatarJpegBytes(input.bytes)
   ) {
-    throw new AccountAvatarError(
-      "INVALID_AVATAR",
-      "头像必须是 512 KB 以内的 JPEG 图片",
-      400,
-    );
+    throw new ProfileError("AVATAR_INVALID");
   }
 
   try {
@@ -110,11 +76,10 @@ export async function saveUserAvatar(input: {
     });
     return { image };
   } catch (error) {
-    if (error instanceof AccountAvatarError) throw error;
     logger.error("account-avatar", "failed to save user avatar", error as Error, {
       userId: input.userId,
     });
-    throw new AccountAvatarError("SAVE_FAILED", "头像保存失败，请稍后重试", 500);
+    throw new ProfileError("AVATAR_SAVE");
   }
 }
 
@@ -125,11 +90,7 @@ export async function removeUserAvatar(input: {
   clientIp: string;
 }): Promise<void> {
   if (isGuestEmail(input.email)) {
-    throw new AccountAvatarError(
-      "GUEST_UNSUPPORTED",
-      "游客模式不支持移除头像",
-      403,
-    );
+    throw new ProfileError("REMOVE_GUEST");
   }
 
   const rate = await consumeSharedRateLimit(
@@ -139,32 +100,20 @@ export async function removeUserAvatar(input: {
     60,
   );
   if (!rate.allowed) {
-    throw new AccountAvatarError(
-      "RATE_LIMITED",
-      "头像操作过于频繁，请稍后再试",
-      429,
-    );
+    throw new ProfileError("REMOVE_RATE");
   }
 
-  const client = await db.connect();
   try {
-    await client.query("BEGIN");
-    await client.query(`DELETE FROM user_avatar WHERE user_id = $1`, [
-      input.userId,
-    ]);
-    await client.query(
-      `UPDATE "user" SET image = NULL, "updatedAt" = NOW() WHERE id = $1`,
+    await db.query(
+      `WITH removed AS (DELETE FROM user_avatar WHERE user_id = $1)
+       UPDATE "user" SET image = NULL, "updatedAt" = NOW() WHERE id = $1`,
       [input.userId],
     );
-    await client.query("COMMIT");
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
     logger.error("account-avatar", "failed to remove user avatar", error as Error, {
       userId: input.userId,
     });
-    throw new AccountAvatarError("SAVE_FAILED", "移除头像失败，请稍后重试", 500);
-  } finally {
-    client.release();
+    throw new ProfileError("REMOVE_FAILED");
   }
 
   await logSecurity({

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocked = vi.hoisted(() => ({
   getApiSession: vi.fn(),
-  getReportsByUser: vi.fn(),
   reorderReports: vi.fn(),
 }));
 
@@ -11,7 +10,6 @@ vi.mock("@/features/session/api-session", () => ({
 }));
 
 vi.mock("@/features/reports/data/reports-db", () => ({
-  getReportsByUser: mocked.getReportsByUser,
   reorderReports: mocked.reorderReports,
 }));
 
@@ -35,8 +33,7 @@ describe("报告排序 API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocked.getApiSession.mockResolvedValue({ user: { id: "user-1" } });
-    mocked.getReportsByUser.mockResolvedValue(current);
-    mocked.reorderReports.mockResolvedValue("updated");
+    mocked.reorderReports.mockResolvedValue({ status: "updated" });
   });
 
   it("同时提交基础顺序和目标顺序", async () => {
@@ -51,7 +48,7 @@ describe("报告排序 API", () => {
     );
   });
 
-  it("拒绝缺少基础顺序的旧客户端请求", async () => {
+  it("拒绝缺少基础顺序的请求", async () => {
     const response = await POST(request(current, undefined));
 
     expect(response.status).toBe(400);
@@ -59,7 +56,7 @@ describe("报告排序 API", () => {
   });
 
   it("过期写入返回服务器标准顺序", async () => {
-    mocked.reorderReports.mockResolvedValue("stale");
+    mocked.reorderReports.mockResolvedValue({ status: "stale", items: current });
     const response = await POST(request([current[1], current[0], current[2]], current));
 
     expect(response.status).toBe(409);

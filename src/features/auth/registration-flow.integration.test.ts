@@ -1,12 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { auth } from "./auth";
 import { registerAccount } from "./register-account";
 import { endSession } from "@/features/session/end-session";
 import { db } from "@/infrastructure/database/client";
-import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
-import { ensureBetterAuthSchemaCompatible } from "@/infrastructure/auth/better-auth-migration";
-import { ensureSchemaVersioned } from "@/infrastructure/database/migrations";
+import { initializeSchema } from "@/infrastructure/database/migrations";
 import { serverEnv } from "@/infrastructure/environment/server";
+
+// 认证钩子不得在业务连接持有注册锁期间等待同一池的第二条连接。
+vi.hoisted(() => vi.stubEnv("DB_POOL_MAX", "1"));
 
 describe("真实注册与退出认证链路", () => {
   const email = `register-proof-${crypto.randomUUID()}@example.test`;
@@ -15,15 +16,12 @@ describe("真实注册与退出认证链路", () => {
   let policy: { registration_enabled: boolean; invite_required: boolean };
   beforeAll(async () => {
     const context = await auth.$context;
-    await withSchemaInitializationLock(async () => {
-      await ensureBetterAuthSchemaCompatible();
-      await context.runMigrations();
-      await ensureSchemaVersioned();
-    });
+    await initializeSchema(() => context.runMigrations());
     policy = (await db.query("SELECT registration_enabled, invite_required FROM registration_settings WHERE id = TRUE")).rows[0];
     await db.query("UPDATE registration_settings SET registration_enabled = TRUE, invite_required = FALSE WHERE id = TRUE");
   });
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await db.query('DELETE FROM "user" WHERE lower(email) = lower($1)', [email]);
     await db.query('DELETE FROM "user" WHERE lower(email) = lower($1)', [
       invalidInviteEmail,

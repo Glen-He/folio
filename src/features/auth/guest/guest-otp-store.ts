@@ -1,50 +1,30 @@
 "use client";
 
-/**
- * 游客验证码的轻量发布-订阅 store。
- *
- * 事件驱动架构：验证码显示的唯一入口是 showGuestOtpFromResponse() ——
- * 即"用户点击获取验证码 → 发送接口成功返回 → 响应体携带 guestOtp 字段"。
- * 没有任何轮询 / 后台拉取，全局挂载的 GuestOtpModal 只负责订阅渲染。
- */
+import { isOtpCode } from "../otp-code";
 
-export interface GuestOtpState {
-  code: string;
-  expiresAt: number;
-}
+const listeners = new Set<() => void>();
+let current: string | null = null;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
-type Listener = (s: GuestOtpState | null) => void;
-
-const listeners: Set<Listener> = new Set();
-let current: GuestOtpState | null = null;
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
-
-export function subscribeGuestOtp(listener: Listener) {
+export function subscribeGuestOtp(listener: () => void) {
   listeners.add(listener);
-  listener(current);
-  return () => {
-    listeners.delete(listener);
-  };
+  return () => { listeners.delete(listener); };
 }
 
-function showGuestOtp(code: string, ttlSec = 600) {
-  if (hideTimer) clearTimeout(hideTimer);
-  current = {
-    code,
-    expiresAt: Date.now() + ttlSec * 1000,
-  };
-  listeners.forEach((l) => l(current));
-  hideTimer = setTimeout(() => {
-    current = null;
-    listeners.forEach((l) => l(null));
-  }, 5_000);
+export function getGuestOtp() {
+  return current;
 }
 
-/** 从"发送验证码"接口的响应体中提取 guestOtp 并显示（非游客响应无此字段，静默跳过） */
+function publish(code: string | null) {
+  current = code;
+  listeners.forEach((listener) => listener());
+}
+
+/** 只展示发码接口返回的游客验证码，重复发码从最新一次重新计时。 */
 export function showGuestOtpFromResponse(data: unknown) {
-  const otp = (data as { guestOtp?: { code?: string; expiresIn?: number } })
-    ?.guestOtp;
-  if (otp?.code && /^\d{6}$/.test(otp.code)) {
-    showGuestOtp(otp.code, typeof otp.expiresIn === "number" ? otp.expiresIn : 600);
-  }
+  const code = (data as { guestOtp?: { code?: unknown } } | null)?.guestOtp?.code;
+  if (!isOtpCode(code)) return;
+  clearTimeout(hideTimer);
+  publish(code);
+  hideTimer = setTimeout(() => publish(null), 5_000);
 }

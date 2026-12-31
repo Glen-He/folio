@@ -1,4 +1,4 @@
-import { db } from "@/infrastructure/database/client";
+import { withTransaction } from "@/infrastructure/database/transaction";
 import { logSecurity } from "@/features/security-audit/security-log";
 
 /* ================================================================
@@ -9,7 +9,7 @@ import { logSecurity } from "@/features/security-audit/security-log";
  * 全部由服务器决定，前端只展示结果。
  * ================================================================ */
 
-export type OtpRateLimit =
+type OtpRateLimit =
   | { ok: true; retryAfter: number; remainingToday: number }
   | { ok: false; reason: "cooldown" | "daily_limit"; retryAfter: number };
 
@@ -21,9 +21,7 @@ export async function checkOtpRateLimit(opts: {
   // 游客与真实邮箱统一频控（60s 冷却 + 自然日 10 次）：
   // 游客虽不消耗 SMTP 配额，但接口层同样不能只靠前端按钮挡连点；
   // 每个游客 email 唯一，频控互不影响。
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
       [`otp-rate:${email}`],
@@ -43,7 +41,6 @@ export async function checkOtpRateLimit(opts: {
       [email],
     );
     if (last.rows[0]) {
-      await client.query("COMMIT");
       const wait = Math.ceil(
         (last.rows[0].created_at.getTime() + 60_000 - Date.now()) / 1000,
       );
@@ -64,7 +61,6 @@ export async function checkOtpRateLimit(opts: {
     );
     const todayCount = Number(r.rows[0]?.count ?? 0);
     if (todayCount >= 10) {
-      await client.query("COMMIT");
       return {
         ok: false,
         reason: "daily_limit",
@@ -78,18 +74,12 @@ export async function checkOtpRateLimit(opts: {
       `INSERT INTO otp_rate_reservations (email) VALUES ($1)`,
       [email],
     );
-    await client.query("COMMIT");
     return {
       ok: true,
       retryAfter: 60,
       remainingToday: 9 - todayCount,
     };
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function recordOtpSent(email: string, action: string) {

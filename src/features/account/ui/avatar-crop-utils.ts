@@ -44,7 +44,7 @@ export async function renderCroppedAvatarJpeg(
         canvas.toBlob(resolve, "image/jpeg", quality),
       );
       if (!blob) throw new Error("failed to encode avatar jpeg");
-      if (blob.size <= AVATAR_MAX_UPLOAD_BYTES || quality === 0.68) {
+      if (blob.size <= AVATAR_MAX_UPLOAD_BYTES) {
         return new Uint8Array(await blob.arrayBuffer());
       }
     }

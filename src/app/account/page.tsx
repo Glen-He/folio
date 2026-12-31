@@ -14,10 +14,8 @@ import { listActiveAccountSessions } from "@/features/account/account-sessions";
 import { getApiToken } from "@/features/account/api-tokens";
 import { getAccountInvitation } from "@/features/account/manage-invitation";
 import { API_TOKEN_UNREADABLE_COPY } from "@/features/account/api-token-errors";
-import {
-  ownedAvatarPath,
-  resolveCustomDisplayName,
-} from "@/features/account/profile-display";
+import { resolveCustomDisplayName } from "@/features/identity/display-name";
+import { ownedAvatarPath } from "@/features/account/profile-display";
 import { listRecentSecurityActivity } from "@/features/account/security-activity";
 import { getUserStorageSummary } from "@/features/reports/data/reports-db";
 

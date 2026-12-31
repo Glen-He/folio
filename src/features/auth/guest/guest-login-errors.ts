@@ -1,4 +1,4 @@
-export type GuestLoginErrorCode =
+type GuestLoginErrorCode =
   | "GUEST_LOGIN_RATE_LIMIT"
   | "GUEST_AUTH_RATE_LIMIT"
   | "GUEST_LOGIN_UNAVAILABLE";

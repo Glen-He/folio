@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeShapesLabel,
+  isReadingPosition,
   isReviewIframeMessage,
   REVIEW_DISPLAY_COLORS,
   REVIEW_MARK_COLORS,
@@ -11,6 +12,18 @@ import {
 } from "./report-review-protocol";
 
 describe("report-review-protocol", () => {
+  it("本机进度和跨窗口位置共用坐标、状态与搜索词限制", () => {
+    const pos = { y: 120, sectionIndex: 0, offset: -24, searches: ["样本"] };
+    expect(isReadingPosition(pos)).toBe(true);
+    for (const patch of [
+      { y: -1 }, { y: 1e7 }, { offset: Infinity }, { sectionIndex: 0.5 },
+      { state: "x".repeat(2401) }, { searches: [1] },
+      { searches: Array(33).fill("") }, { searches: ["x".repeat(241)] },
+    ]) {
+      expect(isReadingPosition({ ...pos, ...patch })).toBe(false);
+    }
+  });
+
   it("只为有效相机快照保存模式和视图定位信息", () => {
     const camera = {
       cameraView: [0, 1, 2, 80, 0, 0, 0, 1],

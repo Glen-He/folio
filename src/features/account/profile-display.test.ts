@@ -5,23 +5,14 @@ import {
   countDisplayNameChars,
   isAvatarJpegBytes,
   ownedAvatarPath,
-  resolveCustomDisplayName,
   validateDisplayName,
 } from "./profile-display";
 
 describe("profile-display", () => {
-  it("将早期自动生成的 user_<uuid> 占位名称识别为未设置", () => {
-    expect(
-      resolveCustomDisplayName("user_550e8400-e29b-41d4-a716-446655440000"),
-    ).toBeNull();
-    expect(resolveCustomDisplayName("   ")).toBeNull();
-    expect(resolveCustomDisplayName("  何晨光  ")).toBe("何晨光");
-  });
-
   it("按字素准确校验昵称长度与非法控制字符", () => {
     expect(validateDisplayName("   ")).toEqual({
       ok: false,
-      error: "请输入昵称",
+      code: "NAME_EMPTY",
       count: 0,
     });
     expect(validateDisplayName("a\nb")).toMatchObject({ ok: false });

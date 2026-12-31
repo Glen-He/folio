@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useSyncExternalStore, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { APP_FULL_NAME } from "@/shared/brand";
 import {
@@ -8,12 +8,12 @@ import {
   type PasswordLoginState,
 } from "@/features/auth/sign-in-action";
 import {
-  navigateAfterAuth,
   registerWithOtp,
   sendSignUpOtp,
   signInAsGuest,
 } from "@/features/auth/auth-flow";
 import { PASSWORD_RULE_TEXT } from "@/features/auth/password-policy";
+import { INVITE_CODE_LENGTH, inviteCodeHasValidFormat } from "./invite-code";
 import { inviteCodeFromFragment } from "@/features/auth/invite-link";
 import { OtpSendField } from "@/features/auth/otp-send-field";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -26,11 +26,17 @@ import {
   IconMail,
 } from "@/shared/ui/icons";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
+import { useOtpCooldown } from "@/features/auth/use-otp-cooldown";
 import { isOtpCode } from "@/features/auth/otp-code";
 import {
   GUEST_WELCOME_KEY,
   rememberGuestExpiry,
 } from "@/features/auth/guest/guest-session-client";
+
+function subscribeToFragment(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  return () => window.removeEventListener("hashchange", notify);
+}
 
 type Mode = "signin" | "signup";
 
@@ -56,11 +62,18 @@ export function AuthPageClient({
   registrationOpen: boolean;
   inviteRequired: boolean;
 }) {
-  const [mode, setMode] = useState<Mode>("signin");
+  const invited = useSyncExternalStore(
+    subscribeToFragment,
+    () => inviteCodeFromFragment(window.location.hash),
+    () => null,
+  );
+  const [chosenMode, setMode] = useState<Mode | null>(null);
+  const mode = chosenMode ?? (invited ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
-  const [inviteLocked, setInviteLocked] = useState(false);
+  const [typedInvite, setInviteCode] = useState("");
+  const inviteLocked = invited !== null;
+  const inviteCode = invited ?? typedInvite;
   const [inviteError, setInviteError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -72,7 +85,7 @@ export function AuthPageClient({
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useOtpCooldown();
   const [loading, setLoading] = useState(false);
   const [guestLoading, setGuestLoading] = useState(false);
   const [authSlow, setAuthSlow] = useState(false);
@@ -107,29 +120,8 @@ export function AuthPageClient({
     if (!loginState.ok || loginNavigationStartedRef.current) return;
     loginNavigationStartedRef.current = true;
     setAuthSlow(false);
-    void navigateAfterAuth("/home");
+    window.location.assign("/home");
   }, [loginState.ok]);
-
-  // 邀请链接把邀请码放在 fragment 中。客户端读取后切到注册面板并锁定
-  // 输入框；fragment 保留在地址栏，刷新后仍能恢复，同时不会进入服务器
-  // 日志或 Referer。
-  useEffect(() => {
-    const invited = inviteCodeFromFragment(window.location.hash);
-    if (!invited) return;
-    const timer = window.setTimeout(() => {
-      setInviteCode(invited);
-      setInviteLocked(true);
-      setMode("signup");
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  // 验证码发送后的 60s 倒计时
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
 
   // 发送验证码后聚焦输入框
   useEffect(() => {
@@ -174,7 +166,7 @@ export function AuthPageClient({
         setInviteError("请输入邀请码");
         return;
       }
-      if (inviteCode && !/^[0-9A-Z]{6}$/.test(inviteCode)) {
+      if (inviteCode && !inviteCodeHasValidFormat(inviteCode)) {
         setInviteError("请输入 6 位邀请码");
         return;
       }
@@ -199,18 +191,14 @@ export function AuthPageClient({
     otpVerificationPendingRef.current = true;
     setAuthSlow(false);
     setLoading(true);
-    try {
-      const r = await registerWithOtp(email, otp, password, inviteCode);
-      if (!r.ok) {
-        setError(r.error);
-        return;
-      }
-      // 整页跳转（非客户端路由），Safari cookie 时序由 auth-flow 兜底
-      await navigateAfterAuth("/home");
-    } finally {
-      otpVerificationPendingRef.current = false;
-      setLoading(false);
+    const result = await registerWithOtp(email, otp, password, inviteCode);
+    if (result.ok) {
+      window.location.assign("/home");
+      return;
     }
+    otpVerificationPendingRef.current = false;
+    setLoading(false);
+    setError(result.error);
   }
 
   async function handleGuestLogin() {
@@ -218,24 +206,19 @@ export function AuthPageClient({
     setAuthSlow(false);
     setGuestLoading(true);
     setError("");
-    try {
-      const r = await signInAsGuest();
-      if (!r.ok) {
-        setError(r.error);
-        return;
-      }
-      // 落标记：整页跳到 /home 后由布局里的 GuestToasts 展示
-      // 「游客登录成功 · 会话 60 分钟」提示卡（10 秒自动消失）
-      try {
-        sessionStorage.setItem(GUEST_WELCOME_KEY, String(r.ttlMinutes));
-        rememberGuestExpiry(r.expiresAt);
-      } catch {
-        /* 无痕模式等场景静默忽略 */
-      }
-      await navigateAfterAuth("/home");
-    } finally {
+    const result = await signInAsGuest();
+    if (!result.ok) {
       setGuestLoading(false);
+      setError(result.error);
+      return;
     }
+    rememberGuestExpiry(result.expiresAt);
+    try {
+      sessionStorage.setItem(GUEST_WELCOME_KEY, String(result.ttlMinutes));
+    } catch {
+      // 存储不可用时只跳过欢迎提示。
+    }
+    window.location.assign("/home");
   }
 
   function switchMode(next: Mode) {
@@ -415,7 +398,7 @@ export function AuthPageClient({
                               name="inviteCode"
                               type="text"
                               inputMode="text"
-                              maxLength={6}
+                              maxLength={INVITE_CODE_LENGTH}
                               placeholder="6 位数字或字母"
                               value={inviteCode}
                               onChange={(event) => {
@@ -425,7 +408,7 @@ export function AuthPageClient({
                                   event.target.value
                                     .toUpperCase()
                                     .replace(/[^0-9A-Z]/g, "")
-                                    .slice(0, 6),
+                                    .slice(0, INVITE_CODE_LENGTH),
                                 );
                                 setInviteError("");
                                 setError("");

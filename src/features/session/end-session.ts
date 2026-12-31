@@ -1,5 +1,4 @@
 import {
-  authSetCookies,
   internalAuthBaseUrl,
   internalAuthHeaders,
 } from "@/infrastructure/auth/internal-auth-request";
@@ -10,14 +9,12 @@ import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { destroyGuestUser } from "@/features/guest/guest-sandbox";
 import { EndSessionError } from "./end-session-errors";
 
-export type EndSessionResult = {
+type EndSessionResult = {
   setCookies: string[];
-  secureCookie: boolean;
 };
 
 /**
- * 终止当前会话。游客必须先销毁账号与沙箱；正式用户交由 Better Auth
- * 撤销服务端会话。失败时保留原会话，让用户可以重试。
+ * 游客先销毁临时账号与沙箱。所有会话由 Better Auth 按实际配置撤销 Cookie。
  */
 export async function endSession(input: {
   requestUrl: string;
@@ -42,13 +39,6 @@ export async function endSession(input: {
   }
 
   const baseUrl = internalAuthBaseUrl(input.requestUrl);
-  if (guestId) {
-    return {
-      setCookies: [],
-      secureCookie: new URL(baseUrl).protocol === "https:",
-    };
-  }
-
   const headers = internalAuthHeaders(input.headers);
   headers.set(
     AUTH_PROOF_HEADER.endSession,
@@ -70,8 +60,7 @@ export async function endSession(input: {
       throw new EndSessionError();
     }
     return {
-      setCookies: authSetCookies(response.headers),
-      secureCookie: new URL(baseUrl).protocol === "https:",
+      setCookies: response.headers.getSetCookie(),
     };
   } catch (error) {
     if (!(error instanceof EndSessionError)) {

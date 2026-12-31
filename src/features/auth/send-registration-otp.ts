@@ -6,7 +6,7 @@ import {
 } from "@/infrastructure/auth/internal-auth-request";
 import { auth } from "./auth";
 import { RegistrationError } from "./registration-errors";
-import { inviteCodeHasValidFormat } from "./registration-invites";
+import { inviteCodeHasValidFormat } from "./invite-code";
 import {
   getRegistrationPolicy,
   registrationInternalProof,

@@ -1,59 +1,31 @@
 // 循环依赖检查：使用 Rust oxc-parser AST 扫描 src/ 内生产模块的静态导入、
 // 再导出与字面量动态 import，构建真实的仓库内依赖图并检出全部环。
-import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { extractModuleSpecifiers } from "./extract-module-specifiers.mjs";
+import { ROOT, SOURCE_EXTENSIONS, absoluteModule, sourceFiles } from "./source-files.mjs";
 
-const ROOT = path.resolve(process.cwd());
-const SRC = path.join(ROOT, "src");
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts"];
-const SOURCE_FILE = /\.(?:ts|tsx|mts)$/;
-const TEST_FILE = /(?:^|\/).+\.(?:test|spec)\.(?:ts|tsx|mts)$/;
-
-function walk(dir, files = []) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const absolute = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walk(absolute, files);
-    } else if (SOURCE_FILE.test(entry.name) && !TEST_FILE.test(absolute)) {
-      files.push(absolute);
-    }
-  }
-  return files;
-}
-
-function isFile(candidate) {
-  return existsSync(candidate) && statSync(candidate).isFile();
-}
+const { files } = sourceFiles();
+const graph = new Map();
+const modules = new Set(files);
 
 function resolveSpecifier(specifier, fromFile) {
-  if (
-    !specifier.startsWith("@/") &&
-    !specifier.startsWith("./") &&
-    !specifier.startsWith("../")
-  ) {
-    return null;
-  }
-  const base = specifier.startsWith("@/")
-    ? path.join(SRC, specifier.slice(2))
-    : path.resolve(path.dirname(fromFile), specifier);
+  const base = absoluteModule(specifier, fromFile);
+  if (!base) return null;
   const candidates = [
     base,
     ...SOURCE_EXTENSIONS.map((extension) => `${base}${extension}`),
     ...SOURCE_EXTENSIONS.map((extension) => path.join(base, `index${extension}`)),
   ];
-  return candidates.find(isFile) ?? null;
+  return candidates.find((candidate) => modules.has(candidate)) ?? null;
 }
 
-const files = walk(SRC).sort();
-const graph = new Map();
 let edgeCount = 0;
 
 for (const file of files) {
   const dependencies = new Set();
   for (const specifier of extractModuleSpecifiers(file, ROOT)) {
     const resolved = resolveSpecifier(specifier, file);
-    if (resolved && resolved !== file) dependencies.add(resolved);
+    if (resolved) dependencies.add(resolved);
   }
   edgeCount += dependencies.size;
   graph.set(file, dependencies);

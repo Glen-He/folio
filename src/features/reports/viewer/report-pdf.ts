@@ -2,28 +2,12 @@ export const REPORT_PDF_DOWNLOAD_PARAM = "__pdf_download_v1";
 
 type ReportPdfAction = "preview" | "download";
 
-export type ReportPdfMessage = {
+type ReportPdfMessage = {
   action: ReportPdfAction;
   url: string;
   title?: string;
   bridgeToken: string;
 };
-
-export type PdfLoadState = "loading" | "slow" | "ready" | "error";
-export type PdfLoadEvent = "slow" | "ready" | "error";
-
-/**
- * PDF 加载状态只能从进行中状态走向终态，不能由迟到的 timer/event
- * 把已经可见的阅读器重新盖住，也不能把明确的加载错误伪装成成功。
- */
-export function advancePdfLoadState(
-  state: PdfLoadState,
-  event: PdfLoadEvent,
-): PdfLoadState {
-  if (state === "ready" || state === "error") return state;
-  if (event === "slow") return state === "loading" ? "slow" : state;
-  return event;
-}
 
 /**
  * 上传的报告 HTML 发来的消息一律视为不可信。PDF 动作只能指向

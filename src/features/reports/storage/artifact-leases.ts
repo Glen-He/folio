@@ -70,7 +70,7 @@ export async function removeArtifactDirWhenIdle(
   }
 }
 
-/** 查询目录当前是否有活跃读者（供测试断言）。 */
+/** 查询目录当前是否有活跃读者，供后台回收判断。 */
 export function hasActiveArtifactReaders(dirPath: string): boolean {
   return (activeReaders.get(normalizeDir(dirPath)) ?? 0) > 0;
 }

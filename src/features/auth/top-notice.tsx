@@ -1,19 +1,23 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /** 顶部居中通知的统一容器，与游客模式提示共用同一视觉和进退场节奏。 */
 export function TopNotice({
   children,
-  mounted,
+  ref,
+  mounted = true,
   interactive = false,
   className = "",
 }: {
   children: ReactNode;
-  mounted: boolean;
+  ref?: Ref<HTMLDivElement>;
+  mounted?: boolean;
   interactive?: boolean;
   className?: string;
 }) {
   return (
     <div
+      ref={ref}
+      inert={!mounted}
       aria-live="polite"
       className="top-notice-host"
       data-mounted={mounted ? "true" : "false"}

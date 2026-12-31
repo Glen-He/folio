@@ -1,3 +1,4 @@
+import { Rollback, withTransaction } from "@/infrastructure/database/transaction";
 import { randomUUID } from "crypto";
 import { db } from "@/infrastructure/database/client";
 
@@ -17,9 +18,7 @@ export async function createChangeToken(opts: {
   const id = randomUUID();
   const ttl = opts.ttlMinutes ?? 10;
   const expiresAt = new Date(Date.now() + ttl * 60 * 1000);
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  await withTransaction(async (client) => {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
       [`account-change:${opts.userId}:${opts.type}`],
@@ -40,13 +39,7 @@ export async function createChangeToken(opts: {
         expiresAt,
       ],
     );
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
   return id;
 }
 
@@ -87,9 +80,7 @@ export async function completePasswordChange(opts: {
   currentSessionId: string;
   passwordHash: string;
 }): Promise<boolean> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
       [`credential-change:${opts.userId}`],
@@ -101,8 +92,7 @@ export async function completePasswordChange(opts: {
       [opts.token, opts.userId],
     );
     if (proof.rowCount !== 1) {
-      await client.query("ROLLBACK");
-      return false;
+      return new Rollback(false);
     }
     const credential = await client.query(
       `UPDATE account SET password = $2, "updatedAt" = NOW()
@@ -116,14 +106,8 @@ export async function completePasswordChange(opts: {
       `DELETE FROM "session" WHERE "userId" = $1 AND id <> $2`,
       [opts.userId, opts.currentSessionId],
     );
-    await client.query("COMMIT");
     return true;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /** 在同一事务内完成邮箱变更并撤销其余会话 */
@@ -135,9 +119,7 @@ export async function completeEmailChange(opts: {
   expectedVersion: number;
   newEmail: string;
 }): Promise<"ok" | "invalid-proof" | "conflict"> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
       [`credential-change:${opts.userId}`],
@@ -149,8 +131,7 @@ export async function completeEmailChange(opts: {
       [opts.token, opts.userId],
     );
     if (proof.rowCount !== 1) {
-      await client.query("ROLLBACK");
-      return "invalid-proof";
+      return new Rollback("invalid-proof");
     }
     const updated = await client.query(
       `UPDATE "user"
@@ -159,21 +140,14 @@ export async function completeEmailChange(opts: {
       [opts.newEmail, opts.userId, opts.originalEmail, opts.expectedVersion],
     );
     if (updated.rowCount !== 1) {
-      await client.query("ROLLBACK");
-      return "conflict";
+      return new Rollback("conflict");
     }
     await client.query(
       `DELETE FROM "session" WHERE "userId" = $1 AND id <> $2`,
       [opts.userId, opts.currentSessionId],
     );
-    await client.query("COMMIT");
     return "ok";
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 // 当前用户版本号（用于多设备并发修改邮箱）

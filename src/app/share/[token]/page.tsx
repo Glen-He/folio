@@ -24,7 +24,7 @@ import {
   reportSnapshotDownloadUrl,
 } from "@/features/reports/serving/report-origin";
 import { getOptionalSession } from "@/features/session/session";
-import { resolveCustomDisplayName } from "@/features/account/profile-display";
+import { resolveCustomDisplayName } from "@/features/identity/display-name";
 import {
   isValidReviewCode,
   issueReviewAccessToken,

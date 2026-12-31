@@ -1,7 +1,7 @@
 // 上传域错误契约：业务层只流转 code 与 params，HTTP 状态和中文文案只在
 // Route Handler 调用 uploadFailureResponse() 时生成。
 
-export type UploadErrorParamsByCode = {
+type UploadErrorParamsByCode = {
   META_TITLE_DATE_REQUIRED: undefined;
   META_DATE_FORMAT: undefined;
   META_DATE_INVALID: undefined;
@@ -50,7 +50,7 @@ export type UploadErrorParamsByCode = {
 };
 
 export type UploadErrorCode = keyof UploadErrorParamsByCode;
-export type UploadErrorParams<C extends UploadErrorCode> =
+type UploadErrorParams<C extends UploadErrorCode> =
   UploadErrorParamsByCode[C];
 export type UploadErrorArgs<C extends UploadErrorCode> =
   UploadErrorParams<C> extends undefined

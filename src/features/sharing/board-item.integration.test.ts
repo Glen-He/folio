@@ -1,9 +1,7 @@
-import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
+import { initializeSchema } from "@/infrastructure/database/migrations";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
-import { ensureSchemaVersioned } from "@/infrastructure/database/migrations";
-import { ensureBetterAuthSchemaCompatible } from "@/infrastructure/auth/better-auth-migration";
 import { BOARD_ITEM_SHORT_ID } from "@/infrastructure/database/migrations/028-board-item-short-id";
 import * as shareTokens from "./report-share";
 import { createShareBoard, setBoardMembership } from "./share-board";
@@ -15,11 +13,7 @@ describe("面板条目短码", () => {
 
   beforeAll(async () => {
     const context = await auth.$context;
-    await withSchemaInitializationLock(async () => {
-      await ensureBetterAuthSchemaCompatible();
-      await context.runMigrations();
-      await ensureSchemaVersioned();
-    });
+    await initializeSchema(() => context.runMigrations());
     userId = (await context.internalAdapter.createUser({ name: "Board item test", email: `board-item-${crypto.randomUUID()}@example.test`, emailVerified: true }, { method: "test" })).id;
     for (const report of reports) {
       await db.query(`INSERT INTO reports (id, user_id, slug, revision_id, title, date, size_bytes, storage_key)

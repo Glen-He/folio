@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-export type StableLabelState =
+type StableLabelState =
   | string
   | {
       text?: string;

@@ -1,4 +1,4 @@
-export type ReportShareErrorParamsByCode = {
+type ReportShareErrorParamsByCode = {
   SHARE_GUEST_FORBIDDEN: undefined;
   SHARE_PASSCODE_INVALID: undefined;
   SHARE_EXPIRY_INVALID: undefined;
@@ -11,8 +11,8 @@ export type ReportShareErrorParamsByCode = {
   SHARE_NOT_FOUND: undefined;
 };
 
-export type ReportShareErrorCode = keyof ReportShareErrorParamsByCode;
-export type ReportShareErrorParams<C extends ReportShareErrorCode> =
+type ReportShareErrorCode = keyof ReportShareErrorParamsByCode;
+type ReportShareErrorParams<C extends ReportShareErrorCode> =
   ReportShareErrorParamsByCode[C];
 type ReportShareErrorArgs<C extends ReportShareErrorCode> =
   ReportShareErrorParams<C> extends undefined

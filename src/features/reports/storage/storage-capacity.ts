@@ -11,15 +11,6 @@ export class StorageCapacityError extends UploadError<"STORAGE_CAPACITY"> {
   }
 }
 
-export function validateStorageSettings(): void {
-  if (
-    !Number.isSafeInteger(STORAGE_MIN_FREE_BYTES) ||
-    STORAGE_MIN_FREE_BYTES < 64 * 1024 * 1024
-  ) {
-    throw new Error("STORAGE_MIN_FREE_BYTES must be an integer >= 67108864");
-  }
-}
-
 export async function availableBytes(dir: string): Promise<number> {
   const stats = await fs.statfs(dir, { bigint: true });
   const bytes = stats.bavail * stats.bsize;

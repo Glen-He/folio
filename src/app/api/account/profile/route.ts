@@ -1,7 +1,7 @@
+import { ProfileError, profileErrorResponse } from "@/features/account/profile-errors";
 import { getApiSession } from "@/features/session/api-session";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import {
-  AccountProfileError,
   updateAccountDisplayName,
 } from "@/features/account/manage-profile";
 
@@ -35,12 +35,7 @@ export async function PATCH(request: Request) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    if (error instanceof AccountProfileError) {
-      return Response.json(
-        { error: error.userMessage },
-        { status: error.status, headers: { "Cache-Control": "no-store" } },
-      );
-    }
+    if (error instanceof ProfileError) return profileErrorResponse(error.code);
     throw error;
   }
 }

@@ -10,6 +10,7 @@ vi.mock("@/infrastructure/database/client", () => ({
   db: {
     connect: vi.fn(async () => ({
       query: mocked.clientQuery,
+      getTransactionStatus: () => "I",
       release: mocked.releaseClient,
     })),
     query: mocked.poolQuery,
@@ -27,6 +28,7 @@ describe("跨实例上传租约", () => {
 
   it("取得空闲槽位并在 cleanup 时立即释放", async () => {
     mocked.clientQuery.mockImplementation(async (sql: string) => {
+      if (sql === "COMMIT" || sql === "ROLLBACK") return { command: sql };
       if (sql.includes("generate_series")) return { rows: [{ slot_id: 1 }] };
       return { rows: [], rowCount: 1 };
     });
@@ -42,6 +44,7 @@ describe("跨实例上传租约", () => {
 
   it("所有槽位占用时不创建临时上传", async () => {
     mocked.clientQuery.mockImplementation(async (sql: string) => {
+      if (sql === "COMMIT" || sql === "ROLLBACK") return { command: sql };
       if (sql.includes("generate_series")) return { rows: [] };
       return { rows: [], rowCount: 0 };
     });

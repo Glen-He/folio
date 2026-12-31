@@ -16,7 +16,7 @@ import {
   storageUsagePercent,
 } from "@/features/account/storage-format";
 
-export type StorageReportItem = {
+type StorageReportItem = {
   id: string;
   slug: string;
   title: string;

@@ -1,5 +1,5 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { db } from "@/infrastructure/database/client";
+import { authDb } from "@/infrastructure/database/client";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import { AUTH_PROOF_HEADER, verifyInternalAuthProof } from "@/infrastructure/security/internal-auth-proof";
@@ -107,11 +107,11 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
     ) {
       throw new APIError("FORBIDDEN", { message: "请使用注册页完成注册" });
     }
-    const existing = await db.query(
+    const existing = await authDb.query(
       `SELECT 1 FROM "user" WHERE lower(email) = lower($1) LIMIT 1`,
       [email],
     );
-    if (!existing.rows[0] && !(await getRegistrationPolicy()).enabled) {
+    if (!existing.rows[0] && !(await getRegistrationPolicy(authDb)).enabled) {
       throw new APIError("FORBIDDEN", { message: "当前暂未开放新账号注册" });
     }
   }

@@ -20,7 +20,7 @@ function check(files) {
     rmSync(root, { recursive: true, force: true });
   }
 }
-for (const specifier of ["fs", "node:fs/promises", "child_process", "pg", "nodemailer", "@/infrastructure/database/client", "../../../infrastructure/database/client.ts"]) {
+for (const specifier of ["fs", "node:fs/promises", "child_process", "pg", "nodemailer", "@/infrastructure/database/transaction", "@/infrastructure/database/migrations", "@/infrastructure/database/client", "../../../infrastructure/database/client.ts"]) {
   test(`普通路由拒绝底层访问：${specifier}`, () => {
     const result = check({ "app/api/example/route.ts": `import source from ${JSON.stringify(specifier)};` });
     assert.equal(result.status, 1);
@@ -31,14 +31,25 @@ test("仅登记的报告文件流端点可直接读取文件", () => {
   assert.equal(check({ "app/report/[cap]/[...path]/route.ts": 'import fs from "node:fs";' }).status, 0);
 });
 test("生产 Feature 环必须失败，测试可以跨层验证组合行为", () => {
-  assert.equal(check({ "features/a/a.ts": 'export * from "@/features/b/b";', "features/b/b.ts": 'import type { A } from "@/features/a/a";' }).status, 1);
-  assert.equal(check({ "infrastructure/db.test.ts": 'import { x } from "@/features/a/a";', "features/a/a.ts": 'export const x = 1;' }).status, 0);
+  const cycle = check({
+    "features/reports/a.ts": 'export * from "@/features/sharing/b";',
+    "features/sharing/b.ts": 'import type { A } from "@/features/reports/a";',
+  });
+  assert.match(cycle.stderr, /feature dependency cycle/);
+  assert.equal(check({ "infrastructure/db.test.ts": 'import { x } from "@/features/reports/a";', "features/reports/a.ts": 'export const x = 1;' }).status, 0);
 });
+test("拒绝未登记的跨域依赖，文件流端点不能借例外执行事务", () => {
+  assert.equal(check({ "features/sharing/a.ts": 'import "@/features/reports/b";' }).status, 0);
+  assert.match(check({ "features/reports/a.ts": 'import "../sharing/b";' }).stderr, /forbidden feature dependency/);
+  assert.match(check({ "features/unknown/a.ts": "" }).stderr, /unregistered feature/);
+  assert.match(check({ "app/report/[cap]/[...path]/route.ts": 'import "@/infrastructure/database/transaction";' }).stderr, /Route Handler/);
+});
+
 test("动态 import、require、import = require、模板字面量与类型级 import 均受架构边界约束", () => {
   assert.equal(check({ "app/api/example/route.ts": 'export const load = () => import("pg");' }).status, 1);
   assert.equal(check({ "app/api/example/route.ts": "export const load = () => require(`node:fs`);" }).status, 1);
   assert.equal(check({ "app/api/example/route.ts": 'import fs = require("node:fs"); export { fs };' }).status, 1);
-  assert.equal(check({ "infrastructure/leak.ts": 'export type Leak = typeof import("@/features/a/a");', "features/a/a.ts": "export const x = 1;" }).status, 1);
+  assert.equal(check({ "infrastructure/leak.ts": 'export type Leak = typeof import("@/features/reports/a");', "features/reports/a.ts": "export const x = 1;" }).status, 1);
 });
 test("源码存在语法错误时检查器必须报错而非静默放行", () => {
   const result = check({ "features/a/broken.ts": "import { from 'broken';" });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyReportOrder,
   moveReportToDateIndex,
   reportOrderItems,
   sameReportOrder,
@@ -101,28 +100,6 @@ describe("moveReportToDateIndex", () => {
 });
 
 describe("报告顺序同步", () => {
-  it("能应用服务器标准顺序并同步日期", () => {
-    expect(
-      applyReportOrder(reports, [
-        { slug: "c", date: "2026-08-28" },
-        { slug: "a", date: "2026-08-28" },
-        { slug: "b", date: "2026-08-28" },
-        { slug: "d", date: "2026-08-26" },
-      ]),
-    ).toEqual([
-      { ...reports[2], date: "2026-08-28" },
-      reports[0],
-      reports[1],
-      reports[3],
-    ]);
-  });
-
-  it("拒绝缺失项目的服务器顺序", () => {
-    expect(
-      applyReportOrder(reports, [{ slug: "a", date: "2026-08-28" }]),
-    ).toBeNull();
-  });
-
   it("顺序比较同时检查 slug 和日期", () => {
     expect(sameReportOrder(reports, [...reports])).toBe(true);
     expect(

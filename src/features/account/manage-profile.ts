@@ -4,26 +4,7 @@ import { logger } from "@/infrastructure/logging/logger";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { logSecurity } from "@/features/security-audit/security-log";
 import { validateDisplayName } from "./profile-display";
-
-export type ProfileErrorCode =
-  | "GUEST_UNSUPPORTED"
-  | "INVALID_NAME"
-  | "RATE_LIMITED"
-  | "UPDATE_FAILED";
-
-export class AccountProfileError extends Error {
-  readonly code: ProfileErrorCode;
-  readonly userMessage: string;
-  readonly status: number;
-
-  constructor(code: ProfileErrorCode, userMessage: string, status: number) {
-    super(`account profile error: ${code}`);
-    this.name = "AccountProfileError";
-    this.code = code;
-    this.userMessage = userMessage;
-    this.status = status;
-  }
-}
+import { ProfileError } from "./profile-errors";
 
 /** 更新正式账号昵称，含限流与安全审计。 */
 export async function updateAccountDisplayName(input: {
@@ -33,16 +14,12 @@ export async function updateAccountDisplayName(input: {
   clientIp: string;
 }): Promise<{ name: string }> {
   if (isGuestEmail(input.email)) {
-    throw new AccountProfileError(
-      "GUEST_UNSUPPORTED",
-      "游客模式不支持修改昵称",
-      403,
-    );
+    throw new ProfileError("NAME_GUEST");
   }
 
   const check = validateDisplayName(input.name);
   if (!check.ok) {
-    throw new AccountProfileError("INVALID_NAME", check.error, 400);
+    throw new ProfileError(check.code);
   }
 
   const rate = await consumeSharedRateLimit(
@@ -56,11 +33,7 @@ export async function updateAccountDisplayName(input: {
       userId: input.userId,
       ip: input.clientIp,
     });
-    throw new AccountProfileError(
-      "RATE_LIMITED",
-      "昵称修改过于频繁，请稍后再试",
-      429,
-    );
+    throw new ProfileError("NAME_RATE");
   }
 
   const result = await db.query<{ name: string }>(
@@ -74,11 +47,7 @@ export async function updateAccountDisplayName(input: {
     logger.error("account-profile", "user row missing during display name update", undefined, {
       userId: input.userId,
     });
-    throw new AccountProfileError(
-      "UPDATE_FAILED",
-      "昵称保存失败，请重试",
-      500,
-    );
+    throw new ProfileError("NAME_SAVE");
   }
 
   await logSecurity({

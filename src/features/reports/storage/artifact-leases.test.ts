@@ -23,7 +23,7 @@ describe("artifact-leases 在途读租约与延迟清理", () => {
   it("无活跃读者时立即删除目录", async () => {
     expect(hasActiveArtifactReaders(tmpDir)).toBe(false);
     await removeArtifactDirWhenIdle(tmpDir);
-    await expect(fs.access(tmpDir)).rejects.toThrow();
+    await expect(fs.access(tmpDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("有活跃读者时保留目录直至最后一个读者释放后自动删除", async () => {
@@ -48,14 +48,6 @@ describe("artifact-leases 在途读租约与延迟清理", () => {
     expect(hasActiveArtifactReaders(tmpDir)).toBe(false);
 
     // 等待异步 fs.rm 完成
-    for (let i = 0; i < 30; i += 1) {
-      const gone = await fs
-        .access(tmpDir)
-        .then(() => false)
-        .catch(() => true);
-      if (gone) break;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    await expect(fs.access(tmpDir)).rejects.toThrow();
+    await expect.poll(() => fs.access(tmpDir).then(() => null, (error) => error.code)).toBe("ENOENT");
   });
 });

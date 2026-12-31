@@ -1,4 +1,4 @@
-import { db } from "@/infrastructure/database/client";
+import { withTransaction } from "@/infrastructure/database/transaction";
 import { generateShareToken } from "./report-share";
 import { encryptShareToken, shareTokenHash } from "./share-credentials";
 import { ReportShareError } from "./report-share-errors";
@@ -6,9 +6,7 @@ import { withShareTokenRetry } from "./share-token-retry";
 
 /** 保留分享配置与统计，仅轮换链接并撤销这个来源的旧凭证。 */
 export async function rotateReportShareToken(userId: string, shareId: string): Promise<string> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     const current = await client.query<{ token_hash: string }>(
       `SELECT s.token_hash FROM report_shares s JOIN reports r ON r.id = s.report_id
        WHERE s.id = $1 AND r.user_id = $2 FOR UPDATE OF s`, [shareId, userId],
@@ -23,12 +21,6 @@ export async function rotateReportShareToken(userId: string, shareId: string): P
       );
       return next;
     });
-    await client.query("COMMIT");
     return token;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }

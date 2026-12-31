@@ -1,12 +1,11 @@
 import {
   PointerSensor,
-  type DragDropManager,
   type Draggable,
   type PointerSensorOptions,
 } from "@dnd-kit/dom";
 import { getFrameTransform } from "@dnd-kit/dom/utilities";
 
-export type ReportTouchSensorOptions = PointerSensorOptions & {
+type ReportTouchSensorOptions = PointerSensorOptions & {
   delay?: number;
   tolerance?: number;
 };
@@ -79,13 +78,6 @@ export class ReportTouchSensor extends PointerSensor {
   private readonly sources = new Map<Draggable, ReportTouchSensorOptions>();
   private readonly documents = new Map<Document, AbortController>();
   private activeTouch: ActiveTouch | null = null;
-
-  constructor(
-    manager: DragDropManager,
-    options?: ReportTouchSensorOptions,
-  ) {
-    super(manager, options);
-  }
 
   override bind(
     source: Draggable,

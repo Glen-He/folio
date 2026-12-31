@@ -1,4 +1,5 @@
 import { Script } from "node:vm";
+import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportDocCsp, renderReportDoc } from "@/features/reports/serving/render-report-doc";
 import {
@@ -53,7 +54,6 @@ describe("reportDocCsp", () => {
 describe("报告内容域", () => {
   beforeEach(() => {
     vi.stubEnv("BETTER_AUTH_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     vi.stubEnv("REPORTS_ORIGIN", "");
   });
 
@@ -247,22 +247,22 @@ describe("renderReportDoc", () => {
     expect(out).not.toContain("__reportV1Height");
     expect(out).toContain("data-viewer-header");
     const headerScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes("__reportV1HeaderReady"));
+      .find((body) => body.includes(REPORT_MESSAGE.headerReady));
     expect(headerScript).toBeDefined();
     expect(() => new Script(headerScript!)).not.toThrow();
-    expect(out).toContain("__reportV1HeaderAction");
+    expect(out).toContain(REPORT_MESSAGE.headerAction);
     expect(out).toContain("event.isTrusted");
     expect(out).toContain("document.currentScript");
     expect(out).toContain("bridgeToken:bridgeToken");
     expect(out).toContain('action("download","下载",downloadTitle)');
 
     const reviewScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes("__reportV1ReviewEvent"));
+      .find((body) => body.includes(REPORT_MESSAGE.reviewEvent));
     expect(reviewScript).toBeDefined();
     expect(() => new Script(reviewScript!)).not.toThrow();
     expect(out).toContain("data-viewer-review-layer");
     expect(out).toContain('cmd.type==="scroll-top"');
-    expect(headerScript).toContain("__reportV1DocumentReady");
+    expect(headerScript).toContain(REPORT_MESSAGE.documentReady);
   });
 
   it("在报告脚本之前注入 PDF 桥接，拦截下载链接与 iframe 预览", () => {

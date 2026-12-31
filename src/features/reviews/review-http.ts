@@ -12,7 +12,7 @@ import {
 } from "./review-access";
 import { ReviewError, reviewErrorResponse } from "./review-errors";
 
-export function isSecureRequest(req: Request): boolean {
+function isSecureRequest(req: Request): boolean {
   try {
     return new URL(serverEnv.BETTER_AUTH_URL ?? req.url).protocol === "https:";
   } catch {

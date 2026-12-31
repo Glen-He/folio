@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { serverEnv } from "./server";
 import { validateRuntimeEnvironment } from "@/infrastructure/environment/validate";
 
 describe("生产内容域环境约束", () => {
@@ -19,6 +20,18 @@ describe("生产内容域环境约束", () => {
   });
 
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["UPLOAD_MAX_CONCURRENCY", "0"],
+    ["UPLOAD_MAX_CONCURRENCY", "33"],
+    ["STORAGE_MIN_FREE_BYTES", "67108863"],
+    ["DB_POOL_MAX", "1.5"],
+    ["LOG_LEVEL", "unknown"],
+  ] as const)("启动和运行时同样拒绝 %s 越界", (key, value) => {
+    vi.stubEnv(key, value);
+    expect(() => validateRuntimeEnvironment()).toThrow(key);
+    expect(() => serverEnv[key]).toThrow(key);
+  });
 
   it("要求非本地主站配置独立 HTTPS 内容域", () => {
     vi.stubEnv("REPORTS_ORIGIN", "");

@@ -4,7 +4,7 @@ import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 // E2E 会直接创建/删除用户并临时修改注册策略，绝不能落到 `.env.local`
 // 指向的日常开发库；必须显式提供隔离测试库，缺失时 fail fast。
-const e2eDatabaseUrl = process.env.E2E_DATABASE_URL;
+const e2eDatabaseUrl = process.env.E2E_DATABASE_URL?.trim();
 if (!e2eDatabaseUrl) {
   throw new Error(
     "E2E_DATABASE_URL must point at an isolated test database before running e2e",
@@ -22,6 +22,7 @@ if (
 const e2ePort = String(configuredPort);
 const baseURL = `http://127.0.0.1:${e2ePort}`;
 const reportsURL = `http://localhost:${e2ePort}`;
+process.env.BETTER_AUTH_SECRET = "e2e-better-auth-secret-at-least-32-characters";
 process.env.BETTER_AUTH_URL = baseURL;
 // 同一测试进程的两个 loopback host 模拟生产主站域和独立内容域。
 process.env.REPORTS_ORIGIN = reportsURL;

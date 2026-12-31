@@ -6,12 +6,13 @@
 // - pg_advisory_lock 防止多实例并发迁移（同库多进程同时启动的场景）
 //
 // 新增迁移示例：
-//   1. 新建 035-xxx.ts 导出 Migration；2. 在下方 MIGRATIONS 按版本序追加。
+//   1. 新建 040-xxx.ts 导出 Migration；2. 在下方 MIGRATIONS 按版本序追加。
 //   statements 一经发布不可修改（schema_migrations.checksum 会拒绝）。
 // 历史版本 018、019 已从代码中移除：数据库若留有这两条记录，启动时按未知版本告警并忽略。
 
 import { createHash } from "node:crypto";
-import { db } from "@/infrastructure/database/client";
+import { Client } from "pg";
+import { serverEnv } from "@/infrastructure/environment/server";
 import { logger } from "@/infrastructure/logging/logger";
 import type { Migration } from "./migration";
 import { BASELINE } from "./001-baseline";
@@ -48,9 +49,10 @@ import { SHARE_DISABLED_AT } from "./032-share-disabled-at";
 import { USER_AVATAR } from "./033-user-avatar";
 import { REPORT_SNAPSHOT } from "./034-report-snapshot";
 import { TAG_COLOR_BROWN } from "./035-tag-color-brown";
-import { SHARE_NOTE } from "./038-share-note";
-import { REVIEW_ITEM_CHANGES } from "./037-review-item-changes";
 import { REPORT_REVIEWS } from "./036-report-reviews";
+import { REVIEW_ITEM_CHANGES } from "./037-review-item-changes";
+import { REVIEW_MARK_COLORS } from "./039-review-mark-colors";
+import { SHARE_NOTE } from "./038-share-note";
 
 // 按版本全序执行，不能为主题分组而重排。API 令牌终态见 v26，
 // 分享来源隔离见 v29，OTP 预留状态见 v30；新增迁移保持单一变更主题。
@@ -91,6 +93,7 @@ const MIGRATIONS: Migration[] = [
   REPORT_REVIEWS,
   REVIEW_ITEM_CHANGES,
   SHARE_NOTE,
+  REVIEW_MARK_COLORS,
 ];
 
 // 迁移列表必须在模块加载时保持严格递增：版本重复或乱序会让已发布的
@@ -101,22 +104,24 @@ for (let i = 1; i < MIGRATIONS.length; i += 1) {
   }
 }
 
-// 持锁范围覆盖整个迁移序列，锁名独立于应用名称与迁移版本。
-const MIGRATION_LOCK = "schema:migrations";
-
-let ran: Promise<void> | null = null;
-
-async function run(): Promise<void> {
-  const client = await db.connect();
+/** 认证内省与项目迁移按固定顺序串行执行，锁与迁移共用专用会话。 */
+export async function initializeSchema(migrateAuth: () => Promise<void>): Promise<void> {
+  const client = new Client({
+    connectionString: serverEnv.DATABASE_URL,
+    connectionTimeoutMillis: 10_000,
+    query_timeout: 65_000,
+    statement_timeout: 60_000,
+  });
   try {
+    await client.connect();
+    await client.query("SELECT pg_advisory_lock(hashtextextended('schema:initialization', 0))");
+    await migrateAuth();
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       version    INT PRIMARY KEY,
       name       TEXT NOT NULL,
-      checksum   TEXT,
+      checksum   TEXT NOT NULL,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
-    await client.query(`ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT`);
-    await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [MIGRATION_LOCK]);
     const { rows } = await client.query<{ version: number; name: string; checksum: string | null }>(
       "SELECT version, name, checksum FROM schema_migrations",
     );
@@ -142,15 +147,9 @@ async function run(): Promise<void> {
         if (existing.name !== m.name) {
           throw new Error(`migration v${m.version} name changed`);
         }
-        if (existing.checksum && existing.checksum !== checksum) {
+        if (existing.checksum !== checksum) {
           throw new Error(
             `migration v${m.version} content changed; applied migrations must stay immutable`,
-          );
-        }
-        if (!existing.checksum) {
-          await client.query(
-            "UPDATE schema_migrations SET checksum = $2 WHERE version = $1 AND checksum IS NULL",
-            [m.version, checksum],
           );
         }
         continue;
@@ -173,20 +172,7 @@ async function run(): Promise<void> {
       }
     }
   } finally {
-    await client
-      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [MIGRATION_LOCK])
-      .catch(() => {});
-    client.release();
+    // 关闭专用会话一并释放会话锁，失败的初始化不会污染业务连接池。
+    await client.end();
   }
-}
-
-/** 确保迁移已全部应用（进程内单次；失败可重试）。 */
-export function ensureSchemaVersioned(): Promise<void> {
-  if (!ran) {
-    ran = run().catch((err) => {
-      ran = null; // 失败不缓存，下次调用重试
-      throw err;
-    });
-  }
-  return ran;
 }

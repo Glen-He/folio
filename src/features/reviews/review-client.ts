@@ -15,7 +15,7 @@ import type {
   ReviewVerdict,
 } from "./review-types";
 
-export type ClientResult<T> =
+type ClientResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: string; status?: number };
 
@@ -34,6 +34,7 @@ async function requestJson<T>(
         ...(init.headers ?? {}),
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
     });
     const data = (await res.json().catch(() => null)) as
       (T & { error?: string; code?: string }) | null;

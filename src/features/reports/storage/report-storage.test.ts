@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { promises as fs } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import path from "node:path";
 import {
   REPORT_DATA_DIR,
+  moveUserDirToTrash,
+  restoreTrashedDir,
   REPORT_DEMO_TEMPLATES_DIR,
   assertSafeReportSlug,
   demoTemplateDir,
@@ -24,12 +27,35 @@ describe("report storage path boundaries", () => {
     },
   );
 
-  it.each(["", ".", "..", "../other", "a/b", "a\\b", "a\0b"])(
+  it.each(["", ".", "..", ".trash", ".uploads", "../other", "a/b", "a\\b", "a\0b"])(
     "拒绝非法用户 ID %j",
     (userId) => {
       expect(() => userReportsDir(userId)).toThrow();
     },
   );
+
+  it("目录暂时不可读时中止删除，不能当作目录不存在", async () => {
+    const failure = Object.assign(new Error("storage unavailable"), { code: "EIO" });
+    const stat = vi.spyOn(fs, "lstat").mockRejectedValueOnce(failure);
+    try {
+      await expect(moveUserDirToTrash("blocked", "account")).rejects.toBe(failure);
+    } finally {
+      stat.mockRestore();
+    }
+  });
+
+  it("恢复时保留原有空目录、待恢复的数据和清单", async () => {
+    const dir = userReportsDir("conflict");
+    await fs.mkdir(dir);
+    await fs.writeFile(path.join(dir, "report.html"), "original");
+    const moved = await moveUserDirToTrash("conflict", "account");
+    await fs.mkdir(dir);
+    await expect(restoreTrashedDir(dir, moved.trashed, moved.manifest))
+      .rejects.toThrow("destination already exists");
+    expect(await fs.readdir(dir)).toEqual([]);
+    expect(await fs.readFile(path.join(moved.trashed!, "report.html"), "utf8")).toBe("original");
+    await expect(fs.access(moved.manifest!)).resolves.toBeUndefined();
+  });
 
   it("共享模板只能通过服务端允许列表解析", () => {
     expect(demoTemplateDir("tpl-01")).toBe(

@@ -21,20 +21,13 @@ export async function POST(req: Request) {
     }
     const result = await createReport(
       session.user.id,
-      session.user.email,
       metaFromForm(form),
       file,
     );
     if (!result.ok) {
       return uploadFailureResponse(result);
     }
-    return Response.json({
-      ok: true,
-      slug: result.slug,
-      versionNumber: result.versionNumber,
-      snapshotId: result.snapshotId,
-      contentSha256: result.contentSha256,
-    });
+    return Response.json(result);
   } finally {
     await cleanup();
   }

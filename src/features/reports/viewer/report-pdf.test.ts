@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  advancePdfLoadState,
   isReportPdfMessage,
   pdfDownloadUrl,
   resolveReportPdfUrl,
@@ -76,20 +75,5 @@ describe("报告 PDF 父页桥接", () => {
       "https://app.example/report/CAP123/papers/a.pdf?page=2&__pdf_download_v1=1#section",
     );
     expect(url.searchParams.has("__pdf_download_v1")).toBe(false);
-  });
-
-  it("PDF 已就绪后迟到的慢加载 timer 不能让遮罩重新出现", () => {
-    expect(advancePdfLoadState("loading", "ready")).toBe("ready");
-    expect(advancePdfLoadState("ready", "slow")).toBe("ready");
-  });
-
-  it("PDF 加载错误是终态，不会被兜底 timer 伪装成成功", () => {
-    expect(advancePdfLoadState("loading", "error")).toBe("error");
-    expect(advancePdfLoadState("error", "ready")).toBe("error");
-  });
-
-  it("慢加载提示只允许在仍处于 loading 时出现", () => {
-    expect(advancePdfLoadState("loading", "slow")).toBe("slow");
-    expect(advancePdfLoadState("slow", "slow")).toBe("slow");
   });
 });

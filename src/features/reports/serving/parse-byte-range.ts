@@ -1,4 +1,4 @@
-export type ByteRange = { start: number; end: number };
+type ByteRange = { start: number; end: number };
 
 /** 解析单个 RFC 9110 bytes range；有意拒绝 multiple ranges。 */
 export function parseByteRange(value: string | null, size: number): ByteRange | null {

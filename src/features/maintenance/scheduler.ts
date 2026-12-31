@@ -42,7 +42,7 @@ async function runGuestExpiryMaintenance(): Promise<void> {
   }
 }
 
-export type MaintenanceResult = "ok" | "busy" | "failed";
+type MaintenanceResult = "ok" | "busy" | "failed";
 
 export async function runMaintenance(): Promise<MaintenanceResult> {
   if (running) return "busy";
@@ -83,7 +83,7 @@ export async function runMaintenance(): Promise<MaintenanceResult> {
         `UPDATE maintenance_state SET last_error = $2, updated_at = NOW() WHERE name = $1`,
         ["full", failures.join(", ")],
       );
-      throw new Error(`maintenance tasks failed: ${failures.join(", ")}`);
+      return "failed";
     }
     await db.query(
       `UPDATE maintenance_state
@@ -102,8 +102,8 @@ export async function runMaintenance(): Promise<MaintenanceResult> {
 /** 每个 Node.js 服务进程启动一个非阻塞的维护循环 */
 export function startMaintenanceScheduler(): void {
   if (timer || guestExpiryTimer) return;
-  setTimeout(() => void runMaintenance(), 0).unref();
-  setTimeout(() => void runGuestExpiryMaintenance(), 0).unref();
+  void runMaintenance();
+  void runGuestExpiryMaintenance();
   timer = setInterval(() => void runMaintenance(), MAINTENANCE_INTERVAL_MS);
   guestExpiryTimer = setInterval(
     () => void runGuestExpiryMaintenance(),

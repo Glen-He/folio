@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCheck, IconChevronDown } from "@/shared/ui/icons";
 
-export type SelectMenuOption<T extends string | number> = {
+type SelectMenuOption<T extends string | number> = {
   value: T;
   label: string;
 };

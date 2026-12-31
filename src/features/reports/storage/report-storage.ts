@@ -3,7 +3,8 @@ import type { Dirent } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
 import { serverEnv } from "@/infrastructure/environment/server";
-import { db } from "@/infrastructure/database/client";
+import { withStorageLocks } from "@/infrastructure/database/client";
+import { hasActiveArtifactReaders } from "./artifact-leases";
 import { logger } from "@/infrastructure/logging/logger";
 
 // 运行时报告数据必须与代码和只读模板分离。所有环境都显式配置（always
@@ -33,14 +34,18 @@ const DEMO_TEMPLATE_KEYS = [
 export type DemoTemplateKey = (typeof DEMO_TEMPLATE_KEYS)[number];
 const DEMO_TEMPLATE_KEY_SET = new Set<string>(DEMO_TEMPLATE_KEYS);
 
-function assertSafeDataDir(dir: string): void {
-  const root = path.parse(dir).root;
-  if (dir === root || dir === process.cwd()) {
-    throw new Error("REPORTS_DATA_DIR points at an unsafe broad directory");
+function containsPath(parent: string, child: string): boolean {
+  const relative = path.relative(parent, child);
+  return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
+}
+
+function assertSafeDataDir(checkout: string, data: string): void {
+  if (containsPath(checkout, data) || containsPath(data, checkout) || data === path.parse(data).root) {
+    throw new Error("REPORTS_DATA_DIR must be separate from the application checkout");
   }
 }
 
-assertSafeDataDir(REPORT_DATA_DIR);
+assertSafeDataDir(process.cwd(), REPORT_DATA_DIR);
 
 export async function validateReportStorageConfiguration(): Promise<void> {
   await fs.mkdir(REPORT_DATA_DIR, { recursive: true });
@@ -50,16 +55,11 @@ export async function validateReportStorageConfiguration(): Promise<void> {
     fs.realpath(process.cwd()),
     fs.realpath(REPORT_DATA_DIR),
   ]);
-  const relative = path.relative(realCheckout, realData);
-  if (!relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error(
-      "REPORTS_DATA_DIR must be outside the application checkout",
-    );
-  }
+  assertSafeDataDir(realCheckout, realData);
 }
 
 export function userReportsDir(userId: string): string {
-  if (!userId || userId === "." || userId === ".." || /[\\/\0]/.test(userId)) {
+  if (!userId || userId.startsWith(".") || /[\\/\0]/.test(userId)) {
     throw new Error("Invalid user id for report storage");
   }
   return path.join(/* turbopackIgnore: true */ REPORT_DATA_DIR, userId);
@@ -80,10 +80,6 @@ export function newReportStorageKey(): string {
 
 export function reportArtifactsDir(userId: string): string {
   return path.join(userReportsDir(userId), "artifacts");
-}
-
-export function reportStagingDir(userId: string): string {
-  return path.join(userReportsDir(userId), ".staging");
 }
 
 /** 校验不透明服务端 key 之后才解析不可变 artifact 目录 */
@@ -129,23 +125,33 @@ type TrashManifest = {
   payload: string;
 };
 
-export type TrashMove = {
+type TrashMove = {
   original: string;
   trashed: string | null;
   manifest: string | null;
 };
 
-/**
- * 直接判断路径是否存在，而不是靠 `error.code === "ENOENT"`：
- * 外部文件系统代理（沙箱、云同步驱动）可能改写错误码，
- * 那时按错误码分支会走错路径，把应清理的条目永久留在回收站。
- */
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException)?.code === "ENOENT";
+}
+
+// 权限或磁盘故障不能当作文件缺失，否则恢复任务可能删除唯一的清单。
 async function pathExists(target: string): Promise<boolean> {
   try {
-    await fs.stat(target);
+    await fs.lstat(target);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+}
+
+async function listDirectory(dir: string): Promise<Dirent[]> {
+  try {
+    return await fs.readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    if (isMissing(error)) return [];
+    throw error;
   }
 }
 
@@ -176,7 +182,7 @@ async function stageInTrash(
     await fs.rename(original, trashed);
     return { original, trashed, manifest };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isMissing(error)) {
       await fs.rm(manifest, { force: true });
       return { original, trashed: null, manifest: null };
     }
@@ -198,6 +204,8 @@ export async function restoreTrashedDir(
   manifest?: string | null,
 ): Promise<void> {
   if (!trashed) return;
+  // POSIX rename 可以替换空目录，恢复时同样要保留已有目录。
+  if (await pathExists(original)) throw new Error("storage restore destination already exists");
   await fs.mkdir(path.dirname(original), { recursive: true });
   await fs.rename(trashed, original);
   if (manifest) await fs.rm(manifest, { force: true });
@@ -224,94 +232,73 @@ function isManifest(value: unknown): value is TrashManifest {
   );
 }
 
+async function recoverTrashManifest(name: string): Promise<void> {
+  const manifestPath = path.join(REPORT_TRASH_DIR, name);
+  let raw: string;
+  try {
+    raw = await fs.readFile(manifestPath, "utf8");
+  } catch (error) {
+    if (isMissing(error)) return;
+    throw error;
+  }
+  let manifest: TrashManifest;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isManifest(parsed) || parsed.payload !== name.replace(/\.json$/, ".data")) {
+      throw new Error("invalid trash manifest");
+    }
+    manifest = parsed;
+  } catch (error) {
+    if (await isOlderThan(manifestPath, recoveryRetentionMs())) {
+      await fs.rm(manifestPath, { force: true });
+      logger.warn("storage-recovery", "removed invalid trash manifest past retention", {
+        entry: name,
+      });
+    } else {
+      logger.warn("storage-recovery", "trash manifest unparsable; kept for now", error as Error, {
+        entry: name,
+      });
+    }
+    return;
+  }
+  const payload = path.join(REPORT_TRASH_DIR, manifest.payload);
+  // 判定归属和恢复目录在同一把锁内完成，避免用户在快照之后被删除。
+  const discard = await withStorageLocks(manifest.userId, async (client) => {
+    if (!(await pathExists(payload))) {
+      await fs.rm(manifestPath, { force: true });
+      return false;
+    }
+    const user = await client.query('SELECT 1 FROM "user" WHERE id = $1', [manifest.userId]);
+    if (!user.rowCount) return true;
+    await restoreTrashedDir(userReportsDir(manifest.userId), payload, manifestPath);
+    logger.warn("storage-recovery", "restored storage data with uncommitted delete", {
+      kind: manifest.kind,
+      userId: manifest.userId,
+    });
+    return false;
+  });
+  // 已提交删除的目录使用唯一名称，递归清理不占用全站锁。
+  if (discard) await removeTrashedDir(payload, manifestPath);
+}
+
 /**
  * 跨资源删除的崩溃恢复：目录被隐藏前先持久化 manifest。
  * 启动时按数据库状态决定恢复 payload（删除未提交）还是清除（删除已提交）。
  */
 export async function purgeTrash(): Promise<void> {
-  const client = await db.connect();
-  const globalKey = "storage-quota:global";
-  // 快照之后新写入的清单可能属于正在进行的删除事务，不能在本轮恢复。
-  const snapshotAt = Date.now();
-  let entries: Dirent[] = [];
-  let knownUsers = new Set<string>();
-  try {
-    // 锁内只读取一致的清单与用户快照；恢复/删除文件放到锁外，
-    // 避免回收站处理长时间阻塞上传与删除。
-    await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-      globalKey,
-    ]);
-    try {
-      entries = await fs.readdir(REPORT_TRASH_DIR, { withFileTypes: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw error;
-    }
-    const users = await client.query<{ id: string }>(`SELECT id FROM "user"`);
-    knownUsers = new Set(users.rows.map((row) => row.id));
-  } finally {
-    await client
-      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [globalKey])
-      .catch(() => {});
-    client.release();
-  }
-
+  // 删除方也持有全局锁。先取得完整目录清单，逐项恢复时重新确认用户归属。
+  const entries = await withStorageLocks(null, () => listDirectory(REPORT_TRASH_DIR));
   const manifests = entries.filter(
     (entry) => entry.isFile() && entry.name.endsWith(".json"),
   );
+  const failures: unknown[] = [];
   for (const entry of manifests) {
-    const manifestPath = path.join(REPORT_TRASH_DIR, entry.name);
-    let manifest: TrashManifest;
     try {
-      const parsed: unknown = JSON.parse(await fs.readFile(manifestPath, "utf8"));
-      if (!isManifest(parsed)) throw new Error("invalid trash manifest");
-      manifest = parsed;
+      await recoverTrashManifest(entry.name);
     } catch (error) {
-      if (await isOlderThan(manifestPath, recoveryRetentionMs())) {
-        await fs.rm(manifestPath, { force: true });
-        logger.warn("storage-recovery", "removed invalid trash manifest past retention", {
-          entry: entry.name,
-        });
-      } else {
-        logger.warn("storage-recovery", "trash manifest unparsable; kept for now", error as Error, {
-          entry: entry.name,
-        });
-      }
-      continue;
-    }
-    // 清单在快照之后才出现：删除事务可能正在进行，留到下一轮处理。
-    const manifestStat = await fs.stat(manifestPath).catch(() => null);
-    if (manifestStat && manifestStat.mtimeMs >= snapshotAt) continue;
-    const payload = path.join(REPORT_TRASH_DIR, manifest.payload);
-    // 清单还在但数据目录已不存在（删除已提交，或暂存本身没完成）：
-    // 没有任何可恢复的内容，直接回收清单，避免每次启动重复报错、
-    // 并把条目永久堆在回收站里（真实故障：283 条残留清单 + 每次启动 283 条 error）。
-    // 这与正常文件系统上的行为一致（那里会命中 ENOENT 分支做同样的事）。
-    if (!(await pathExists(payload))) {
-      await fs.rm(manifestPath, { force: true });
-      continue;
-    }
-    if (!knownUsers.has(manifest.userId)) {
-      await removeTrashedDir(payload, manifestPath);
-      continue;
-    }
-    const original = userReportsDir(manifest.userId);
-    try {
-      await restoreTrashedDir(original, payload, manifestPath);
-      logger.warn("storage-recovery", "restored storage data with uncommitted delete", {
-        kind: manifest.kind,
-        userId: manifest.userId,
-      });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        await fs.rm(manifestPath, { force: true });
-        continue;
-      }
-      // 绝不覆盖已存在的线上目录：两份都保留给运维排查，
-      // 而不是猜测哪一份才是权威数据。
-      logger.error("storage-recovery", "trash restore failed; data kept", error as Error, {
-        kind: manifest.kind,
-        userId: manifest.userId,
+      failures.push(error);
+      logger.error("storage-recovery", "trash recovery failed; data kept", error as Error, {
+        entry: entry.name,
       });
     }
   }
@@ -331,6 +318,7 @@ export async function purgeTrash(): Promise<void> {
       count: unknown.length - removedUnknown,
     });
   }
+  if (failures.length) throw new AggregateError(failures, "trash recovery incomplete");
 }
 
 function orphanGraceMs(): number {
@@ -347,7 +335,7 @@ async function isOlderThan(full: string, ageMs: number): Promise<boolean> {
     const stat = await fs.lstat(full);
     return Date.now() - stat.mtimeMs >= ageMs;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if (isMissing(error)) return false;
     throw error;
   }
 }
@@ -364,37 +352,10 @@ async function removeIfStale(full: string, graceMs: number): Promise<boolean> {
  * 在所有实例间关闭「先落盘、后切库」的短暂窗口。
  */
 export async function purgeOrphanedReportStorage(): Promise<{ removed: number }> {
-  const client = await db.connect();
-  const globalKey = "storage-quota:global";
   let removed = 0;
-  let knownUsers = new Set<string>();
-  let currentArtifacts = new Set<string>();
-  try {
-    // 只在锁内取得一致的数据库快照，文件系统遍历和删除放到锁外；
-    // 新上传的文件受 grace 保护，不会在快照后被误删。
-    await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-      globalKey,
-    ]);
-    const [{ rows: reports }, { rows: users }] = await Promise.all([
-      client.query<{
-        user_id: string;
-        storage_key: string | null;
-      }>(`SELECT user_id, storage_key FROM reports`),
-      client.query<{ id: string }>(`SELECT id FROM "user"`),
-    ]);
-    knownUsers = new Set(users.map((row) => row.id));
-    currentArtifacts = new Set(
-      reports
-        .filter((row) => row.storage_key)
-        .map((row) => `${row.user_id}\0${row.storage_key}`),
-    );
-  } finally {
-    await client
-      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [globalKey])
-      .catch(() => {});
-    client.release();
-  }
-
+  // 先确定候选目录，再读取数据库。已发布的目录键永不复用，扫描中途转正的目录
+  // 要么未进入候选集，要么已被锁内读取的指针保护。
+  const candidates: { userId: string; dir: string; key?: string }[] = [];
   await fs.mkdir(REPORT_DATA_DIR, { recursive: true });
   const grace = orphanGraceMs();
   const userEntries = await fs.readdir(REPORT_DATA_DIR, { withFileTypes: true });
@@ -402,39 +363,49 @@ export async function purgeOrphanedReportStorage(): Promise<{ removed: number }>
   for (const userEntry of userEntries) {
     if (!userEntry.isDirectory() || userEntry.name === ".trash") continue;
     const userId = userEntry.name;
-    const userDir = userReportsDir(userId);
-    if (userDir === UPLOAD_STAGING_DIR) {
-      for (const entry of await fs.readdir(userDir, { withFileTypes: true })) {
+    if (userId === path.basename(UPLOAD_STAGING_DIR)) {
+      const userDir = UPLOAD_STAGING_DIR;
+      for (const entry of await listDirectory(userDir)) {
         if (entry.isDirectory() && await removeIfStale(path.join(userDir, entry.name), grace)) {
           removed += 1;
         }
       }
       continue;
     }
-    if (!knownUsers.has(userId)) {
-      if (await removeIfStale(userDir, grace)) removed += 1;
+    if (userId.startsWith(".")) continue;
+    const userDir = userReportsDir(userId);
+    if (await isOlderThan(userDir, grace)) candidates.push({ userId, dir: userDir });
+    const entries = await listDirectory(userDir);
+    const root = entries.find((entry) => entry.name === "artifacts");
+    if (!root) continue;
+    if (!root.isDirectory()) throw new Error("invalid storage directory type");
+    const artifacts = reportArtifactsDir(userId);
+    for (const item of await listDirectory(artifacts)) {
+      const dir = path.join(artifacts, item.name);
+      if (STORAGE_KEY_RE.test(item.name) && item.isDirectory() && await isOlderThan(dir, grace)) {
+        candidates.push({ userId, dir, key: item.name });
+      }
+    }
+  }
+
+  const { knownUsers, currentArtifacts } = await withStorageLocks(null, async (client) => {
+    const { rows: reports } = await client.query<{ user_id: string; storage_key: string }>(
+      "SELECT user_id, storage_key FROM reports WHERE storage_key IS NOT NULL",
+    );
+    const { rows: users } = await client.query<{ id: string }>('SELECT id FROM "user"');
+    return {
+      knownUsers: new Set(users.map((row) => row.id)),
+      currentArtifacts: new Set(reports.map((row) => `${row.user_id}\0${row.storage_key}`)),
+    };
+  });
+
+  for (const { userId, dir, key } of candidates) {
+    if (!key) {
+      if (knownUsers.has(userId)) continue;
+    } else if (!knownUsers.has(userId) || currentArtifacts.has(`${userId}\0${key}`) || hasActiveArtifactReaders(dir)) {
       continue;
     }
-    const entries = await fs.readdir(userDir, { withFileTypes: true });
-    for (const entry of entries) {
-      const full = path.join(userDir, entry.name);
-      if (entry.name === ".staging") {
-        const staged = await fs.readdir(full, { withFileTypes: true }).catch(() => []);
-        for (const item of staged) {
-          if (await removeIfStale(path.join(full, item.name), grace)) removed += 1;
-        }
-        continue;
-      }
-      if (entry.name === "artifacts") {
-        const artifacts = await fs.readdir(full, { withFileTypes: true }).catch(() => []);
-        for (const item of artifacts) {
-          if (currentArtifacts.has(`${userId}\0${item.name}`)) continue;
-          if (await removeIfStale(path.join(full, item.name), grace)) removed += 1;
-        }
-        continue;
-      }
-      if (await removeIfStale(full, grace)) removed += 1;
-    }
+    if (await removeIfStale(dir, grace)) removed += 1;
   }
 
   if (removed > 0) logger.info("storage", "orphaned storage purged", { removed });

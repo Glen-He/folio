@@ -6,30 +6,11 @@ export async function registerNodeRuntime() {
   // 环境契约 fail fast：缺变量/短密钥直接拒绝启动，而不是
   // 等某个用户第一次触发相关功能时才返回 500。
   validateRuntimeEnvironment();
-  const { validateStorageSettings } = await import(
-    "@/features/reports/storage/storage-capacity"
-  );
-  const { validateUploadGateSettings } = await import(
-    "@/features/reports/upload/upload-gate"
-  );
-  validateStorageSettings();
-  validateUploadGateSettings();
-  const { withSchemaInitializationLock } = await import("@/infrastructure/database/schema-initialization");
-  await withSchemaInitializationLock(async () => {
-    // Better Auth 1.7.3 起不再写入 issuer，先清理存量表再执行认证库迁移。
-    const { ensureBetterAuthSchemaCompatible } = await import(
-      "@/infrastructure/auth/better-auth-migration"
-    );
-    await ensureBetterAuthSchemaCompatible();
-    // Next.js 会等 register() 完成后才接收流量，因此 schema 失败
-    // 属于就绪失败，而不是潜伏到某个请求才爆的 500。
+  const { initializeSchema } = await import("@/infrastructure/database/migrations");
+  await initializeSchema(async () => {
     const { auth } = await import("@/features/auth/auth");
     const context = await auth.$context;
     await context.runMigrations();
-    const { ensureSchemaVersioned } = await import(
-      "@/infrastructure/database/migrations"
-    );
-    await ensureSchemaVersioned();
   });
   const { validateReportStorageConfiguration } = await import(
     "@/features/reports/storage/report-storage"

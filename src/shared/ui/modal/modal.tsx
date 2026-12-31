@@ -85,13 +85,11 @@ export function Modal({
     if (!vv) return;
 
     const apply = () => {
-      setVisibleRect({ top: vv.offsetTop, height: vv.height });
-      // 键盘动画期间可见区连续变化；动画结束后若焦点输入框仍被遮挡，
-      // 滚动弹窗内部滚动容器兜底（block:nearest 可见时不产生滚动）
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && rootRef.current?.contains(active)) {
-        window.setTimeout(() => active.scrollIntoView({ block: "nearest" }), 350);
-      }
+      const top = vv.offsetTop;
+      const height = vv.height;
+      setVisibleRect((prev) =>
+        prev?.top === top && prev.height === height ? prev : { top, height },
+      );
     };
 
     apply();
@@ -102,6 +100,19 @@ export function Modal({
       vv.removeEventListener("scroll", apply);
     };
   }, [open]);
+
+  // 可见区提交后只处理当前输入控件，关闭弹窗或切换焦点不会遗留滚动任务。
+  useLayoutEffect(() => {
+    if (!open || !visibleRect) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active.matches("input, textarea, [contenteditable]") &&
+      rootRef.current?.contains(active)
+    ) {
+      active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [open, visibleRect]);
 
   // 仅多步骤向导 Modal（显式 lockHeight）在打开后锁定外壳高度，避免步骤切换跳动；
   // 普通动态内容弹窗（如新建令牌/生成邀请码）随内容自适应，避免高度变高时底部按钮被裁切。

@@ -1,4 +1,4 @@
-import { devices, expect, test } from "@playwright/test";
+import { devices, expect, test, type Locator } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { auth } from "@/features/auth/auth";
@@ -6,6 +6,16 @@ import { db } from "@/infrastructure/database/client";
 import { decryptSharePasscode, decryptShareToken } from "@/features/sharing/share-credentials";
 import { reportArtifactDir, userReportsDir } from "@/features/reports/storage/report-storage";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
+
+/** 测量布局前等待实际入场动画结束，忽略持续播放的装饰动画。 */
+async function waitForMotion(locator: Locator) {
+  await locator.evaluate(async (element) => {
+    const motions = element.getAnimations({ subtree: true }).filter(
+      (motion) => Number.isFinite(motion.effect?.getComputedTiming().endTime),
+    );
+    await Promise.allSettled(motions.map((motion) => motion.finished));
+  });
+}
 
 const fixture = {
   userId: "",
@@ -230,7 +240,7 @@ test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, tes
       ).toBe(24 + extraErrorLine);
       await page.getByRole("button", { name: "注册", exact: true }).click();
       await expect(page.getByRole("heading", { name: "创建账号" })).toBeVisible();
-      await page.waitForTimeout(350);
+      await waitForMotion(page.locator(".auth-stage"));
       const registrationLayout = await measureLayout();
       const registrationSubmit = await page.locator(".auth-submit").boundingBox();
 
@@ -253,7 +263,7 @@ test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, tes
       expect(labelBeforeFocus!.y).toBeGreaterThan(inputBeforeFocus!.y);
 
       await inviteInput.click();
-      await page.waitForTimeout(220);
+      await waitForMotion(inviteLabel);
       const labelAfterFocus = await inviteLabel.boundingBox();
       expect(labelAfterFocus).not.toBeNull();
       expect(labelAfterFocus!.y).toBeLessThan(inputBeforeFocus!.y);
@@ -302,13 +312,10 @@ test("注册验证码使用单输入框并阻止重复自动提交", async ({ pa
   );
 
   try {
+    await page.clock.install();
     let verificationRequests = 0;
     await page.route("**/api/auth/register/send-otp", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ ok: true }),
-      });
+      await route.fulfill({ json: { success: true } });
     });
     await page.route("**/api/auth/register", async (route) => {
       verificationRequests += 1;
@@ -332,7 +339,7 @@ test("注册验证码使用单输入框并阻止重复自动提交", async ({ pa
       name: "验证邮箱",
     });
     await expect(registrationDialog).toBeVisible();
-    await page.waitForTimeout(250);
+    await waitForMotion(registrationDialog);
     const authStageAfter = await page.locator(".auth-stage").boundingBox();
     expect(authStageAfter).toEqual(authStageBefore);
     await expect(page.getByLabel("设置密码", { exact: true })).toHaveValue(
@@ -344,6 +351,13 @@ test("注册验证码使用单输入框并阻止重复自动提交", async ({ pa
     await expect(otpInput).toHaveClass(/otp-field-input/);
     await expect(otpInput).toHaveAttribute("maxlength", "6");
     await expect(otpInput).toHaveAttribute("autocomplete", "one-time-code");
+
+    const resend = registrationDialog.locator(".otp-field-send");
+    await expect(resend).toBeDisabled();
+    // 后台休眠仅触发一次过期回调，倒计时仍按实际时间结束。
+    await page.clock.fastForward(61_000);
+    await expect(resend).toHaveText("重新发送");
+    await expect(resend).toBeEnabled();
 
     // 模拟 Safari 在一次 AutoFill 中连续派发两个相同 input 事件。
     await otpInput.evaluate((element) => {
@@ -404,11 +418,13 @@ test("游客登录与退出仍完整创建并销毁临时账号", async ({ brows
   const inviteAccess = await page.request.get("/api/account/invites");
   expect(inviteAccess.status()).toBe(403);
 
+  await context.addCookies([{ name: "other_session", value: "preserve", url: page.url() }]);
   const endSessionStatus = await page.evaluate(async () => {
     const response = await fetch("/api/auth/end-session", { method: "POST" });
     return response.status;
   });
   expect(endSessionStatus).toBe(200);
+  expect((await context.cookies()).some((cookie) => cookie.name === "other_session")).toBe(true);
   const after = await page.evaluate(async () => {
     const response = await fetch("/api/auth/get-session");
     return response.json();
@@ -452,7 +468,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
       point: { x: number; y: number };
       verify: () => Promise<void>;
     },
-    verifyHoverSuppression = false,
+    outcome: "saved" | "hover" | "conflict" = "saved",
   ) {
     const source = page.locator(`[data-report-dnd-slug="${sourceSlug}"]`);
     const cardSurface = source.locator(":scope > div > a").first();
@@ -480,23 +496,32 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
       await approach.verify();
     }
     await page.mouse.move(point.x, point.y, { steps: 14 });
-    await page.waitForTimeout(300);
+    await expect(page.locator(`[data-report-dnd-slug="${sourceSlug}"][data-dnd-placeholder]`)).toHaveCount(1);
+    // 等待引擎把占位节点移入目标槽位，避免在上一轮碰撞计算中松手。
+    await expect.poll(() => page
+      .locator("[data-report-dnd-slug]:not([data-dnd-dragging])")
+      .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-report-dnd-slug"))),
+    ).toEqual(expectedOrder);
+    await waitForMotion(page.locator("body"));
     const response = page.waitForResponse(
       (candidate) =>
         candidate.request().method() === "POST" &&
         new URL(candidate.url()).pathname === "/api/reports/reorder",
     );
-    await page.evaluate((slug) => {
+    if (outcome === "conflict") {
+      await page.mouse.up();
+      expect((await response).status()).toBe(409);
+      return;
+    }
+    const drop = await page.evaluateHandle((slug) => {
       const trace: Array<{
         x: number;
         y: number;
         phase: "dragging" | "settled";
       }> = [];
-      (window as typeof window & { __reportDropTrace?: typeof trace })
-        .__reportDropTrace = trace;
+      const { promise, resolve } = Promise.withResolvers<typeof trace>();
       let stableFrames = 0;
       let previous: { x: number; y: number } | null = null;
-      const startedAt = performance.now();
       const sample = () => {
         const selector = `[data-report-dnd-slug="${CSS.escape(slug)}"]`;
         const dragging = document.querySelector<HTMLElement>(
@@ -521,30 +546,19 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
             : 0;
           previous = current;
         }
-        if (
-          performance.now() - startedAt < 1_200 &&
-          (dragging || stableFrames < 8)
-        ) {
-          requestAnimationFrame(sample);
-        }
+        if (!dragging && settled && stableFrames >= 8) resolve(trace);
+        else requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
+      return { promise };
     }, sourceSlug);
     await page.mouse.up();
     expect((await response).status()).toBe(200);
     await expect(
       page.locator(`[data-report-dnd-slug="${sourceSlug}"][data-dnd-dragging]`),
     ).toHaveCount(0);
-    await page.waitForTimeout(100);
-    const trace = await page.evaluate(() =>
-      (window as typeof window & {
-        __reportDropTrace?: Array<{
-          x: number;
-          y: number;
-          phase: "dragging" | "settled";
-        }>;
-      }).__reportDropTrace ?? []
-    );
+    const trace = await drop.evaluate(({ promise }) => promise);
+    await drop.dispose();
     expect(trace.length).toBeGreaterThan(4);
     const start = trace[0];
     const end = trace.at(-1)!;
@@ -582,7 +596,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
         : 0;
     expect(maxReverseStep).toBeLessThanOrEqual(2);
     expect(finalCorrection).toBeLessThanOrEqual(2);
-    if (verifyHoverSuppression) {
+    if (outcome === "hover") {
       const cardGroup = source.locator(":scope > div").first();
       const reportAction = source.getByText("打开汇报", { exact: true });
       const editAction = source.locator('a[aria-label^="编辑 "]');
@@ -692,7 +706,8 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
   expect(targetBox).not.toBeNull();
   await dragToPoint(yesterdayTwo.slug, {
     x: targetBox!.x + targetBox!.width / 2 - 20,
-    y: targetBox!.y + targetBox!.height / 2,
+    // 跨组插入以目标卡片垂直中点划分前后，明确进入上半区。
+    y: targetBox!.y + targetBox!.height / 4,
   }, [
     yesterdayTwo.slug,
     todayThree.slug,
@@ -700,7 +715,7 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
     todayTwo.slug,
     standalone,
     yesterdayOne.slug,
-  ], undefined, true);
+  ], undefined, "hover");
   await expect.poll(() => dayOrder(today)).toEqual([
     yesterdayTwo.slug,
     todayThree.slug,
@@ -714,15 +729,23 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
   ).toBeVisible();
   expect(await dayOrder(yesterday)).toEqual([yesterdayOne.slug]);
 
-  // 保存失败通知与游客提示使用完全相同的顶部通知外观。
-  await page.evaluate(() => {
-    sessionStorage.setItem("workspace:v1:report-reorder-error", "1");
-  });
-  await page.reload();
+  // 模拟另一标签页先提交，真实 409 应触发刷新并恢复数据库中的顺序。
+  await db.query("UPDATE reports SET sort_order = 99 WHERE user_id = $1 AND slug = $2", [
+    fixture.userId, yesterdayTwo.slug,
+  ]);
+  await dragToPoint(todayOne.slug, {
+    x: firstBox!.x - 120,
+    y: firstBox!.y + firstBox!.height / 2,
+  }, [
+    todayOne.slug, yesterdayTwo.slug, todayThree.slug, todayTwo.slug, standalone, yesterdayOne.slug,
+  ], undefined, "conflict");
   const saveErrorNotice = page.locator("[data-sonner-toast]");
   await expect(saveErrorNotice).toContainText(
     "排序保存失败，已重新同步汇报顺序",
   );
+  expect(await dayOrder(today)).toEqual([
+    todayThree.slug, todayOne.slug, todayTwo.slug, yesterdayTwo.slug,
+  ]);
   await expect(saveErrorNotice).toHaveCSS("min-height", "56px");
   await expect(saveErrorNotice).toHaveCSS("border-radius", "16px");
   await expect(saveErrorNotice).toHaveCSS(
@@ -764,6 +787,7 @@ test("手机 Safari 可区分页面滑动与整卡长按拖动", async ({ browse
       .click();
     await expect(page).toHaveURL(/\/home$/);
 
+    await page.clock.install();
     const sourceSlug = fixture.dragReports[0].slug;
     const sourceSelector = `[data-report-dnd-slug="${sourceSlug}"]`;
     const source = page.locator(sourceSelector).first();
@@ -834,7 +858,10 @@ test("手机 Safari 可区分页面滑动与整卡长按拖动", async ({ browse
     await dispatchTouch("touchstart", start);
     await expect(source).toHaveAttribute("data-report-touch-state", "pressing");
     const pressingAppearance = await cardShell.evaluate(async (element) => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      while (Number.parseFloat(getComputedStyle(element, "::before").top) >= 0 &&
+        element.closest("[data-report-touch-state=pressing]")) {
+        await new Promise(requestAnimationFrame);
+      }
       const surfaceStyle = getComputedStyle(element, "::before");
       const contentStyle = getComputedStyle(
         element.querySelector("a")!,
@@ -860,13 +887,12 @@ test("手机 Safari 可区分页面滑动与整卡长按拖动", async ({ browse
     );
     await dispatchTouch("touchmove", { x: start.x, y: start.y + 20 });
     await expect(source).not.toHaveAttribute("data-report-touch-state");
-    await page.waitForTimeout(300);
+    await page.clock.fastForward(300);
     await expect(page.locator(`${sourceSelector}[data-dnd-dragging]`)).toHaveCount(0);
     await dispatchTouch("touchend", { x: start.x, y: start.y + 20 });
 
     // 稳定长按后进入拖拽，表面保持同一放大终态，内容不做位图缩放。
     await dispatchTouch("touchstart", start);
-    await page.waitForTimeout(300);
     const dragging = page.locator(`${sourceSelector}[data-dnd-dragging]`);
     await expect(dragging).toBeVisible();
     await expect(dragging).toHaveAttribute("data-report-touch-state", "dragging");
@@ -897,16 +923,14 @@ test("手机 Safari 可区分页面滑动与整卡长按拖动", async ({ browse
     expect(Math.abs(draggingBox!.width - sourceBox!.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(draggingBox!.height - sourceBox!.height)).toBeLessThanOrEqual(1);
     await dispatchTouch("touchmove", { x: start.x + 20, y: start.y });
-    await page.evaluate((selector) => {
+    const touchDrop = await page.evaluateHandle((selector) => {
       const trace: Array<{
         phase: "dragging" | "dropping" | "settled";
         left: number;
         surfaceTop: number;
         surfaceShadow: string;
       }> = [];
-      (window as typeof window & { __reportTouchDropTrace?: typeof trace })
-        .__reportTouchDropTrace = trace;
-      const startedAt = performance.now();
+      const { promise, resolve } = Promise.withResolvers<typeof trace>();
       const sample = () => {
         const moving = document.querySelector<HTMLElement>(
           `${selector}[data-dnd-dragging], ${selector}[data-dnd-dropping]`,
@@ -931,25 +955,16 @@ test("手机 Safari 可区分页面滑动与整卡长按拖动", async ({ browse
             surfaceShadow: getComputedStyle(shell, "::before").boxShadow,
           });
         }
-        if (performance.now() - startedAt < 420) {
-          requestAnimationFrame(sample);
-        }
+        if (!moving && shell && trace.at(-1)?.surfaceTop === 0) resolve(trace);
+        else requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
+      return { promise };
     }, sourceSelector);
     await dispatchTouch("touchend", { x: start.x + 20, y: start.y });
     await expect(dragging).toHaveCount(0);
-    await page.waitForTimeout(450);
-    const dropTrace = await page.evaluate(() =>
-      (window as typeof window & {
-        __reportTouchDropTrace?: Array<{
-          phase: "dragging" | "dropping" | "settled";
-          left: number;
-          surfaceTop: number;
-          surfaceShadow: string;
-        }>;
-      }).__reportTouchDropTrace ?? []
-    );
+    const dropTrace = await touchDrop.evaluate(({ promise }) => promise);
+    await touchDrop.dispose();
     const settledSample = dropTrace.findLast(
       (sample) => sample.phase === "settled",
     );
@@ -1050,14 +1065,14 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     .click();
   const passwordModal = page.locator(".security-modal");
   await expect(passwordModal).toBeVisible();
-  await page.waitForTimeout(250);
+  await waitForMotion(passwordModal);
   const passwordModalSize = await passwordModal.evaluate((element) => ({
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
   }));
   await expect(passwordModal.getByRole("button", {name:"当前密码"})).toHaveAttribute("aria-pressed", "true");
   await expect(passwordModal.getByLabel("当前密码", {exact:true})).toBeVisible();
-  await page.waitForTimeout(220);
+  await waitForMotion(passwordModal);
   expect(
     await passwordModal.evaluate((element) => ({
       width: (element as HTMLElement).offsetWidth,
@@ -1088,7 +1103,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await page.getByRole("button", { name: "返回验证" }).click();
   await page.getByRole("button", { name: /邮箱验证码/ }).click();
   await expect(passwordModal.getByLabel("验证码", { exact: true })).toBeVisible();
-  await page.waitForTimeout(220);
+  await waitForMotion(passwordModal);
   expect(
     await passwordModal.evaluate((element) => ({
       width: (element as HTMLElement).offsetWidth,
@@ -1110,7 +1125,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     .click();
   const emailModal = page.locator(".security-modal");
   await expect(emailModal).toBeVisible();
-  await page.waitForTimeout(250);
+  await waitForMotion(emailModal);
   const emailModalSize = await emailModal.evaluate((element) => ({
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
@@ -1121,7 +1136,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(
     page.getByText("设置新的登录邮箱", { exact: true }),
   ).toBeVisible();
-  await page.waitForTimeout(220);
+  await waitForMotion(emailModal);
   expect(
     await emailModal.evaluate((element) => ({
       width: (element as HTMLElement).offsetWidth,
@@ -1144,6 +1159,19 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await page.reload();
   const copyTokenButton = apiTokenRow.locator('[data-copy-variant="icon"]');
   await expect(copyTokenButton).toHaveAccessibleName("复制 API 令牌");
+  // 在页面内校验实际写入值，避免把测试令牌和邀请链接写入系统剪贴板。
+  const expectClipboardWrite = (expected: string) =>
+    page.evaluate((expected) => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (value: string) => {
+            if (value !== expected) throw new Error("复制内容不匹配");
+          },
+        },
+      });
+    }, expected);
+  await expectClipboardWrite(apiTokenText!);
   await copyTokenButton.click();
   await expect(copyTokenButton).toHaveAttribute("data-copy-state", "copied");
   await expect(copyTokenButton).toHaveCSS("color", "rgb(25, 128, 71)");
@@ -1174,6 +1202,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     invitationRow.locator("code").filter({ hasText: inviteCodeText ?? "" }).first(),
   ).toBeVisible();
   const copyInviteButton = invitationRow.locator('[data-copy-variant="icon"]');
+  await expectClipboardWrite(new URL("/#invite=" + inviteCodeText, page.url()).href);
   await copyInviteButton.click();
   await expect(copyInviteButton).toHaveAttribute("data-copy-state", "copied");
   await expect(copyInviteButton).toHaveCSS("color", "rgb(25, 128, 71)");
@@ -1188,7 +1217,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     await registrationToggle.click();
     await expect(registrationToggle).toHaveAttribute("aria-checked", "true");
   }
-  await page.waitForTimeout(250);
+  await waitForMotion(registrationToggle);
   const registrationTrack = registrationToggle.locator("span").first();
   const registrationThumb = registrationTrack.locator("span");
   const registrationTrackBox = await registrationTrack.boundingBox();
@@ -1282,7 +1311,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const modal = page.locator(".security-modal");
   await expect(modal).toBeVisible();
   await expect(page.getByRole("tabpanel", { name: "分享面板" })).toBeVisible();
-  await page.waitForTimeout(250); // 等待弹窗 0.22s 入场动画结束
+  await waitForMotion(modal);
   const boardSize = await modal.evaluate((element) => ({
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
@@ -1332,22 +1361,10 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const boardPasscode = decryptSharePasscode(protectedBoard.rows[0]!.password_enc!);
   const boardToken = decryptShareToken(protectedBoard.rows[0]!.token_enc!);
   expect(boardPasscode).toMatch(/^[A-Z0-9]{4}$/);
-  // 捕获复制入口的实际内容，避免两个浏览器争用系统剪贴板；公开链接解锁仍走真实请求。
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          document.documentElement.dataset.copiedShareText = text;
-        },
-      },
-    });
-  });
+  const boardUrl = `${new URL(page.url()).origin}/board/${boardToken}#pwd=${boardPasscode}`;
+  await expectClipboardWrite(boardUrl);
   await createdBoardRow.getByRole("button", { name: "复制链接" }).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-copied-share-text",
-    `${new URL(page.url()).origin}/board/${boardToken}#pwd=${boardPasscode}`,
-  );
+  await expect(createdBoardRow.getByRole("button", { name: "已复制" })).toBeVisible();
   const boardSizeAfterCreate = await modal.evaluate((element) => ({
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
@@ -1387,15 +1404,9 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const sharePasscode = decryptSharePasscode(protectedShare.rows[0]!.password_enc!);
   let shareToken = decryptShareToken(protectedShare.rows[0]!.token_enc!);
   expect(sharePasscode).toMatch(/^[A-Z0-9]{4}$/);
+  await expectClipboardWrite(`${new URL(page.url()).origin}/share/${shareToken}#pwd=${sharePasscode}`);
   await createdShareRow.getByRole("button", { name: "复制链接" }).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-copied-share-text",
-    `${new URL(page.url()).origin}/share/${shareToken}#pwd=${sharePasscode}`,
-  );
-  await page.evaluate(() => {
-    Reflect.deleteProperty(navigator, "clipboard");
-    delete document.documentElement.dataset.copiedShareText;
-  });
+  await expect(createdShareRow.getByRole("button", { name: "已复制" })).toBeVisible();
   const linkSize = await modal.evaluate((element) => ({
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
@@ -1492,6 +1503,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(page.getByRole("menuitem", { name: "面板设置" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "删除面板" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expectClipboardWrite(boardUrl);
   await copyBoardLink.click();
   await expect(copyBoardLink).toHaveText("已复制");
   await expect(copyBoardLink).toHaveCSS("background-color", "rgb(234, 249, 238)");
@@ -1592,7 +1604,6 @@ test("窄屏导航与文档不横滚，复制反馈不改变布局", async ({ pa
         },
       },
     });
-    document.execCommand = () => { throw new Error("Copy blocked"); };
   });
   await page.goto("/");
   await expect(page.getByTestId("auth-form")).toHaveAttribute("data-hydrated", "true");
@@ -1635,4 +1646,39 @@ test("窄屏导航与文档不横滚，复制反馈不改变布局", async ({ pa
     await expect(button).toBeFocused();
     expect(await button.boundingBox()).toEqual(bounds);
   }
+});
+
+test("窄屏修改昵称与裁剪、移除头像，刷新后与账号保持一致", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("auth-form")).toHaveAttribute("data-hydrated", "true");
+  await page.getByLabel("邮箱").fill(fixture.email);
+  await page.getByLabel("密码", { exact: true }).fill(fixture.password);
+  await page.locator("form").getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/account");
+  const row = page.locator(".settings-row").filter({ has: page.getByRole("heading", { name: "昵称" }) });
+  const edit = row.getByRole("button", { name: "修改" });
+  await edit.hover();
+  await edit.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("昵称", { exact: true }).fill("审阅人 👩‍💻");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(row).toContainText("审阅人 👩‍💻");
+  const avatar = page.locator(".settings-avatar-editable");
+  const png = await avatar.screenshot();
+  await avatar.click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "avatar.png", mimeType: "image/png", buffer: png,
+  });
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(avatar.locator("img")).toHaveAttribute("src", /\/api\/account\/avatar\//);
+  await page.reload();
+  await expect(row).toContainText("审阅人 👩‍💻");
+  await expect.poll(() => avatar.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(256);
+  await avatar.click();
+  await dialog.getByRole("button", { name: "移除头像" }).click();
+  await expect(avatar.locator("img")).toHaveCount(0);
+  await page.reload();
+  await expect(avatar).toContainText("审");
 });

@@ -14,7 +14,7 @@ import { GuestSessionWatcher } from "@/features/auth/guest/guest-toasts";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { getGuestExpiry } from "@/features/guest/guest-sandbox";
 import { reportDocumentUrl } from "@/features/reports/serving/report-origin";
-import { resolveCustomDisplayName } from "@/features/account/profile-display";
+import { resolveCustomDisplayName } from "@/features/identity/display-name";
 import {
   isValidReviewCode,
   issueReviewAccessToken,

@@ -1,26 +1,7 @@
-import { serverEnv } from "@/infrastructure/environment/server";
-
-function httpOrigin(raw: string, name: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error(`${name} must be a valid URL`);
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`${name} only supports http/https`);
-  }
-  if (url.username || url.password) {
-    throw new Error(`${name} must not contain a username or password`);
-  }
-  return url.origin;
-}
+import { httpOrigin, serverEnv } from "@/infrastructure/environment/server";
 
 export function applicationOrigin(): string {
-  // serverEnv 读取时已 trim；两个 origin 均为可选，未配置时回退本地开发地址
-  const configured =
-    serverEnv.BETTER_AUTH_URL ?? serverEnv.NEXT_PUBLIC_APP_URL;
-  return httpOrigin(configured || "http://localhost:3000", "BETTER_AUTH_URL");
+  return httpOrigin(serverEnv.BETTER_AUTH_URL ?? "http://localhost:3000", "BETTER_AUTH_URL").origin;
 }
 
 /**
@@ -30,7 +11,7 @@ export function applicationOrigin(): string {
 export function reportsOrigin(): string {
   const configured = serverEnv.REPORTS_ORIGIN;
   return configured
-    ? httpOrigin(configured, "REPORTS_ORIGIN")
+    ? httpOrigin(configured, "REPORTS_ORIGIN").origin
     : applicationOrigin();
 }
 

@@ -3,7 +3,7 @@
  * 业务层抛出结构化错误码与强类型 params，仅在 API 边界与客户端兜底处翻译为中文。
  */
 
-export type ReviewErrorParams = {
+type ReviewErrorParams = {
   ACCESS_DENIED: undefined;
   REPORT_CHANGED: undefined;
   REVIEW_NOT_FOUND: undefined;
@@ -30,7 +30,7 @@ export type ReviewErrorParams = {
   OWNER_ONLY_FORBIDDEN: undefined;
 };
 
-export type ReviewErrorCode = keyof ReviewErrorParams;
+type ReviewErrorCode = keyof ReviewErrorParams;
 
 type ParamsArg<C extends ReviewErrorCode> =
   ReviewErrorParams[C] extends undefined ? [] : [params: ReviewErrorParams[C]];

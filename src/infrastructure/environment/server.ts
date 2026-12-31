@@ -19,12 +19,12 @@ type EnvValue<E extends EnvEntry> =
   : E extends { required: "always" } ? string
   : string | undefined;
 
-export type ServerEnv = {
+type ServerEnv = {
   [K in keyof EnvironmentSchema]: EnvValue<EnvironmentSchema[K]>;
 };
 
 /** 构建阶段：`next build`（含静态生成 worker）。运行时密钥不作为构建依赖。 */
-export function isBuildPhase(): boolean {
+function isBuildPhase(): boolean {
   return process.env.NEXT_PHASE === "phase-production-build";
 }
 
@@ -40,15 +40,15 @@ export const frameworkEnv = {
   NEXT_PHASE: process.env.NEXT_PHASE,
 } as const;
 
-function mustValidate(entry: EnvEntry): boolean {
-  if (entry.required === "always") return true;
-  if (entry.required === "production") return isProductionServer();
-  return false;
-}
-
-function envValue(name: EnvVarName, entry: EnvEntry): unknown {
-  const raw = process.env[name]?.trim() ?? "";
-  const must = mustValidate(entry);
+/** 启动检查、按需读取和配置文件检查共用的值解析器。 */
+export function parseEnvValue(
+  name: EnvVarName,
+  value: string | undefined,
+  production: boolean,
+): string | number | undefined {
+  const entry: EnvEntry = environmentSchema[name];
+  const raw = value?.trim() ?? "";
+  const must = entry.required === "always" || (entry.required === "production" && production);
 
   if (entry.type === "int") {
     if (raw === "") {
@@ -89,14 +89,28 @@ function envValue(name: EnvVarName, entry: EnvEntry): unknown {
   return raw;
 }
 
+/** 解析主站与内容域地址，拒绝携带凭据的配置。 */
+export function httpOrigin(raw: string, name: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${name} must be a valid URL`);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error(`${name} only supports http/https`);
+  }
+  if (url.username || url.password) {
+    throw new Error(`${name} must not contain a username or password`);
+  }
+  return url;
+}
+
 const serverEnvObject: Record<string, unknown> = {};
-for (const [name, entry] of Object.entries(environmentSchema) as [
-  EnvVarName,
-  EnvEntry,
-][]) {
+for (const name of Object.keys(environmentSchema) as EnvVarName[]) {
   Object.defineProperty(serverEnvObject, name, {
     enumerable: true,
-    get: () => envValue(name, entry),
+    get: () => parseEnvValue(name, process.env[name], isProductionServer()),
   });
 }
 

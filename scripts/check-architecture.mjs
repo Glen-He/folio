@@ -1,41 +1,29 @@
 // 架构边界检查：使用 Rust oxc-parser 解析 AST，补足 Linter 无法覆盖的相对导入、
 // Feature 级依赖环与 Route Handler 直接访问底层数据库等问题。违反规则时检查直接失败。
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { extractModuleSpecifiers } from "./extract-module-specifiers.mjs";
+import { ROOT, SRC, absoluteModule, sourceFiles } from "./source-files.mjs";
 
-const ROOT = path.resolve(process.cwd());
-const SRC = path.join(ROOT, "src");
-const SOURCE_FILE = /\.(?:ts|tsx|mts)$/;
-const TEST_FILE = /\.(?:test|spec)\.(?:ts|tsx|mts)$/;
-const ROUTE_INFRASTRUCTURE_ALLOWLIST = new Set([
-  "src/app/api/health/route.ts",
-  "src/app/report/[cap]/[...path]/route.ts",
+// 只登记直接跨域调用。新增依赖必须同时审查职责归属和依赖方向。
+const FEATURE_DEPENDENCIES = new Map([
+  ["identity", []],
+  ["reports", []],
+  ["security-audit", []],
+  ["auth", ["security-audit"]],
+  ["account", ["auth", "identity", "reports", "security-audit"]],
+  ["guest", ["account", "auth", "reports"]],
+  ["session", ["auth", "guest"]],
+  ["administration", ["auth", "session"]],
+  ["sharing", ["auth", "reports", "session"]],
+  ["report-management", ["auth", "reports", "sharing"]],
+  ["reviews", ["identity", "reports", "session", "sharing"]],
+  ["maintenance", ["account", "guest", "reports"]],
 ]);
+
+const HEALTH_ROUTE = "src/app/api/health/route.ts";
+const FILE_ROUTE = "src/app/report/[cap]/[...path]/route.ts";
 const FORBIDDEN_SOURCE_DIRECTORIES = ["lib", "components", "actions"];
-
-function walk(dir, files = []) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const absolute = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(absolute, files);
-    else if (SOURCE_FILE.test(entry.name) && !TEST_FILE.test(entry.name)) files.push(absolute);
-  }
-  return files;
-}
-
-function imports(file) {
-  return [...extractModuleSpecifiers(file, ROOT)];
-}
-
-function absoluteModule(specifier, fromFile) {
-  if (specifier.startsWith("@/")) {
-    return path.join(SRC, specifier.slice(2));
-  }
-  if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    return path.resolve(path.dirname(fromFile), specifier);
-  }
-  return null;
-}
 
 function layer(file) {
   const relative = path.relative(SRC, file).replaceAll(path.sep, "/");
@@ -48,7 +36,7 @@ function feature(file) {
   return relative.split(path.sep)[0];
 }
 
-const files = walk(SRC).sort();
+const { files, artifacts } = sourceFiles();
 const violations = [];
 const featureGraph = new Map();
 
@@ -58,32 +46,25 @@ for (const directory of FORBIDDEN_SOURCE_DIRECTORIES) {
   }
 }
 
-function checkSourceArtifacts(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const absolute = path.join(dir, entry.name);
-    if (entry.name === ".DS_Store") {
-      violations.push(
-        `${path.relative(ROOT, absolute).replaceAll(path.sep, "/")}: forbidden generated artifact`,
-      );
-    } else if (entry.isDirectory()) {
-      checkSourceArtifacts(absolute);
-    }
-  }
+for (const file of artifacts) {
+  violations.push(`${path.relative(ROOT, file)}: forbidden generated artifact`);
 }
 
-checkSourceArtifacts(SRC);
-
 for (const file of files) {
+  const relativeFile = path.relative(ROOT, file).replaceAll(path.sep, "/");
+  const route = /\/route\.[cm]?tsx?$/.test(relativeFile);
   const sourceLayer = layer(file);
   const sourceFeature = feature(file);
   if (sourceFeature && !featureGraph.has(sourceFeature)) {
     featureGraph.set(sourceFeature, new Set());
+    if (!FEATURE_DEPENDENCIES.has(sourceFeature)) violations.push(`unregistered feature: ${sourceFeature}`);
   }
-  for (const specifier of imports(file)) {
-    const relativeFile = path.relative(ROOT, file).replaceAll(path.sep, "/");
-    if (relativeFile.endsWith("/route.ts") &&
-        !ROUTE_INFRASTRUCTURE_ALLOWLIST.has(relativeFile) &&
-        /^(?:node:)?(?:fs(?:\/promises)?|child_process|sqlite)$|^(?:pg|nodemailer)$/.test(specifier)) {
+  for (const specifier of extractModuleSpecifiers(file, ROOT)) {
+    const moduleName = specifier.replace(/^node:/, "");
+    if (route && (
+      /^(?:child_process|sqlite|pg|nodemailer)(?:\/|$)/.test(moduleName) ||
+      (/^fs(?:\/|$)/.test(moduleName) && relativeFile !== HEALTH_ROUTE && relativeFile !== FILE_ROUTE)
+    )) {
       violations.push(`${relativeFile}: Route Handler must call a feature use case instead of ${specifier}`);
     }
     const target = absoluteModule(specifier, file);
@@ -97,15 +78,17 @@ for (const file of files) {
         ["app", "features", "shared"].includes(targetLayer)) ||
       (sourceLayer === "shared" &&
         ["app", "features", "infrastructure"].includes(targetLayer)) ||
-      (sourceLayer === "features" && targetLayer === "app")
+      (sourceLayer === "features" && targetLayer === "app") ||
+      (sourceFeature === "identity" && targetLayer === "infrastructure")
     ) {
       violations.push(`${relativeFile}: forbidden ${sourceLayer} -> ${targetLayer} import (${specifier})`);
     }
 
     if (
-      relativeFile.endsWith("/route.ts") &&
-      !ROUTE_INFRASTRUCTURE_ALLOWLIST.has(relativeFile) &&
-      (/^infrastructure\/database\/client(?:\.[cm]?tsx?)?$/.test(relativeTarget) ||
+      route &&
+      ((relativeTarget.startsWith("infrastructure/database/") &&
+        !/^infrastructure\/database\/rate-limit(?:\.[cm]?tsx?)?$/.test(relativeTarget) &&
+        !(relativeFile === HEALTH_ROUTE && /^infrastructure\/database\/client(?:\.[cm]?tsx?)?$/.test(relativeTarget))) ||
         relativeTarget.startsWith("infrastructure/email/"))
     ) {
       violations.push(
@@ -114,6 +97,9 @@ for (const file of files) {
     }
 
     if (sourceFeature && targetFeature && sourceFeature !== targetFeature) {
+      if (!FEATURE_DEPENDENCIES.get(sourceFeature)?.includes(targetFeature)) {
+        violations.push(`${relativeFile}: forbidden feature dependency ${sourceFeature} -> ${targetFeature}`);
+      }
       featureGraph.get(sourceFeature).add(targetFeature);
     }
   }

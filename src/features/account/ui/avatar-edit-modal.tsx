@@ -9,9 +9,8 @@ import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
   ACCEPTED_AVATAR_TYPES,
   AVATAR_MAX_SOURCE_BYTES,
-  AVATAR_OUTPUT_SIZE,
 } from "@/features/account/profile-display";
-import { renderCroppedAvatarJpeg } from "./avatar-crop-utils";
+import { saveAvatar, removeAvatar } from "../profile-client";
 
 // 两阶段现代化头像弹窗（参考 velin AvatarDialog）：
 // 阶段 1 展示当前大圆头像与快捷选图/移除；阶段 2 提供 1:1 圆形拖拽与缩放裁剪。
@@ -98,38 +97,16 @@ export function AvatarEditModal({
     if (busy || !imageFile || !area) return;
     setBusy(true);
     setError("");
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 30_000);
     try {
-      const bytes = await renderCroppedAvatarJpeg(
-        imageFile,
-        area,
-        AVATAR_OUTPUT_SIZE,
-      );
-      const response = await fetch("/api/account/avatar", {
-        method: "POST",
-        headers: { "Content-Type": "image/jpeg" },
-        body: bytes,
-        signal: controller.signal,
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { image?: string; error?: string }
-        | null;
-      if (!response.ok || !data?.image) {
-        setError(data?.error ?? "头像上传失败，请稍后重试");
+      const result = await saveAvatar(imageFile, area);
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
-      onUpdated(data.image);
+      onUpdated(result.image);
       resetDraft();
       onClose();
-    } catch (err) {
-      setError(
-        err instanceof DOMException && err.name === "AbortError"
-          ? "上传超时，请检查网络后重试"
-          : "头像上传失败，请检查网络后重试",
-      );
     } finally {
-      window.clearTimeout(timer);
       setBusy(false);
     }
   }
@@ -139,19 +116,14 @@ export function AvatarEditModal({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/account/avatar", { method: "DELETE" });
-      const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; error?: string }
-        | null;
-      if (!response.ok) {
-        setError(data?.error ?? "移除头像失败，请稍后重试");
+      const result = await removeAvatar();
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
       onUpdated(null);
       resetDraft();
       onClose();
-    } catch {
-      setError("网络异常，移除头像失败");
     } finally {
       setBusy(false);
     }
@@ -296,7 +268,7 @@ export function AvatarEditModal({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept={ACCEPTED_AVATAR_TYPES.join(",")}
         tabIndex={-1}
         aria-hidden="true"
         onChange={handleFileChange}

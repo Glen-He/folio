@@ -1,9 +1,8 @@
-import { db } from "@/infrastructure/database/client";
+import { withSessionLocks } from "@/infrastructure/database/client";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import { logger } from "@/infrastructure/logging/logger";
 import { AUTH_PROOF_HEADER, internalAuthProof } from "@/infrastructure/security/internal-auth-proof";
 import {
-  authSetCookies,
   internalAuthBaseUrl,
   internalAuthHeaders,
 } from "@/infrastructure/auth/internal-auth-request";
@@ -31,10 +30,8 @@ export async function registerAccount(input: {
   const rate = await consumeSharedRateLimit("register", input.clientIp, 10, 10 * 60);
   if (!rate.allowed) throw new RegistrationError("REGISTRATION_RATE_LIMIT");
 
-  const client = await db.connect();
   const lockKey = `registration:${input.email.toLowerCase()}`;
-  try {
-    await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [lockKey]);
+  return withSessionLocks([lockKey], async (client) => {
     // 注册关闭时对所有邮箱返回同一结果；邀请码是否真实存在延后到
     // OTP 验证通过后再校验，避免未认证请求在查账号前探测邀请码。
     const policy = await getRegistrationPolicy(client);
@@ -85,10 +82,11 @@ export async function registerAccount(input: {
       );
       createdUserId = created.rows[0]?.id;
     }
-    const setCookies = authSetCookies(otpResponse.headers);
+    const setCookies = otpResponse.headers.getSetCookie();
+    const sessionName = (await auth.$context).authCookies.sessionToken.name;
     const sessionCookie = setCookies
       .map((cookie) => cookie.split(";")[0])
-      .find((cookie) => cookie.includes("session_token"));
+      .find((cookie) => cookie.startsWith(`${sessionName}=`));
     const sessionToken = otpData?.token ?? null;
 
     const compensate = async () => {
@@ -155,10 +153,5 @@ export async function registerAccount(input: {
       }
     }
     return { setCookies };
-  } finally {
-    await client
-      .query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [lockKey])
-      .catch(() => {});
-    client.release();
-  }
+  });
 }

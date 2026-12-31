@@ -1,7 +1,7 @@
 // 分享面板域错误契约：业务层只抛 code 与强类型 params，HTTP 状态和中文
 // 文案由 Route Handler 的 shareBoardErrorResponse() 统一解析。
 
-export type ShareBoardErrorParamsByCode = {
+type ShareBoardErrorParamsByCode = {
   BOARD_LIMIT_REACHED: { max: number };
   BOARD_REPORT_NOT_FOUND: undefined;
   BOARD_NOT_FOUND: undefined;
@@ -14,8 +14,8 @@ export type ShareBoardErrorParamsByCode = {
   BOARD_NO_CHANGES: undefined;
 };
 
-export type ShareBoardErrorCode = keyof ShareBoardErrorParamsByCode;
-export type ShareBoardErrorParams<C extends ShareBoardErrorCode> =
+type ShareBoardErrorCode = keyof ShareBoardErrorParamsByCode;
+type ShareBoardErrorParams<C extends ShareBoardErrorCode> =
   ShareBoardErrorParamsByCode[C];
 type ShareBoardErrorArgs<C extends ShareBoardErrorCode> =
   ShareBoardErrorParams<C> extends undefined

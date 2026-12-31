@@ -1,6 +1,6 @@
 import { toChineseError } from "./auth-errors";
 
-export type RegistrationErrorParamsByCode = {
+type RegistrationErrorParamsByCode = {
   REGISTRATION_CLOSED: undefined;
   INVITE_REQUIRED: undefined;
   INVITE_INVALID: undefined;
@@ -11,8 +11,8 @@ export type RegistrationErrorParamsByCode = {
   AUTH_REGISTRATION_REJECTED: { authCode: string | null };
 };
 
-export type RegistrationErrorCode = keyof RegistrationErrorParamsByCode;
-export type RegistrationErrorParams<C extends RegistrationErrorCode> =
+type RegistrationErrorCode = keyof RegistrationErrorParamsByCode;
+type RegistrationErrorParams<C extends RegistrationErrorCode> =
   RegistrationErrorParamsByCode[C];
 type RegistrationErrorArgs<C extends RegistrationErrorCode> =
   RegistrationErrorParams<C> extends undefined

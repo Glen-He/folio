@@ -12,12 +12,15 @@ import {
   DragDropProvider,
   type DragEndEvent,
   type DragStartEvent,
+  useDragOperation,
   useDroppable,
 } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useSyncExternalStore,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -26,12 +29,10 @@ import {
 import { toast } from "sonner";
 import { EmptyState } from "@/features/report-management/board/empty-state";
 import {
-  applyReportOrder,
   moveReportToDateIndex,
   reportDate,
   reportOrderItems,
   sameReportOrder,
-  type ReportOrderItem,
 } from "@/features/report-management/board/report-drag-layout";
 import { ReportTouchSensor } from "@/features/report-management/board/report-touch-sensor";
 import type { ReportCardView as Report } from "@/features/reports/data/report-cards";
@@ -98,18 +99,21 @@ function groupReports(items: Report[]): MonthGroup[] {
   return [...months.values()];
 }
 
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+const MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setReduced(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
+function subscribeMotion(notify: () => void) {
+  const media = window.matchMedia(MOTION_QUERY);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
 
-  return reduced;
+// 拖拽结束事件先于落位动画。等引擎归还节点后，React 才能提交新的列表顺序。
+function DropCompletion({ onComplete }: { onComplete: () => void }) {
+  const { source } = useDragOperation();
+  useLayoutEffect(() => {
+    if (!source) onComplete();
+  }, [source, onComplete]);
+  return null;
 }
 
 function SortableReportCard({
@@ -211,26 +215,6 @@ function ReportDayBoundary({
   );
 }
 
-function orderFromResponse(value: unknown): ReportOrderItem[] | null {
-  if (!Array.isArray(value)) return null;
-  const items: ReportOrderItem[] = [];
-  for (const entry of value) {
-    if (
-      !entry ||
-      typeof entry !== "object" ||
-      typeof (entry as Record<string, unknown>).slug !== "string" ||
-      typeof (entry as Record<string, unknown>).date !== "string"
-    ) {
-      return null;
-    }
-    items.push({
-      slug: (entry as { slug: string }).slug,
-      date: (entry as { date: string }).date,
-    });
-  }
-  return items;
-}
-
 export function SortableReportList({
   reports,
   filtered,
@@ -247,12 +231,15 @@ export function SortableReportList({
   const [suppressedHover, setSuppressedHover] = useState<SuppressedHover>(null);
   const committedRef = useRef(reports);
   const serverItemsRef = useRef(reports);
-  const dragSnapshotRef = useRef<Report[] | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<Report[] | null>(null);
   const pendingSaveRef = useRef<Report[] | null>(null);
   const savingRef = useRef(false);
-  const suppressClickUntilRef = useRef(0);
-  const commitFrameRef = useRef<number | null>(null);
-  const reducedMotion = useReducedMotion();
+  const draggedRef = useRef(false);
+  const reducedMotion = useSyncExternalStore(
+    subscribeMotion,
+    () => window.matchMedia(MOTION_QUERY).matches,
+    () => false,
+  );
 
   useEffect(() => {
     try {
@@ -262,14 +249,6 @@ export function SortableReportList({
     } catch {
       // sessionStorage 不可用时不影响项目列表渲染。
     }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (commitFrameRef.current !== null) {
-        cancelAnimationFrame(commitFrameRef.current);
-      }
-    };
   }, []);
 
   const canDrag = !filtered;
@@ -285,18 +264,9 @@ export function SortableReportList({
             PointerSensor.defaults.preventActivation?.(event, source) ?? false
           );
         },
-        activationConstraints(event) {
-          return event.pointerType === "touch"
-            ? [
-                new PointerActivationConstraints.Delay({
-                  value: 200,
-                  tolerance: 6,
-                }),
-              ]
-            : [new PointerActivationConstraints.Distance({ value: 7 })];
-        },
+        activationConstraints: [new PointerActivationConstraints.Distance({ value: 7 })],
       }),
-      ReportTouchSensor.configure({ delay: 250, tolerance: 8 }),
+      ReportTouchSensor.configure({}),
       KeyboardSensor.configure({
         keyboardCodes: {
           start: ["Space"],
@@ -351,6 +321,7 @@ export function SortableReportList({
         try {
           const response = await fetch("/api/reports/reorder", {
             method: "POST",
+            signal: AbortSignal.timeout(30_000),
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               baseItems: reportOrderItems(base),
@@ -358,19 +329,7 @@ export function SortableReportList({
             }),
           });
           const data = await response.json().catch(() => null);
-          if (!response.ok) {
-            const canonicalOrder = orderFromResponse(data?.items);
-            const canonical = canonicalOrder
-              ? applyReportOrder(committedRef.current, canonicalOrder)
-              : null;
-            if (canonical) {
-              pendingSaveRef.current = null;
-              serverItemsRef.current = canonical;
-              committedRef.current = canonical;
-              setCommittedItems(canonical);
-            }
-            throw new Error("reorder request rejected");
-          }
+          if (!response.ok || data?.ok !== true) throw new Error("reorder request rejected");
           serverItemsRef.current = target;
         } catch {
           pendingSaveRef.current = null;
@@ -396,18 +355,14 @@ export function SortableReportList({
   function handleDragStart(event: DragStartEvent) {
     const source = event.operation.source;
     if (!source) return;
-    if (commitFrameRef.current !== null) {
-      cancelAnimationFrame(commitFrameRef.current);
-      commitFrameRef.current = null;
-    }
     setSuppressedHover(null);
-    dragSnapshotRef.current = committedRef.current;
+    draggedRef.current = true;
     setActiveSlug(String(source.id));
   }
 
   function handleDragEnd(event: DragEndEvent) {
     const source = event.operation.source;
-    const snapshot = dragSnapshotRef.current;
+    const snapshot = committedRef.current;
     const releasePoint =
       !event.canceled && source ? mouseReleasePoint(event) : null;
     setSuppressedHover(
@@ -415,35 +370,18 @@ export function SortableReportList({
         ? { slug: String(source.id), ...releasePoint }
         : null,
     );
-    suppressClickUntilRef.current = performance.now() + 500;
-    if (!source || !snapshot || !isSortable(source)) {
-      dragSnapshotRef.current = null;
-      setActiveSlug(null);
-      return;
-    }
-
-    const next = event.canceled
+    setPendingDrop(event.canceled || !source || !isSortable(source)
       ? snapshot
-      : moveReportToDateIndex(
-          snapshot,
-          String(source.id),
-          String(source.group),
-          source.index,
-        );
-    const waitForDomOwnership = () => {
-      if (source.status !== "idle") {
-        commitFrameRef.current = requestAnimationFrame(waitForDomOwnership);
-        return;
-      }
-      commitFrameRef.current = null;
-      dragSnapshotRef.current = null;
-      setActiveSlug(null);
-      if (event.canceled || sameReportOrder(snapshot, next)) return;
-      committedRef.current = next;
-      setCommittedItems(next);
-      queueSave(next);
-    };
-    commitFrameRef.current = requestAnimationFrame(waitForDomOwnership);
+      : moveReportToDateIndex(snapshot, String(source.id), String(source.group), source.index));
+  }
+
+  function completeDrop() {
+    setPendingDrop(null);
+    setActiveSlug(null);
+    if (!pendingDrop || sameReportOrder(committedRef.current, pendingDrop)) return;
+    committedRef.current = pendingDrop;
+    setCommittedItems(pendingDrop);
+    queueSave(pendingDrop);
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -497,10 +435,13 @@ export function SortableReportList({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
+        {pendingDrop && <DropCompletion onComplete={completeDrop} />}
         <div
+          onPointerDownCapture={() => { draggedRef.current = false; }}
           onPointerMoveCapture={handlePointerMove}
           onClickCapture={(event) => {
-            if (performance.now() < suppressClickUntilRef.current) {
+            // 仅吞掉本次拖拽派生的点击，后续按下及键盘操作立即有效。
+            if (draggedRef.current && event.detail > 0) {
               event.preventDefault();
               event.stopPropagation();
             }

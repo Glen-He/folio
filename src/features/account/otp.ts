@@ -1,3 +1,4 @@
+import { withTransaction } from "@/infrastructure/database/transaction";
 import {
   createHmac,
   randomInt,
@@ -5,7 +6,6 @@ import {
   timingSafeEqual,
 } from "crypto";
 import { serverEnv } from "@/infrastructure/environment/server";
-import { db } from "@/infrastructure/database/client";
 import { isOtpCode, OTP_CODE_LENGTH, OTP_TTL_SECONDS } from "@/features/auth/otp-code";
 import { AccountVerificationError } from "./account-verification-errors";
 
@@ -37,9 +37,7 @@ export async function generateAndStoreOtp(opts: {
   );
   const expiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
   const email = opts.email.toLowerCase().trim();
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  await withTransaction(async (client) => {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
       [`otp-code:${email}:${opts.purpose}`],
@@ -53,17 +51,11 @@ export async function generateAndStoreOtp(opts: {
        VALUES ($1, $2, $3, $4, $5)`,
       [randomUUID(), email, opts.purpose, hashOtp(email, opts.purpose, code), expiresAt],
     );
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
   return code;
 }
 
-export type OtpVerifyResult =
+type OtpVerifyResult =
   | { ok: true; remaining: 3 }
   | { ok: false; error: AccountVerificationError; remaining: number };
 
@@ -81,9 +73,7 @@ export async function verifyStoredOtp(opts: {
     };
   }
   const email = opts.email.toLowerCase().trim();
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     const r = await client.query<{
       id: string;
       code_hash: string;
@@ -99,12 +89,10 @@ export async function verifyStoredOtp(opts: {
     const row = r.rows[0];
 
     if (!row) {
-      await client.query("COMMIT");
       return { ok: false, error: new AccountVerificationError("OTP_REQUIRED"), remaining: 0 };
     }
     if (row.expires_at.getTime() < Date.now() || row.attempts >= OTP_MAX_ATTEMPTS) {
       await client.query(`DELETE FROM otp_codes WHERE id = $1`, [row.id]);
-      await client.query("COMMIT");
       return { ok: false, error: new AccountVerificationError("OTP_EXPIRED"), remaining: 0 };
     }
     const got = Buffer.from(hashOtp(email, opts.purpose, opts.code), "hex");
@@ -115,14 +103,12 @@ export async function verifyStoredOtp(opts: {
       const attempts = row.attempts + 1;
       if (attempts >= OTP_MAX_ATTEMPTS) {
         await client.query(`DELETE FROM otp_codes WHERE id = $1`, [row.id]);
-        await client.query("COMMIT");
         return { ok: false, error: new AccountVerificationError("OTP_EXPIRED"), remaining: 0 };
       }
       await client.query(`UPDATE otp_codes SET attempts = $1 WHERE id = $2`, [
         attempts,
         row.id,
       ]);
-      await client.query("COMMIT");
       return {
         ok: false,
         error: new AccountVerificationError("OTP_INCORRECT", { remaining: OTP_MAX_ATTEMPTS - attempts }),
@@ -130,12 +116,6 @@ export async function verifyStoredOtp(opts: {
       };
     }
     await client.query(`UPDATE otp_codes SET consumed = TRUE WHERE id = $1`, [row.id]);
-    await client.query("COMMIT");
     return { ok: true, remaining: OTP_MAX_ATTEMPTS };
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }

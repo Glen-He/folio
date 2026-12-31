@@ -13,7 +13,7 @@ import { IconExternalLink } from "@/shared/ui/icons";
 import { ShareManagementEmptyState } from "@/features/sharing/share-management-empty-state";
 import { ShareRowActions } from "@/features/sharing/share-row-actions";
 
-export type ManagedShareLink = {
+type ManagedShareLink = {
   id: string;
   token: string;
   note: string;

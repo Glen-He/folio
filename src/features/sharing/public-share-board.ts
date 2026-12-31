@@ -9,7 +9,7 @@ import type { ShareBoardItemView, BoardRow } from "./share-board";
 // ── 分享面板（公开端）：匿名访客的面板读取、解锁凭证与浏览计数 ──
 // 属主管理流程在 share-board.ts。
 
-export type PublicShareBoard = {
+type PublicShareBoard = {
   id: string;
   ownerId: string;
   token: string;
@@ -22,7 +22,7 @@ export type PublicShareBoard = {
   itemReportIds: Record<string, string>;
 };
 
-export type PublicBoardReport = {
+type PublicBoardReport = {
   membershipAccessId: string;
   boardId: string;
   boardOwnerId: string;

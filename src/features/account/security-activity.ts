@@ -1,8 +1,8 @@
 import { db } from "@/infrastructure/database/client";
 
-export type SecurityEventTone = "neutral" | "accent" | "danger";
+type SecurityEventTone = "neutral" | "accent" | "danger";
 
-export type SecurityActivityItem = {
+type SecurityActivityItem = {
   id: string;
   action: string;
   label: string;

@@ -1,5 +1,7 @@
 // 个人资料（昵称与头像）前后端共用纯规则模块：无 Node / DB 依赖。
 
+import { resolveCustomDisplayName } from "@/features/identity/display-name";
+
 export const MAX_DISPLAY_NAME_LENGTH = 32;
 export const AVATAR_MAX_SOURCE_BYTES = 8 * 1024 * 1024;
 export const AVATAR_MAX_UPLOAD_BYTES = 512 * 1024;
@@ -10,10 +12,6 @@ export const ACCEPTED_AVATAR_TYPES = [
   "image/jpeg",
   "image/webp",
 ] as const;
-
-// 服务端早期建号自动生成的占位名称（user_<uuid>），前端视作未设置昵称。
-const AUTO_GENERATED_NAME_PATTERN =
-  /^user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const AUTH_USER_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const OWNED_AVATAR_PATH_PATTERN = /^\/api\/account\/avatar\/[A-Za-z0-9_-]{16,64}$/;
@@ -31,32 +29,22 @@ export function isValidAuthUserId(userId: string): boolean {
   return AUTH_USER_ID_PATTERN.test(userId);
 }
 
-/** 识别历史占位名称；已设真实昵称则返回去除首尾空白后的值，否则返回 null。 */
-export function resolveCustomDisplayName(
-  name: string | null | undefined,
-): string | null {
-  if (!name) return null;
-  const trimmed = name.trim();
-  if (!trimmed || AUTO_GENERATED_NAME_PATTERN.test(trimmed)) return null;
-  return trimmed;
-}
-
 /** 校验并清洗用户提交的昵称（1–32 个可见字素，禁止控制字符）。 */
 export function validateDisplayName(raw: string):
   | { ok: true; value: string; count: number }
-  | { ok: false; error: string; count: number } {
+  | { ok: false; code: "NAME_EMPTY" | "NAME_CONTROL" | "NAME_LONG"; count: number } {
   const value = raw.trim();
   const count = countDisplayNameChars(value);
   if (count === 0) {
-    return { ok: false, error: "请输入昵称", count: 0 };
+    return { ok: false, code: "NAME_EMPTY", count: 0 };
   }
   if (CONTROL_CHARS_PATTERN.test(value)) {
-    return { ok: false, error: "昵称不能包含换行或控制字符", count };
+    return { ok: false, code: "NAME_CONTROL", count };
   }
   if (count > MAX_DISPLAY_NAME_LENGTH) {
     return {
       ok: false,
-      error: `昵称最多 ${MAX_DISPLAY_NAME_LENGTH} 个字符`,
+      code: "NAME_LONG",
       count,
     };
   }

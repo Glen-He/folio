@@ -1,5 +1,5 @@
-import { withSchemaInitializationLock } from "@/infrastructure/database/schema-initialization";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { initializeSchema } from "@/infrastructure/database/migrations";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { promises as fs } from "node:fs";
 
 describe("PostgreSQL security invariants", () => {
@@ -12,24 +12,13 @@ describe("PostgreSQL security invariants", () => {
     if (!process.env.REPORTS_DATA_DIR) {
       throw new Error("DB integration tests require an isolated REPORTS_DATA_DIR");
     }
-    const [
-      { auth },
-      { db },
-      { ensureSchemaVersioned },
-      { ensureBetterAuthSchemaCompatible },
-    ] = await Promise.all([
+    const [{ auth }, { db }] = await Promise.all([
       import("@/features/auth/auth"),
       import("@/infrastructure/database/client"),
-      import("@/infrastructure/database/migrations"),
-      import("@/infrastructure/auth/better-auth-migration"),
     ]);
     database = db;
     context = await auth.$context;
-    await withSchemaInitializationLock(async () => {
-      await ensureBetterAuthSchemaCompatible();
-      await context.runMigrations();
-      await ensureSchemaVersioned();
-    });
+    await initializeSchema(() => context.runMigrations());
     const user = await context.internalAdapter.createUser(
       {
         name: "Integration Test",
@@ -237,20 +226,21 @@ describe("PostgreSQL security invariants", () => {
     if (!inviteCode) {
       throw new Error("test invite could not be decrypted");
     }
-    const firstClient = await database.connect();
-    const secondClient = await database.connect();
+    // 固定两个独立会话，避免并发测试依赖应用池大小，也不占用后续断言的连接。
+    const { Pool } = await import("pg");
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 2 });
+    async function redeem(id: string, code: string) {
+      const client = await pool.connect();
+      try {
+        return await redeemRegistrationInvite({ client, code, userId: id });
+      } finally {
+        client.release();
+      }
+    }
     try {
       const results = await Promise.all([
-        redeemRegistrationInvite({
-          client: firstClient,
-          code: inviteCode,
-          userId,
-        }),
-        redeemRegistrationInvite({
-          client: secondClient,
-          code: inviteCode.toLowerCase(),
-          userId: secondUser.id,
-        }),
+        redeem(userId, inviteCode),
+        redeem(secondUser.id, inviteCode.toLowerCase()),
       ]);
       expect(results.filter(Boolean)).toHaveLength(2);
       const state = await database.query<{ use_count: number; redemptions: string }>(
@@ -264,8 +254,7 @@ describe("PostgreSQL security invariants", () => {
       );
       expect(state.rows[0]).toEqual({ use_count: 2, redemptions: "2" });
     } finally {
-      firstClient.release();
-      secondClient.release();
+      await pool.end();
       await database.query(
         `DELETE FROM registration_invite_redemptions WHERE invite_id = $1`,
         [created.invite.id],
@@ -315,41 +304,34 @@ describe("PostgreSQL security invariants", () => {
     }
   });
 
-  it("升级旧认证表时移除 issuer 及其索引并保留账号", async () => {
-    const { ensureBetterAuthSchemaCompatible } = await import("@/infrastructure/auth/better-auth-migration");
-    const accountId = crypto.randomUUID();
-    await withSchemaInitializationLock(async () => {
-      try {
-        await database.query(`ALTER TABLE account ADD COLUMN issuer TEXT NOT NULL DEFAULT 'local:credential'`);
-        await database.query(`CREATE UNIQUE INDEX "account_issuer_accountId_uidx" ON account (issuer, "accountId")`);
-        await database.query(
-          `INSERT INTO account (id, "accountId", "providerId", "userId", password, "updatedAt")
-           VALUES ($1, $2, 'credential', $2, 'legacy-hash', NOW())`,
-          [accountId, userId],
-        );
+  it("认证迁移失败后释放会话锁，重试不重复应用项目迁移", async () => {
+    const applied = () => database.query(
+      "SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version",
+    );
+    const before = await applied();
+    const failure = new Error("migration interrupted");
+    await expect(initializeSchema(async () => { throw failure; })).rejects.toBe(failure);
+    await initializeSchema(() => context.runMigrations());
+    expect((await applied()).rows).toEqual(before.rows);
+  });
 
-        await ensureBetterAuthSchemaCompatible();
-        await ensureBetterAuthSchemaCompatible();
-
-        const { rows } = await database.query(
-          `SELECT * FROM account WHERE id = $1`,
-          [accountId],
-        );
-        expect(rows[0]).toMatchObject({
-          accountId: userId,
-          providerId: "credential",
-          password: "legacy-hash",
-        });
-        expect(rows[0]).not.toHaveProperty("issuer");
-        const index = await database.query(
-          `SELECT to_regclass('"account_issuer_accountId_uidx"') AS name`,
-        );
-        expect(index.rows[0].name).toBeNull();
-      } finally {
-        await database.query(`ALTER TABLE account DROP COLUMN IF EXISTS issuer`);
-        await database.query(`DELETE FROM account WHERE id = $1`, [accountId]);
-      }
-    });
+  it("缺少历史校验和时拒绝启动，不用当前内容回填", async () => {
+    // 仅给迁移专用连接指定临时命名空间，完整测试库的迁移记录保持只读。
+    const schema = "history_" + crypto.randomUUID().replaceAll("-", "");
+    const url = new URL(process.env.TEST_DATABASE_URL!);
+    url.searchParams.set("options", "-c search_path=" + schema);
+    await database.query(`CREATE SCHEMA ${schema}`);
+    try {
+      await database.query(`CREATE TABLE ${schema}.schema_migrations AS
+        SELECT version, name, NULL::text AS checksum FROM schema_migrations WHERE version = 1`);
+      vi.stubEnv("DATABASE_URL", url.href);
+      await expect(initializeSchema(async () => {})).rejects.toThrow("applied migrations must stay immutable");
+      const result = await database.query(`SELECT checksum FROM ${schema}.schema_migrations`);
+      expect(result.rows).toEqual([{ checksum: null }]);
+    } finally {
+      vi.unstubAllEnvs();
+      await database.query(`DROP SCHEMA ${schema} CASCADE`);
+    }
   });
 
   it("修改密码与撤销其他设备会话作为同一事务完成", async () => {
@@ -582,6 +564,69 @@ describe("PostgreSQL security invariants", () => {
     expect((await consumeSharedRateLimit("integration", subject, 2, 60)).allowed).toBe(true);
     expect((await consumeSharedRateLimit("integration", subject, 2, 60)).allowed).toBe(true);
     expect((await consumeSharedRateLimit("integration", subject, 2, 60)).allowed).toBe(false);
+  });
+
+  it("后台回收跳过正在下载的旧版本，释放后可回收", async () => {
+    const { reportArtifactDir, newReportStorageKey, purgeOrphanedReportStorage } =
+      await import("@/features/reports/storage/report-storage");
+    const { acquireArtifactReadLease } = await import("@/features/reports/storage/artifact-leases");
+    const dir = reportArtifactDir(userId, newReportStorageKey());
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(dir + "/report.html", "reading");
+    await fs.utimes(dir, 1, 1);
+    const release = acquireArtifactReadLease(dir);
+    try {
+      await purgeOrphanedReportStorage();
+      expect(await fs.readFile(dir + "/report.html", "utf8")).toBe("reading");
+    } finally {
+      release();
+    }
+    await purgeOrphanedReportStorage();
+    await expect(fs.access(dir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("事务内吞掉 SQL 错误也不能把已回滚的写入报告为成功", async () => {
+    const { withTransaction } = await import("@/infrastructure/database/transaction");
+    const readName = async () => (await database.query<{ name: string }>(
+      'SELECT name FROM "user" WHERE id = $1', [userId],
+    )).rows[0].name;
+    const before = await readName();
+    await expect(withTransaction(async (client) => {
+      await client.query('UPDATE "user" SET name = $2 WHERE id = $1', [userId, "Uncommitted"]);
+      await expect(client.query("SELECT 1 / 0")).rejects.toMatchObject({ code: "22012" });
+      return true;
+    })).rejects.toThrow("unexpected transaction completion command");
+    expect(await readName()).toBe(before);
+  });
+
+  it("同一会话不能嵌套开启事务，拒绝嵌套后外层仍可使用原连接", async () => {
+    const { withTransaction } = await import("@/infrastructure/database/transaction");
+    await withTransaction(async (client) => {
+      const nested = vi.fn();
+      await expect(withTransaction(nested, client)).rejects.toThrow("requires an idle connection");
+      expect(nested).not.toHaveBeenCalled();
+      expect((await client.query("SELECT 1 AS n")).rows).toEqual([{ n: 1 }]);
+    });
+  });
+
+  it("业务失败和未完成事务都不会在池中遗留会话锁", async () => {
+    const { withSessionLocks } = await import("@/infrastructure/database/client");
+    const key = crypto.randomUUID();
+    const failure = new Error("interrupted");
+    await expect(withSessionLocks([key], async () => { throw failure; })).rejects.toBe(failure);
+    await expect(withSessionLocks([key], async (client) => {
+      await client.query("BEGIN");
+    })).rejects.toThrow("unfinished transaction");
+    // 独立会话验证锁已释放，避免同一连接重复获取锁造成假阳性。
+    const { Client } = await import("pg");
+    const probe = new Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await probe.connect();
+    try {
+      await probe.query("SET lock_timeout = '2s'");
+      await probe.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
+    } finally {
+      await probe.end();
+    }
   });
 
   it("启动回收能区分未提交和已提交的跨存储删除", async () => {

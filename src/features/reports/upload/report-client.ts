@@ -6,7 +6,7 @@
 import { networkFailureCopy, uploadErrorCopy } from "./upload-errors";
 import type { ProjectFormValues } from "./project-form";
 
-export type ReportSubmitResult =
+type ReportSubmitResult =
   { ok: true; slug: string } | { ok: false; message: string };
 
 /** 表单值与文件装配为 multipart 请求体；编辑不传文件时保留原报告。 */

@@ -1,12 +1,13 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { profileErrorCopy } from "../profile-errors";
+import { saveDisplayName } from "../profile-client";
 import { Modal } from "@/shared/ui/modal/modal";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
   MAX_DISPLAY_NAME_LENGTH,
-  countDisplayNameChars,
   validateDisplayName,
 } from "@/features/account/profile-display";
 
@@ -38,9 +39,10 @@ export function DisplayNameModal({
   }
 
   const trimmed = draft.trim();
-  const count = countDisplayNameChars(trimmed);
+  const check = validateDisplayName(draft);
+  const count = check.count;
   const dirty = trimmed !== baseline.trim();
-  const validation = trimmed ? validateDisplayName(draft) : null;
+  const validation = trimmed ? check : null;
   const canSave =
     !saving &&
     dirty &&
@@ -49,9 +51,8 @@ export function DisplayNameModal({
 
   async function handleSubmit() {
     if (saving) return;
-    const check = validateDisplayName(draft);
     if (!check.ok) {
-      setError(check.error);
+      setError(profileErrorCopy(check.code));
       return;
     }
     if (check.value === baseline.trim()) {
@@ -61,24 +62,14 @@ export function DisplayNameModal({
     setSaving(true);
     setError("");
     try {
-      const response = await fetch("/api/account/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: check.value }),
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { name?: string; error?: string }
-        | null;
-      if (!response.ok || !data?.name) {
-        setError(data?.error ?? "昵称保存失败，请重试");
+      const result = await saveDisplayName(check.value);
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
-      onSaved(data.name);
-      setDraft(data.name);
-      setError("");
+      onSaved(result.name);
+      setDraft(result.name);
       onClose();
-    } catch {
-      setError("网络异常，请重试");
     } finally {
       setSaving(false);
     }
@@ -152,7 +143,7 @@ export function DisplayNameModal({
             role={error || (validation && !validation.ok) ? "alert" : undefined}
             className="text-[var(--danger-text)]"
           >
-            {error || (validation && !validation.ok ? validation.error : "")}
+            {error || (validation && !validation.ok ? profileErrorCopy(validation.code) : "")}
           </span>
           <span
             className={`shrink-0 tabular-nums ${

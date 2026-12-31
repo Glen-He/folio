@@ -9,13 +9,13 @@ import {
   type UploadErrorCode,
 } from "@/features/reports/upload/upload-errors";
 
-export interface UnzipLimits {
+interface UnzipLimits {
   maxFiles: number;
   maxTotalBytes: number;
   maxDepth: number;
 }
 
-export interface UnzipResult {
+interface UnzipResult {
   fileCount: number;
   totalBytes: number;
 }

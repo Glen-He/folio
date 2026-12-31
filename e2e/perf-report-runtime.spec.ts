@@ -25,7 +25,7 @@ import {
 // 与改造前形态的对比数据以迁移前的历史实测记录为准（见
 // tmp/platform-url-migration.md）。
 
-test.skip(!process.env.PERF_RUN, "性能测量专用：PERF_RUN=1 触发");
+test.skip(process.env.PERF_RUN !== "1", "性能测量专用：PERF_RUN=1 触发");
 
 type PerfFixture = {
   slug: string;

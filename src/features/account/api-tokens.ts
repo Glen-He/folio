@@ -38,7 +38,7 @@ export type ApiTokenInfo = {
 };
 
 export type ApiTokenErrorCode = "GUEST_UNSUPPORTED" | "TOKEN_ALREADY_EXISTS";
-export type ApiTokenMutationResult =
+type ApiTokenMutationResult =
   | { token: ApiTokenInfo }
   | { errorCode: ApiTokenErrorCode };
 
@@ -160,7 +160,7 @@ export async function revokeCurrentApiToken(userId: string): Promise<boolean> {
   return rowCount === 1;
 }
 
-export type TokenAuthUser = { id: string; email: string };
+type TokenAuthUser = { id: string; email: string };
 
 /** 按 RFC 的大小写规则解析 Bearer scheme，同时严格限制本项目 PAT 格式。 */
 export function parseApiBearerToken(authHeader: string | null): string | null {

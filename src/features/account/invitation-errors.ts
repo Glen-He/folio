@@ -1,4 +1,4 @@
-export type AccountInvitationErrorCode =
+type AccountInvitationErrorCode =
   | "INVITATION_GUEST_UNSUPPORTED"
   | "INVITATION_ALREADY_EXISTS"
   | "INVITATION_MUTATION_RATE_LIMIT"

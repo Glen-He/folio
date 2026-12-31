@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 /** 沙箱内通过 SVG 节点绘制右下角的尺寸把手。 */
 export const resizeGripPath = "M5 19 19 5M13 19l6-6";
 
-export type IconProps = {
+type IconProps = {
   className?: string;
   strokeWidth?: number;
 };

@@ -10,7 +10,7 @@ import { authRequestPolicy } from "./auth-request-policy";
 import { transporter } from "@/infrastructure/email/client";
 import { recordOtpSent } from "./otp-rate-limit";
 import { isGuestEmail } from "./guest/guest-identity";
-import { createAuthDatabasePool } from "@/infrastructure/auth/auth-database";
+import { authDb } from "@/infrastructure/database/client";
 import { serverEnv } from "@/infrastructure/environment/server";
 import { OTP_CODE_LENGTH, OTP_TTL_SECONDS } from "./otp-code";
 
@@ -20,7 +20,7 @@ export const auth = betterAuth({
   // 不依赖请求头推断，避免反代场景下 origin/cookie 属性误判
   baseURL: serverEnv.BETTER_AUTH_URL,
 
-  database: createAuthDatabasePool(),
+  database: authDb,
 
   // 匿名游客签发限流：每次都会创建一次性账号 + 沙箱数据（5 张卡片 +
   // 磁盘目录），同 IP 10 分钟最多 5 次（沿用原 guest-login 路由的额度）

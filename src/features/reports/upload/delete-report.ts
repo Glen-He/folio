@@ -7,7 +7,7 @@ import {
 import { removeArtifactDirWhenIdle } from "../storage/artifact-leases";
 import { uploadFailure, type UploadFailure } from "@/features/reports/upload/upload-errors";
 
-export type DeleteReportResult = { ok: true; slug: string } | UploadFailure;
+type DeleteReportResult = { ok: true; slug: string } | UploadFailure;
 
 /** 先删数据库授权，再回收失去引用的物理字节 */
 export async function deleteReport(

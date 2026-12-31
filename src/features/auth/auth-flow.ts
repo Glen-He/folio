@@ -2,38 +2,14 @@ import { passwordPolicyError } from "@/features/auth/password-policy";
 import { isOtpCode } from "@/features/auth/otp-code";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
-export type AuthResult =
+type AuthResult =
   | { ok: true }
   | { ok: false; error: string; field?: "inviteCode" };
-export type GuestResult =
+type GuestResult =
   | { ok: true; ttlMinutes: number; expiresAt: string }
   | { ok: false; error: string };
 
 const AUTH_REQUEST_TIMEOUT_MS = 20_000;
-
-async function fetchWithTimeout(
-  input: RequestInfo | URL,
-  init: RequestInit,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(
-    () => controller.abort(),
-    AUTH_REQUEST_TIMEOUT_MS,
-  );
-  try {
-    return await fetch(input, { ...init, signal: controller.signal });
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-
-/**
- * 认证接口或 Server Action 确认成功并写入 Cookie 后，统一做一次整页导航。
- * 目标页通过新的文档请求读取会话，不依赖客户端路由缓存。
- */
-export async function navigateAfterAuth(path: string): Promise<void> {
-  window.location.assign(path);
-}
 
 /* ────────────────────────────────────────────────────────────
  * 认证流程（UI 只调这些函数，不感知协议细节）
@@ -52,15 +28,16 @@ export async function sendSignUpOtp(
     return { ok: false, error: pwdError };
   }
   try {
-    const response = await fetchWithTimeout("/api/auth/register/send-otp", {
+    const response = await fetch("/api/auth/register/send-otp", {
       method: "POST",
+      signal: AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, inviteCode }),
     });
     const data = (await response.json().catch(() => null)) as
-      | { error?: string; code?: string }
+      | { success?: boolean; error?: string; code?: string }
       | null;
-    if (response.ok) return { ok: true };
+    if (response.ok && data?.success === true) return { ok: true };
     return {
       ok: false,
       error: typeof data?.error === "string"
@@ -92,8 +69,9 @@ export async function registerWithOtp(
     return { ok: false, error: pwdError };
   }
   try {
-    const res = await fetchWithTimeout("/api/auth/register", {
+    const res = await fetch("/api/auth/register", {
       method: "POST",
+      signal: AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, otp, password, inviteCode }),
     });
@@ -121,8 +99,9 @@ export async function registerWithOtp(
  */
 export async function signInAsGuest(): Promise<GuestResult> {
   try {
-    const res = await fetchWithTimeout("/api/auth/guest-login", {
+    const res = await fetch("/api/auth/guest-login", {
       method: "POST",
+      signal: AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS),
       headers: { Accept: "application/json" },
     });
     const data = (await res.json().catch(() => null)) as
@@ -133,7 +112,8 @@ export async function signInAsGuest(): Promise<GuestResult> {
           error?: string;
         }
       | null;
-    if (!res.ok || !data?.ok || !data.expiresAt) {
+    if (!res.ok || data?.ok !== true || !data.expiresAt || !Number.isFinite(Date.parse(data.expiresAt)) ||
+        typeof data.ttlMinutes !== "number" || !Number.isSafeInteger(data.ttlMinutes) || data.ttlMinutes <= 0) {
       const raw = typeof data?.error === "string" ? data.error : "";
       return {
         ok: false,
@@ -142,14 +122,14 @@ export async function signInAsGuest(): Promise<GuestResult> {
     }
     return {
       ok: true,
-      ttlMinutes: Number(data.ttlMinutes) || 60,
+      ttlMinutes: data.ttlMinutes,
       expiresAt: data.expiresAt,
     };
   } catch (error) {
     return {
       ok: false,
       error:
-        error instanceof DOMException && error.name === "AbortError"
+        error instanceof DOMException && error.name === "TimeoutError"
           ? "游客登录超时，请重试"
           : "网络异常，请稍后重试",
     };

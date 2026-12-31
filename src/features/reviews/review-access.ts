@@ -8,10 +8,9 @@ import {
   isSecurityRateLimited,
   recordSecurityFailure,
 } from "@/infrastructure/database/rate-limit";
+import { resolveCustomDisplayName } from "@/features/identity/display-name";
 import { getOptionalSession } from "@/features/session/session";
 import {
-  generateSharePasscode,
-  hashSharePassword,
   isValidSharePasscode,
   verifySharePassword,
 } from "@/features/sharing/report-share";
@@ -28,18 +27,15 @@ import type { ReviewSourceKind } from "./review-types";
 // 3. 加密审阅记录额外校验 review_<code> HttpOnly Cookie（作者登录态恒免密）。
 
 const ACCESS_TTL_SEC = 12 * 60 * 60; // 12h：覆盖长会议与跨半日连续审阅
-const AUTO_GENERATED_NAME_RE =
-  /^user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const ACCESS_VERSION = "rv3";
 const REVIEW_CODE_RE = /^[a-z0-9]{8}$/;
 
-export type ReviewAccessSource =
+type ReviewAccessSource =
   | { kind: "owner"; userId: string }
   | { kind: "share"; id: string; epoch: number; preview?: boolean }
   | { kind: "board"; id: string; epoch: number };
 
-export type ReviewAccessGrant = {
+type ReviewAccessGrant = {
   reportId: string;
   revisionId: string;
   source: ReviewAccessSource;
@@ -230,12 +226,10 @@ export async function authorizeReviewAccess(
   const isOwner =
     Boolean(session && session.user.id === row.user_id) &&
     !(grant.source.kind === "share" && grant.source.preview);
-  const rawName = row.owner_name?.trim();
+  const rawName = resolveCustomDisplayName(row.owner_name);
   const emailPrefix = row.owner_email.split("@")[0]?.trim();
   const ownerDisplayName =
-    rawName &&
-    rawName !== row.owner_email &&
-    !AUTO_GENERATED_NAME_RE.test(rawName)
+    rawName && rawName !== row.owner_email
       ? rawName.slice(0, 40)
       : (emailPrefix || "作者").slice(0, 40);
 
@@ -286,14 +280,6 @@ export function normalizeReviewPasscode(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const upper = value.trim().toUpperCase();
   return isValidSharePasscode(upper) ? upper : null;
-}
-
-export function generateReviewPasscode(): string {
-  return generateSharePasscode();
-}
-
-export async function hashReviewPasscode(passcode: string): Promise<string> {
-  return hashSharePassword(passcode);
 }
 
 const UNLOCK_MAX_FAILURES = 5;

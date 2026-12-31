@@ -3,7 +3,7 @@
 import { forwardRef } from "react";
 import { OtpCodeInput } from "@/features/auth/otp-code-input";
 
-export type OtpSendFieldProps = {
+type OtpSendFieldProps = {
   value: string;
   onValueChange: (value: string) => void;
   onComplete?: (value: string) => void;

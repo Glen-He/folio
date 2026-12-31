@@ -1,9 +1,11 @@
+import type { ReportOrderItem } from "./report-order";
+import { Rollback, withTransaction } from "@/infrastructure/database/transaction";
 import { db, withStorageLocks } from "@/infrastructure/database/client";
 import { MAX_USER_TOTAL_BYTES } from "@/features/reports/storage/storage-limits";
 
 import type { DisplayMode } from "@/features/reports/display-mode";
 
-export type UserStorageSummary = {
+type UserStorageSummary = {
   reportCount: number;
   usedBytes: number;
   maxBytes: number;
@@ -71,8 +73,9 @@ export async function listProjectReports(userId: string, tag: string) {
   return result.rows;
 }
 
-export type ReportOrderItem = { slug: string; date: string };
-export type ReorderReportsResult = "updated" | "stale" | "mismatch";
+type ReorderReportsResult =
+  | { status: "updated" | "mismatch" }
+  | { status: "stale"; items: ReportOrderItem[] };
 
 // 持久化完整展示顺序；baseItems 用于拒绝其他标签页产生的过期写入。
 export async function reorderReports(
@@ -80,9 +83,8 @@ export async function reorderReports(
   items: ReportOrderItem[],
   baseItems: ReportOrderItem[],
 ): Promise<ReorderReportsResult> {
-  return withStorageLocks(userId, async (client) => {
-    await client.query("BEGIN");
-    try {
+  return withStorageLocks(userId, (session) =>
+    withTransaction<ReorderReportsResult>(async (client) => {
       const current = await client.query<ReportOrderItem>(
         `SELECT slug, date::text
          FROM reports
@@ -99,19 +101,16 @@ export async function reorderReports(
         new Set(order.map((item) => item.slug)).size === order.length &&
         order.every((item) => slugs.has(item.slug) && dates.has(item.date));
       if (!matches(items) || !matches(baseItems)) {
-        await client.query("ROLLBACK");
-        return "mismatch";
+        return new Rollback<ReorderReportsResult>({ status: "mismatch" });
       }
       const stale =
-        current.rows.length !== baseItems.length ||
         current.rows.some(
           (item, index) =>
             item.slug !== baseItems[index]?.slug ||
             item.date.slice(0, 10) !== baseItems[index]?.date,
         );
       if (stale) {
-        await client.query("ROLLBACK");
-        return "stale";
+        return new Rollback<ReorderReportsResult>({ status: "stale", items: current.rows });
       }
 
       const result = await client.query(
@@ -128,16 +127,10 @@ export async function reorderReports(
         ],
       );
       if (result.rowCount !== items.length) {
-        await client.query("ROLLBACK");
-        return "mismatch";
+        return new Rollback<ReorderReportsResult>({ status: "mismatch" });
       }
-      await client.query("COMMIT");
-      return "updated";
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    }
-  }, { global: false });
+      return { status: "updated" };
+    }, session), { global: false });
 }
 
 // 查某用户的单个报告（用于归属校验）

@@ -1,3 +1,4 @@
+import { Rollback, withTransaction } from "@/infrastructure/database/transaction";
 import { withStorageLocks } from "@/infrastructure/database/client";
 import {
   validateReportMeta,
@@ -5,7 +6,7 @@ import {
 } from "./validate-report-meta";
 import { uploadFailure, type UploadFailure } from "@/features/reports/upload/upload-errors";
 
-export type UpdateReportMetaResult = { ok: true; slug: string } | UploadFailure;
+type UpdateReportMetaResult = { ok: true; slug: string } | UploadFailure;
 
 /** 更新报告元信息（不含文件） */
 export async function updateReportMeta(
@@ -16,17 +17,15 @@ export async function updateReportMeta(
   const invalid = validateReportMeta(meta);
   if (invalid) return invalid;
   try {
-    return await withStorageLocks(userId, async (client): Promise<UpdateReportMetaResult> => {
-      await client.query("BEGIN");
-      try {
+    return await withStorageLocks(userId, (session) =>
+      withTransaction<UpdateReportMetaResult>(async (client) => {
         const current = await client.query<{ date: string; sort_order: number | null }>(
           `SELECT date, sort_order FROM reports
            WHERE user_id = $1 AND slug = $2 FOR UPDATE`,
           [userId, slug],
         );
         if (!current.rows[0]) {
-          await client.query("ROLLBACK");
-          return uploadFailure("REPORT_NOT_FOUND");
+          return new Rollback(uploadFailure("REPORT_NOT_FOUND"));
         }
         let sortOrder = current.rows[0].sort_order;
         if (meta.date !== current.rows[0].date) {
@@ -47,13 +46,8 @@ export async function updateReportMeta(
            WHERE user_id = $8 AND slug = $9`,
           [meta.title, meta.date, meta.tag, meta.tagColor, meta.description, meta.keywords, sortOrder, userId, slug, meta.displayMode ?? null],
         );
-        await client.query("COMMIT");
         return { ok: true, slug };
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw error;
-      }
-    }, { global: false });
+      }, session), { global: false });
   } catch {
     return uploadFailure("SAVE_FAILED");
   }

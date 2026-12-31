@@ -17,6 +17,13 @@
   transform: translate3d(-50%, 0, 0);
 }
 
+@starting-style {
+  .top-notice-host[data-mounted="true"] {
+    opacity: 0;
+    transform: translate3d(-50%, -12px, 0);
+  }
+}
+
 .top-notice-card,
 [data-sonner-toaster] [data-sonner-toast] {
   display: flex;

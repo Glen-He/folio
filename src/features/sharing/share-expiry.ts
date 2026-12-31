@@ -5,11 +5,11 @@
  */
 
 /** 允许的档位（天）：永久 / 1 / 7 / 30 / 90。 */
-export const SHARE_EXPIRY_DAYS = [0, 1, 7, 30, 90] as const;
+const SHARE_EXPIRY_DAYS = [0, 1, 7, 30, 90] as const;
 
 export type ShareExpiryDays = (typeof SHARE_EXPIRY_DAYS)[number];
 
-export type ShareExpiryOption = { value: ShareExpiryDays; label: string };
+type ShareExpiryOption = { value: ShareExpiryDays; label: string };
 
 /** 下拉选项：与 SelectMenu 的选项结构一致，两个弹窗直接复用。 */
 export const SHARE_EXPIRY_OPTIONS: ShareExpiryOption[] = SHARE_EXPIRY_DAYS.map(

@@ -1,7 +1,7 @@
+import { ProfileError, profileErrorResponse } from "@/features/account/profile-errors";
 import { getApiSession } from "@/features/session/api-session";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import {
-  AccountAvatarError,
   removeUserAvatar,
   saveUserAvatar,
 } from "@/features/account/manage-avatar";
@@ -61,20 +61,14 @@ export async function POST(request: Request) {
       declared <= 0 ||
       declared > AVATAR_MAX_UPLOAD_BYTES
     ) {
-      return Response.json(
-        { error: "头像须为 512 KB 以内的 JPEG 图片" },
-        { status: 400, headers: NO_STORE_HEADERS },
-      );
+      return profileErrorResponse("AVATAR_INVALID");
     }
   }
 
   const contentType = request.headers.get("content-type") ?? "";
   const bytes = await readBoundedBytes(request, AVATAR_MAX_UPLOAD_BYTES);
   if (!bytes) {
-    return Response.json(
-      { error: "头像须为 512 KB 以内的 JPEG 图片" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+    return profileErrorResponse("AVATAR_INVALID");
   }
 
   try {
@@ -87,12 +81,7 @@ export async function POST(request: Request) {
     });
     return Response.json(result, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    if (error instanceof AccountAvatarError) {
-      return Response.json(
-        { error: error.userMessage },
-        { status: error.status, headers: NO_STORE_HEADERS },
-      );
-    }
+    if (error instanceof ProfileError) return profileErrorResponse(error.code);
     throw error;
   }
 }
@@ -114,12 +103,7 @@ export async function DELETE(request: Request) {
     });
     return Response.json({ ok: true }, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    if (error instanceof AccountAvatarError) {
-      return Response.json(
-        { error: error.userMessage },
-        { status: error.status, headers: NO_STORE_HEADERS },
-      );
-    }
+    if (error instanceof ProfileError) return profileErrorResponse(error.code);
     throw error;
   }
 }

@@ -11,9 +11,10 @@ import { tryAcquireUploadLease } from "./upload-gate";
 import { uploadFailureResponse } from "@/features/reports/upload/upload-errors";
 
 describe("readUploadForm", () => {
-  async function fileRequest() {
+  async function fileRequest(title = "report", fields = 1) {
     const form = new FormData();
-    form.set("title", "report");
+    form.set("title", title);
+    for (let i = 1; i < fields; i++) form.set(`field-${i}`, "value");
     form.set("file", new Blob(["<html>report</html>"], { type: "text/html" }), "report.html");
     const encoded = new Request("http://local/upload", { method: "POST", body: form });
     const body = await encoded.arrayBuffer();
@@ -36,6 +37,21 @@ describe("readUploadForm", () => {
     await result.value.cleanup();
     expect(existsSync(staging)).toBe(false);
     expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("允许八个字段与一个文件，按 UTF-8 字节数拒绝超限字段", async () => {
+    const title = "中".repeat(2730) + "ab";
+    const result = await readUploadForm(await fileRequest(title, 8));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      try {
+        expect(result.value.form.get("title")).toBe(title);
+      } finally {
+        await result.value.cleanup();
+      }
+    }
+    expect(await readUploadForm(await fileRequest(title + "c"))).toMatchObject({ code: "FORM_FIELD_TOO_LONG" });
+    expect(await readUploadForm(await fileRequest(title, 9))).toMatchObject({ code: "FORM_FIELDS_LIMIT" });
   });
 
   it("文件租约繁忙时及时拒绝，不悬挂解析流", async () => {

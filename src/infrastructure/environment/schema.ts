@@ -9,15 +9,14 @@
  *   - "optional"   允许缺失（可带默认值）；一旦提供仍校验格式与长度
  */
 
-export type EnvKind =
+type EnvKind =
   | "secret" // 服务器密钥：绝不暴露给浏览器
   | "config" // 服务器配置：不敏感但仅限服务器
-  | "public" // 构建期注入浏览器的 NEXT_PUBLIC_* 变量
   | "storage" // 存储 / 容量 / 保留策略
   | "framework" // Next.js / 运行时框架控制变量（不由用户配置）
   | "test"; // 测试执行控制（不属于应用配置，不进 .env.example）
 
-export type EnvRequired = "always" | "production" | "optional";
+type EnvRequired = "always" | "production" | "optional";
 
 export type EnvEntry = {
   kind: EnvKind;
@@ -145,12 +144,6 @@ export const environmentSchema = {
     required: "optional",
     note: "独立无 Cookie 汇报内容域；本地留空回退主站 origin",
   },
-  NEXT_PUBLIC_APP_URL: {
-    kind: "public",
-    required: "optional",
-    note: "构建期注入的应用 origin 兜底（BETTER_AUTH_URL 的次级回退）",
-  },
-
   /* ── 存储 / 容量 / 保留策略 ── */
   UPLOAD_MAX_CONCURRENCY: {
     kind: "storage",
@@ -243,6 +236,16 @@ export const environmentSchema = {
     required: "optional",
     note: "PostgreSQL 集成测试专用隔离库",
   },
+  E2E_DATABASE_URL: {
+    kind: "test",
+    required: "optional",
+    note: "浏览器测试专用隔离库",
+  },
+  E2E_SHOT_DIR: {
+    kind: "test",
+    required: "optional",
+    note: "浏览器测试截图输出目录",
+  },
   E2E_PORT: {
     kind: "test",
     required: "optional",
@@ -272,6 +275,6 @@ export type EnvVarName = keyof EnvironmentSchema;
 export const documentedEnvKeys = (Object.keys(environmentSchema) as EnvVarName[]).filter(
   (name) => {
     const kind = environmentSchema[name].kind;
-    return kind === "secret" || kind === "config" || kind === "public" || kind === "storage";
+    return kind === "secret" || kind === "config" || kind === "storage";
   },
 );

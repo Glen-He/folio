@@ -61,7 +61,7 @@ function isWithinRoot(rootReal: string, candidateReal: string): boolean {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-export type SnapshotFileEntry = {
+type SnapshotFileEntry = {
   /** POSIX 相对路径（使用 `/` 分隔），用于规范哈希和 ZIP 条目名。 */
   relPosix: string;
   /** 磁盘绝对路径（已校验位于 rootReal 内且为普通文件）。 */

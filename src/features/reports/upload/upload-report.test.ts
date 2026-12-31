@@ -17,11 +17,7 @@ vi.mock("@/infrastructure/database/client", () => ({
   ),
 }));
 
-vi.mock("@/features/auth/guest/guest-identity", () => ({
-  isGuestEmail: vi.fn(() => false),
-}));
-
-import { replaceReportFile } from "@/features/reports/upload/upload-report";
+import { createReport, replaceReportFile } from "@/features/reports/upload/upload-report";
 import {
   REPORT_DATA_DIR,
   reportArtifactDir,
@@ -49,7 +45,7 @@ describe("不可变报告替换", () => {
     await fs.rm(REPORT_DATA_DIR, { recursive: true, force: true });
   });
 
-  function baseQueries(update: () => unknown) {
+  function baseQueries(update: () => unknown, verify: () => unknown = () => ({ rows: [] })) {
     mocked.query.mockImplementation(async (sql: string, params?: unknown[]) => {
       if (sql.includes("SELECT size_bytes::text")) {
         return {
@@ -68,7 +64,9 @@ describe("不可变报告替换", () => {
       if (sql.includes("AS user_bytes")) {
         return { rows: [{ user_bytes: "3", site_bytes: "3" }], rowCount: 1 };
       }
-      if (sql.includes("UPDATE reports")) return update();
+      if (sql.includes("AS next")) return { rows: [{ next: 0 }] };
+      if (sql.startsWith("SELECT version_number")) return verify();
+      if (sql.includes("UPDATE reports") || sql.includes("INSERT INTO reports")) return update();
       throw new Error(`unexpected query: ${sql} ${JSON.stringify(params)}`);
     });
   }
@@ -97,12 +95,37 @@ describe("不可变报告替换", () => {
     ]);
   });
 
+  const file = { name: "report.html", type: "text/html", path: uploadPath, size: 3 };
+  const meta = { title: "Test", date: "2026-01-01", tag: "", tagColor: "#DBEAFE", description: "", keywords: "" };
+
+  it.each(["create", "replace"])("提交应答丢失后按存储指针确认成功 %s", async (kind) => {
+    let key = "";
+    baseQueries(() => {
+      key = String(mocked.query.mock.calls.at(-1)?.[1]?.[3]);
+      throw new Error("response lost");
+    }, () => ({ rows: [{ version_number: 2, snapshot_id: "1234abcd" }] }));
+    const result = kind === "create"
+      ? await createReport(userId, meta, file)
+      : await replaceReportFile(userId, slug, file);
+    expect(result).toMatchObject({ ok: true, versionNumber: 2, snapshotId: "1234abcd" });
+    expect(mocked.query).toHaveBeenLastCalledWith(expect.stringContaining("storage_key = $2"), [userId, key]);
+    expect(await fs.readFile(path.join(reportArtifactDir(userId, key), "report.html"), "utf8")).toBe("new");
+  });
+
+  it("无法判断指针是否已切换时保留两份数据，不重放写入", async () => {
+    const fail = () => { throw new Error("connection lost"); };
+    baseQueries(fail, fail);
+    expect(await replaceReportFile(userId, slug, file)).toMatchObject({ code: "REPLACE_FAILED" });
+    expect(await fs.readdir(reportArtifactsDir(userId))).toHaveLength(2);
+    expect(mocked.query.mock.calls.filter(([sql]) => sql.includes("UPDATE reports"))).toHaveLength(1);
+  });
+
   it("成功切换后只保留数据库指向的新版本并返回快照元数据", async () => {
     let storageKey = "";
     baseQueries(() => {
       const call = mocked.query.mock.calls.at(-1);
-      storageKey = String(call?.[1]?.[2]);
-      return { rows: [{ version_number: 2 }], rowCount: 1 };
+      storageKey = String(call?.[1]?.[3]);
+      return { rows: [{ version_number: 2, snapshot_id: call?.[1]?.[5] }], rowCount: 1 };
     });
 
     const result = await replaceReportFile(userId, slug, {

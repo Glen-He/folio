@@ -1,3 +1,5 @@
+import type { UploadFile } from "./upload-report";
+import { logger } from "@/infrastructure/logging/logger";
 import { createWriteStream, promises as fs } from "node:fs";
 import { UPLOAD_STAGING_DIR } from "@/features/reports/storage/report-storage";
 import path from "node:path";
@@ -23,16 +25,9 @@ export const MAX_MULTIPART_BYTES = MAX_ZIP_BYTES + 1024 * 1024;
 const MAX_FIELD_BYTES = 8 * 1024;
 const MAX_FIELDS = 8;
 
-type StagedUpload = {
-  name: string;
-  type: string;
-  path: string;
-  size: number;
-};
-
 type ParsedUploadForm = {
   form: FormData;
-  file: StagedUpload | null;
+  file: UploadFile | null;
   cleanup: () => Promise<void>;
 };
 
@@ -41,7 +36,7 @@ type UploadParseResult =
   | UploadFailure;
 
 /**
- * 将受限大小的 multipart 上传流式落盘到操作系统私有临时目录。
+ * 将受限大小的 multipart 上传流式落盘到汇报数据根目录下的私有暂存区。
  * 仅小的元信息字段保留在内存；报告文件以路径表示，用完必须调用 `cleanup()` 清理。
  */
 export async function readUploadForm(req: Request): Promise<UploadParseResult> {
@@ -69,11 +64,13 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
   let tempDir: string | null = null;
   // 仅真实文件占用上传槽与磁盘；纯元信息仍沿用相同的有界解析与校验。
   const cleanup = async () => {
-    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch((error) => {
+      logger.warn("upload", "request staging cleanup failed", error as Error);
+    });
     if (lease) await lease.release();
   };
   const form = new FormData();
-  let staged: StagedUpload | null = null;
+  let staged: UploadFile | null = null;
   let parseError: UploadError | null = null;
   const writes: Promise<void>[] = [];
   const writing = new AbortController();
@@ -84,15 +81,16 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
       limits: {
         files: 1,
         fields: MAX_FIELDS,
-        fieldSize: MAX_FIELD_BYTES,
-        fileSize: MAX_ZIP_BYTES,
-        parts: MAX_FIELDS + 1,
+        // Busboy 在达到阈值时即报告截断，恰好等于业务上限的请求仍应合法。
+        fieldSize: MAX_FIELD_BYTES + 1,
+        fileSize: MAX_ZIP_BYTES + 1,
+        parts: MAX_FIELDS + 2,
       },
     });
 
     parser.on("field", (name, value, info) => {
       if (info.valueTruncated) {
-        parseError = new UploadError("FORM_FIELD_TOO_LONG");
+        parseError ??= new UploadError("FORM_FIELD_TOO_LONG");
         return;
       }
       form.set(name, value);
@@ -100,10 +98,15 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
 
     parser.on("file", (name, stream, info) => {
       if (name !== "file" || staged) {
-        parseError = new UploadError("FORM_SINGLE_FILE_FIELD");
+        parseError ??= new UploadError("FORM_SINGLE_FILE_FIELD");
         stream.resume();
         return;
       }
+      // 等待租约时解析器已可能收到文件结束、超限或断流事件。
+      stream.on("limit", () => {
+        parseError ??= new UploadError("FORM_FILE_TOO_LARGE", { max: Math.round(MAX_ZIP_BYTES / 1024 / 1024) });
+      });
+      stream.on("error", (error) => parser.destroy(error));
       const write = (async () => {
         try { lease = await tryAcquireUploadLease(); }
         catch { throw new UploadError("UPLOAD_UNAVAILABLE"); }
@@ -124,9 +127,6 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
           size: 0,
         };
         stream.on("data", (chunk: Buffer) => { if (staged) staged.size += chunk.length; });
-        stream.on("limit", () => {
-          parseError = new UploadError("FORM_FILE_TOO_LARGE", { max: Math.round(MAX_ZIP_BYTES / 1024 / 1024) });
-        });
         await pipeline(stream, createWriteStream(filePath, { flags: "wx", mode: 0o600 }), { signal: writing.signal });
       })();
       writes.push(write);
@@ -135,13 +135,13 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
     });
 
     parser.on("filesLimit", () => {
-      parseError = new UploadError("FORM_FILES_LIMIT");
+      parseError ??= new UploadError("FORM_FILES_LIMIT");
     });
     parser.on("fieldsLimit", () => {
-      parseError = new UploadError("FORM_FIELDS_LIMIT");
+      parseError ??= new UploadError("FORM_FIELDS_LIMIT");
     });
     parser.on("partsLimit", () => {
-      parseError = new UploadError("FORM_PARTS_LIMIT");
+      parseError ??= new UploadError("FORM_PARTS_LIMIT");
     });
 
     const source = Readable.fromWeb(

@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { inviteCodeHasValidFormat, normalizeInviteCode } from "./invite-code";
 import {
   generateInviteCode,
   INVITE_CODE_ALPHABET,
-  inviteCodeHasValidFormat,
   inviteCodeLookup,
-  normalizeInviteCode,
 } from "@/features/auth/registration-invites";
 import {
   decryptInviteCode,

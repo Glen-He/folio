@@ -1,3 +1,4 @@
+import { Rollback, withTransaction } from "@/infrastructure/database/transaction";
 import { randomInt, randomUUID } from "node:crypto";
 import type { PoolClient, QueryResult } from "pg";
 import { db } from "@/infrastructure/database/client";
@@ -8,16 +9,9 @@ import {
   inviteCodeHash,
 } from "@/features/auth/invite-code-credentials";
 
-const INVITE_CODE_LENGTH = 6;
+import { INVITE_CODE_LENGTH, normalizeInviteCode, inviteCodeHasValidFormat } from "./invite-code";
+
 export const INVITE_CODE_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-export function normalizeInviteCode(value: string): string {
-  return value.trim().toUpperCase();
-}
-
-export function inviteCodeHasValidFormat(value: string): boolean {
-  return /^[0-9A-Z]{6}$/.test(normalizeInviteCode(value));
-}
 
 export function inviteCodeLookup(value: string): string {
   return inviteCodeHash(normalizeInviteCode(value));
@@ -87,9 +81,7 @@ async function writeRegistrationInvite(input: {
   createdBy: string;
   replaceExisting: boolean;
 }): Promise<InviteMutationResult> {
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction<InviteMutationResult>(async (client) => {
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
       [`registration-invite:${input.createdBy}`],
@@ -99,8 +91,7 @@ async function writeRegistrationInvite(input: {
       [input.createdBy],
     );
     if (existing.rows[0] && !input.replaceExisting) {
-      await client.query("ROLLBACK");
-      return { errorCode: "INVITE_ALREADY_EXISTS" };
+      return new Rollback({ errorCode: "INVITE_ALREADY_EXISTS" });
     }
 
     for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -141,16 +132,10 @@ async function writeRegistrationInvite(input: {
       }
       const row = result.rows[0];
       if (!row) continue;
-      await client.query("COMMIT");
       return { invite: toInviteSummary(row) };
     }
     throw new Error("registration invite collision retry limit reached");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /** 首次创建用户唯一的邀请码。 */
@@ -190,29 +175,27 @@ export async function redeemRegistrationInvite(input: {
   userId: string;
 }): Promise<boolean> {
   if (!inviteCodeHasValidFormat(input.code)) return false;
-  await input.client.query("BEGIN");
   try {
-    const updated = await input.client.query<{ id: string }>(
-      `UPDATE registration_invites
-       SET use_count = use_count + 1
-       WHERE code_lookup = $1 AND disabled_at IS NULL
-       RETURNING id`,
-      [inviteCodeLookup(input.code)],
-    );
-    const inviteId = updated.rows[0]?.id;
-    if (!inviteId) {
-      await input.client.query("ROLLBACK");
-      return false;
-    }
-    await input.client.query(
-      `INSERT INTO registration_invite_redemptions (id, invite_id, user_id)
-       VALUES ($1, $2, $3)`,
-      [`rir_${randomUUID().replaceAll("-", "")}`, inviteId, input.userId],
-    );
-    await input.client.query("COMMIT");
-    return true;
+    return await withTransaction(async (client) => {
+      const updated = await client.query<{ id: string }>(
+        `UPDATE registration_invites
+         SET use_count = use_count + 1
+         WHERE code_lookup = $1 AND disabled_at IS NULL
+         RETURNING id`,
+        [inviteCodeLookup(input.code)],
+      );
+      const inviteId = updated.rows[0]?.id;
+      if (!inviteId) {
+        return false;
+      }
+      await client.query(
+        `INSERT INTO registration_invite_redemptions (id, invite_id, user_id)
+         VALUES ($1, $2, $3)`,
+        [`rir_${randomUUID().replaceAll("-", "")}`, inviteId, input.userId],
+      );
+      return true;
+    }, input.client);
   } catch (error) {
-    await input.client.query("ROLLBACK").catch(() => {});
     if ((error as { code?: string }).code === "23505") return false;
     throw error;
   }

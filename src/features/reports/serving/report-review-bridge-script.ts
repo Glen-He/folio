@@ -63,8 +63,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
   var lastAnchorReport="";
   var lastHoverSent=null;
   var pendingSelection=null;
-  var focusTimer=0;
-  var cameraRestoreTimers=[];
+  var pendingCameras=new Set(),cameraObserver=null,cameraFrame=0;
 
   function emit(payload){
     payload.bridgeToken=bridgeToken;
@@ -118,9 +117,21 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     return Boolean(el.closest("[data-viewer-review-layer],[data-viewer-header]"));
   }
 
-  function clearCameraRestoreTimers(){
-    for(var i=0;i<cameraRestoreTimers.length;i++)window.clearTimeout(cameraRestoreTimers[i]);
-    cameraRestoreTimers=[];
+  // 只在有待恢复的视角时观察模型就绪、模式和实例更换。多个画布共用一次布局读取。
+  function clearCameraRestores(){
+    pendingCameras.clear();
+    cameraObserver?.disconnect();
+    window.removeEventListener("viewer-camera-registered",scheduleCameraRestores);
+    cancelAnimationFrame(cameraFrame);
+    cameraFrame=0;
+  }
+  function scheduleCameraRestores(){
+    if(!pendingCameras.size||cameraFrame)return;
+    cameraFrame=requestAnimationFrame(function(){
+      cameraFrame=0;
+      pendingCameras.forEach(function(apply){if(apply())pendingCameras.delete(apply)});
+      if(!pendingCameras.size)clearCameraRestores();
+    });
   }
 
   ${reportThumbnailScript}
@@ -706,7 +717,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
 
   function restoreCameraViewIn(scope,fp,returning){
     if(!Array.isArray(fp.cameraView)||fp.cameraView.length!==8||!scope)return;
-    var attempts=0,switched=false;
+    var switched=false;
     function applyIfReady(){
       var nodes=viewerNodes(scope);
       var node=fp.viewerId?nodes.find(function(el){return el.id===fp.viewerId}):nodes[fp.viewerIndex||0];
@@ -739,11 +750,17 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
         return true;
       }catch(e){return false}
     }
-    function poll(){
-      if(!scope.isConnected||(!state.enabled&&!returning)||applyIfReady())return;
-      if(++attempts<60)cameraRestoreTimers.push(window.setTimeout(poll,75));
+    if(!scope.isConnected||(!state.enabled&&!returning))return;
+    if(!pendingCameras.size){
+      cameraObserver??=new MutationObserver(scheduleCameraRestores);
+      cameraObserver.observe(document.body,{subtree:true,childList:true,attributes:true,
+        attributeFilter:["data-ready","aria-pressed","disabled"]});
+      window.addEventListener("viewer-camera-registered",scheduleCameraRestores);
     }
-    poll();
+    pendingCameras.add(function(){
+      return !scope.isConnected||(!state.enabled&&!returning)||applyIfReady();
+    });
+    scheduleCameraRestores();
   }
 
   /** 静默提取绘制落点附近的 1 行语义文本（表格行、3D 分子标题或段落句），用于侧栏摘要和修订清单。 */
@@ -986,40 +1003,11 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     return {el:getPageStage(),hiddenInDetails:false,freeCanvas:true};
   }
 
-  function collectTextMap(rootEl){
-    var nodes=[];
-    var walker=document.createTreeWalker(rootEl,NodeFilter.SHOW_TEXT,null);
-    var full="";
-    var n;
-    while((n=walker.nextNode())){
-      var p=n.parentElement;
-      if(!p||isOwnNode(p))continue;
-      var t=p.tagName;
-      if(t==="SCRIPT"||t==="STYLE"||t==="NOSCRIPT"||t==="SVG")continue;
-      var val=n.nodeValue||"";
-      if(!val.trim())continue;
-      var norm=val.replace(/\\s+/g," ");
-      if(full.length&&full[full.length-1]!==" "&&norm[0]!==" ")full+=" ";
-      var start=full.length;
-      full+=norm;
-      nodes.push({node:n,raw:val,start:start,end:full.length});
-    }
-    return {full:full,nodes:nodes};
-  }
-
-  function mapNormOffsetToRaw(raw,normOffset){
-    var normPos=0;
-    var inSpace=false;
-    for(var i=0;i<raw.length;i++){
-      if(normPos>=normOffset)return i;
-      var isWs=/\\s/.test(raw[i]);
-      if(isWs){
-        if(!inSpace){normPos++;inSpace=true}
-      }else{
-        normPos++;inSpace=false;
-      }
-    }
-    return raw.length;
+  function quoteContext(content,start,end){
+    return {
+      prefix:normText(content.slice(Math.max(0,start-128),start)).slice(-48),
+      suffix:normText(content.slice(end,end+128)).slice(0,48)
+    };
   }
 
   function resolveTextQuote(payload,autoOpenDetails){
@@ -1034,47 +1022,23 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       }
     }
     function findIn(rootEl){
-      var map=collectTextMap(rootEl);
+      var map=collectTextMap(rootEl,false);
       var needle=normText(payload.exact);
       if(!needle)return null;
-      var bestIdx=-1,bestScore=-1,from=0;
-      while(from<map.full.length){
-        var idx=map.full.indexOf(needle,from);
-        if(idx<0)break;
-        var score=0;
-        if(payload.prefix){
-          var pre=map.full.slice(Math.max(0,idx-payload.prefix.length-4),idx);
-          if(pre.indexOf(normText(payload.prefix).slice(-16))>=0)score+=2;
-        }
-        if(payload.suffix){
-          var suf=map.full.slice(idx+needle.length,idx+needle.length+payload.suffix.length+4);
-          if(suf.indexOf(normText(payload.suffix).slice(0,16))>=0)score+=2;
-        }
-        if(score>bestScore){bestScore=score;bestIdx=idx}
-        from=idx+Math.max(1,needle.length);
+      var best=null,bestScore=-1;
+      var prefix=normText(payload.prefix),suffix=normText(payload.suffix);
+      // 比较两侧连续匹配的上下文，避免同一句话出现多次时总是标记第一处。
+      for(const match of textMatches(map.content,needle,"g")){
+        const ctx=quoteContext(map.content,match.index,match.index+match[0].length);
+        let left=0,right=0;
+        while(left<prefix.length&&prefix.at(-left-1)===ctx.prefix.at(-left-1))left++;
+        while(right<suffix.length&&suffix[right]===ctx.suffix[right])right++;
+        if(left+right>bestScore){bestScore=left+right;best=match}
+        if(bestScore===prefix.length+suffix.length)break;
       }
-      if(bestIdx<0)return null;
-      var startPos=bestIdx,endPos=bestIdx+needle.length;
-      var startNode=null,startOff=0,endNode=null,endOff=0;
-      for(var i=0;i<map.nodes.length;i++){
-        var entry=map.nodes[i];
-        if(!startNode&&startPos>=entry.start&&startPos<=entry.end){
-          startNode=entry.node;
-          startOff=mapNormOffsetToRaw(entry.raw,startPos-entry.start);
-        }
-        if(endPos>=entry.start&&endPos<=entry.end){
-          endNode=entry.node;
-          endOff=mapNormOffsetToRaw(entry.raw,endPos-entry.start);
-          break;
-        }
-      }
-      if(!startNode||!endNode)return null;
-      var range=document.createRange();
-      try{
-        range.setStart(startNode,Math.min(startOff,startNode.nodeValue.length));
-        range.setEnd(endNode,Math.min(endOff,endNode.nodeValue.length));
-      }catch(e){return null}
-      return {range:range,el:startNode.parentElement,hiddenInDetails:false};
+      if(!best)return null;
+      var range=rangeForMatch(map.nodes,best);
+      return {range:range,el:range.startContainer.parentElement,hiddenInDetails:false};
     }
     return findIn(scope)||(scope!==document.body?findIn(document.body):null);
   }
@@ -1913,11 +1877,8 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     ring.className="pulse-ring";
     ring.style.left=docX.toFixed(1)+"px";
     ring.style.top=docY.toFixed(1)+"px";
+    ring.addEventListener("animationend",function(){ring.remove()},{once:true});
     pulseLayer.appendChild(ring);
-    window.clearTimeout(focusTimer);
-    focusTimer=window.setTimeout(function(){
-      if(pulseLayer)while(pulseLayer.firstChild)pulseLayer.removeChild(pulseLayer.firstChild);
-    },1900);
   }
 
   function focusItem(itemId){
@@ -1928,7 +1889,6 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     if(!target)return;
     rememberPosition();
     var focusEpoch=readingEpoch;
-    clearCameraRestoreTimers();
     state.activeItemId=itemId;
 
     var scrollToPoint=function(docX,docY){
@@ -1938,10 +1898,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
         emit({type:"reveal-x",x:Math.round(docX)});
       }
       scheduleRender();
-      window.setTimeout(function(){
-        scheduleRender();
-        triggerPulse(docX,docY);
-      },320);
+      triggerPulse(docX,docY);
     };
 
     if(target.anchorType==="annotation_shape"){
@@ -1973,7 +1930,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       };
       // 展开折叠行或翻页后等待报告自身 toggle rAF 稳态，避免定位滚动被回调拉回
       if(res.openedDetails||pageFlipped){
-        window.setTimeout(function(){window.requestAnimationFrame(runScroll)},70);
+        afterReadingLayout(focusEpoch,runScroll);
       }else{
         window.requestAnimationFrame(runScroll);
       }
@@ -2222,17 +2179,23 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     if(rect.width<2&&rect.height<2){hideSelPill();return}
     var anchorEl=range.startContainer.nodeType===1?range.startContainer:range.startContainer.parentElement;
     var sec=findSectionContextAtY(anchorEl,rect.top+scrollY());
-    var map=collectTextMap(sec.root||document.body);
-    var idx=map.full.indexOf(exact);
-    var prefix=idx>0?map.full.slice(Math.max(0,idx-48),idx).trim():"";
-    var suffix=idx>=0?map.full.slice(idx+exact.length,idx+exact.length+48).trim():"";
+    var map=collectTextMap(anchorEl.closest("details")||sec.root||document.body,false);
+    var first=map.nodes.find(n=>range.intersectsNode(n.node));
+    var last=map.nodes.findLast(n=>range.intersectsNode(n.node));
+    if(!first||!last){hideSelPill();return}
+    var start=first.at+(range.startContainer===first.node?range.startOffset:0);
+    var end=last.at+(range.endContainer===last.node?range.endOffset:last.node.length);
+    // 从真正选中的范围提取前后文，保持与重定位时相同的分块和空白规则。
+    exact=normText(map.content.slice(start,end));
+    if(exact.length<2||exact.length>300){hideSelPill();return}
+    var context=quoteContext(map.content,start,end);
     pendingSelection={
       ...capturePageState(sec.root),
       sectionY:orderAt(anchorEl,rect.top+scrollY()),
       color:state.color,
       exact:exact,
-      prefix:prefix,
-      suffix:suffix,
+      prefix:context.prefix,
+      suffix:context.suffix,
       sectionTitle:sec.sectionTitle,
       sectionIndex:sec.sectionIndex,
       detailsSummary:detailsSummaryOf(anchorEl)
@@ -2322,13 +2285,27 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     host?.removeAttribute("data-clean");if(spacePanActive)applySpacePan(false);
   });
 
-  document.addEventListener("mouseup",function(){setTimeout(handleSelectionCheck,20)});
-  document.addEventListener("keyup",function(e){
-    if(e.shiftKey)setTimeout(handleSelectionCheck,20);
-  });
+  // 选择范围由文档通知，覆盖鼠标、键盘和触摸选择。拖动期间不重复扫描章节。
+  var selecting=false,selectionFrame=0;
+  function scheduleSelectionCheck(){
+    if(!initialized||selecting||selectionFrame||!state.enabled)return;
+    selectionFrame=requestAnimationFrame(function(){
+      selectionFrame=0;
+      if(!selecting)handleSelectionCheck();
+    });
+  }
+  document.addEventListener("selectionchange",scheduleSelectionCheck);
   document.addEventListener("mousedown",function(e){
-    if(selPill&&e.target!==host)hideSelPill();
+    if(e.target===host)return;
+    selecting=true;
+    hideSelPill();
   });
+  document.addEventListener("mouseup",function(){
+    if(!selecting)return;
+    selecting=false;
+    scheduleSelectionCheck();
+  });
+  window.addEventListener("blur",function(){selecting=false});
 
   function canScrollHorizontally(startEl,dx){
     var cur=startEl&&startEl.nodeType===1?startEl:startEl&&startEl.parentElement;
@@ -2393,6 +2370,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       if(firstSync||(cmd.enabled&&!state.enabled))sendSections();
       // 服务端直出 iframe 后，父页可能错过初始化消息。首次同步时补发一次。
       if(firstSync&&initialized)emit({type:"ready"});
+      if(state.enabled&&!cmd.enabled)clearCameraRestores();
       state.enabled=Boolean(cmd.enabled);
       state.canAnnotate=Boolean(cmd.canAnnotate);
       state.showMarks=cmd.showMarks!==false;
@@ -2411,7 +2389,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       if(typeof cmd.draftBody==="string")state.draftBody=cmd.draftBody;
       state.submittingDraft=Boolean(cmd.submittingDraft);
       if(!state.canAnnotate||state.tool==="pointer"){drawing=null;spacePanActive=false}
-      if(!state.enabled){dragging=null;spacePanActive=false;clearCameraRestoreTimers()}
+      if(!state.enabled){dragging=null;spacePanActive=false}
       scheduleRender();
     }else if(cmd.type==="peek-original"){host?.toggleAttribute("data-clean",!!cmd.active);
     }else if(cmd.type==="set-space-pan"){
@@ -2452,16 +2430,16 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
       scheduleReading();
     }else if(cmd.type==="resume-position"){
-      // 自动续读和首次经分享位置打开不产生返回点；阅读中主动跳到明显不同的位置才记录。
-      if(!cmd.automatic&&cmd.recordReturn!==false){
-        var cur=snapshotPosition();
-        var targetY=cmd.position&&Number.isFinite(cmd.position.y)?cmd.position.y:0;
-        var targetState=cmd.position?.state||"";
-        if(Math.abs(targetY-cur.y)>=160||targetState&&targetState!==readingState(readingRoot(cmd.position.sectionIndex),null)){
-          commitReturnPoint(cur,false);
+      // 分享直达不创建返回点，目录、续读和讲解跳转按实际距离或视图变化记录。
+      if(cmd.recordReturn!==false){
+        var pos=cmd.position,destinationRoot=readingRoot(pos.sectionIndex);
+        if(Math.abs(pos.y-scrollY())>=160||
+          (pos.state&&pos.state!==readingState(destinationRoot,landmark(destinationRoot)))||
+          (pos.searches&&JSON.stringify(pos.searches)!==JSON.stringify(readingSearches(destinationRoot)))){
+          rememberPosition();
         }
       }
-      restoreReading(cmd.position,cmd.automatic===true);
+      restoreReading(cmd.position);
     }else if(cmd.type==="scroll-section"){
       var el=resolveSectionAnchor({sectionIndex:cmd.sectionIndex,sectionTitle:cmd.sectionTitle});
       if(el){

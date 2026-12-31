@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReviewDetailView, ReviewItemView } from "../review-types";
 
 // 只记录对方最近一次发言的时间，查看与处理状态相互独立。
-export function incomingAt(item: ReviewItemView, owner: boolean) {
+function incomingAt(item: ReviewItemView, owner: boolean) {
   const me = owner ? "owner" : "reviewer";
   return item.replies.reduce(
     (last, r) =>

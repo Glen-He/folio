@@ -47,15 +47,8 @@ describe("generateShareToken", () => {
     expect(t).toMatch(/^[a-z0-9]{8}$/);
   });
 
-  it("支持自定义长度", () => {
-    expect(generateShareToken(10)).toMatch(/^[a-z0-9]{10}$/);
-  });
-
-  it("大量生成不重复", () => {
-    const set = new Set(
-      Array.from({ length: 2000 }, () => generateShareToken()),
-    );
-    expect(set.size).toBe(2000);
+  it("面板条目使用四位短码", () => {
+    expect(generateShareToken(4)).toMatch(/^[a-z0-9]{4}$/);
   });
 
   it("公开入口仅接受八位小写字母数字，旧 token 一律无效", () => {

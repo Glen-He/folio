@@ -98,7 +98,7 @@ export const DEFAULT_REVIEW_MARK_COLOR: ReviewMarkColor = "danger";
 export type ReviewAnchorType =
   "annotation_shape" | "text_quote" | "section" | "document";
 
-export type ReviewContainerFingerprint = {
+type ReviewContainerFingerprint = {
   sectionTitle: string;
   sectionIndex: number;
   containerTag: string;
@@ -123,7 +123,7 @@ export type ReviewContainerFingerprint = {
   nearbyText?: string;
 };
 
-export type VectorShape =
+type VectorShape =
   | { kind: "rect"; x: number; y: number; w: number; h: number }
   | { kind: "ellipse"; x: number; y: number; w: number; h: number }
   | { kind: "arrow"; x1: number; y1: number; x2: number; y2: number }
@@ -156,7 +156,7 @@ export type SectionAnchorPayload = {
   elementId: string;
 };
 
-export type DocumentAnchorPayload = Record<string, never>;
+type DocumentAnchorPayload = Record<string, never>;
 
 export type ReviewAnchorPayload =
   | AnnotationShapePayload
@@ -199,6 +199,31 @@ export type ReadingPosition = {
   offset: number;
   y: number;
 };
+
+/** 本机记录和沙箱消息共用相同的位置边界。 */
+export function isReadingPosition(value: unknown): value is ReadingPosition {
+  if (!value || typeof value !== "object") return false;
+  const pos = value as Partial<ReadingPosition>;
+  return (
+    typeof pos.sectionIndex === "number" &&
+    Number.isSafeInteger(pos.sectionIndex) &&
+    pos.sectionIndex >= 0 && pos.sectionIndex < 10000 &&
+    typeof pos.y === "number" &&
+    Number.isSafeInteger(pos.y) &&
+    pos.y >= 0 && pos.y < 1e7 &&
+    typeof pos.offset === "number" &&
+    Number.isSafeInteger(pos.offset) &&
+    Math.abs(pos.offset) < 1e7 &&
+    (pos.state === undefined ||
+      (typeof pos.state === "string" && pos.state.length <= 2400)) &&
+    (pos.label === undefined ||
+      (typeof pos.label === "string" && pos.label.length <= 40)) &&
+    (pos.searches === undefined ||
+      (Array.isArray(pos.searches) && pos.searches.length <= 32 &&
+        pos.searches.every((q) => typeof q === "string" && q.length <= 240)))
+  );
+}
+
 export type ProjectReport = {
   title: string;
   date: string;
@@ -226,7 +251,6 @@ export type ReviewParentCommand =
   | {
       type: "resume-position";
       position: ReadingPosition;
-      automatic?: boolean;
       recordReturn?: boolean;
     }
   | {
@@ -338,7 +362,6 @@ export type ReviewIframeEvent =
       type: "reading-position";
       position: ReadingPosition;
       jumped: boolean;
-      restored: boolean;
       scrollScreens: number | null;
       depth: number;
     }
@@ -560,7 +583,7 @@ export function sanitizeContainerFingerprint(
 }
 
 // 只接受缩略图生成器的基线 JPEG，限制编码长度、解码尺寸和文件结束标记。
-export function isReviewThumbnail(value: unknown): value is string {
+function isReviewThumbnail(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     value.length > 65536 ||
@@ -797,25 +820,9 @@ export function isReviewIframeMessage(
     );
   }
   if (obj.type === "reading-position") {
-    const pos = obj.position as ReadingPosition | undefined;
     return Boolean(
-      pos &&
-      (pos.searches === undefined ||
-        (Array.isArray(pos.searches) &&
-          pos.searches.length <= 32 &&
-          pos.searches.every(
-            (q) => typeof q === "string" && q.length <= 240,
-          ))) &&
-      (pos.label === undefined ||
-        (typeof pos.label === "string" && pos.label.length <= 40)) &&
-      Number.isInteger(pos.sectionIndex) &&
-      pos.sectionIndex >= 0 &&
-      Number.isFinite(pos.y) &&
-      Number.isFinite(pos.offset) &&
-      (pos.state === undefined ||
-        (typeof pos.state === "string" && pos.state.length <= 2400)) &&
+      isReadingPosition(obj.position) &&
       typeof obj.jumped === "boolean" &&
-      typeof obj.restored === "boolean" &&
       (obj.scrollScreens === null ||
         (typeof obj.scrollScreens === "number" &&
           Number.isFinite(obj.scrollScreens) &&

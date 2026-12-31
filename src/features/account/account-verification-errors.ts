@@ -1,6 +1,6 @@
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
-export type AccountVerificationErrorParamsByCode = {
+type AccountVerificationErrorParamsByCode = {
   OTP_FORMAT_INVALID: undefined;
   OTP_REQUIRED: undefined;
   OTP_EXPIRED: undefined;
@@ -21,8 +21,8 @@ export type AccountVerificationErrorParamsByCode = {
   EMAIL_CHANGE_RATE_LIMIT: { retryAfter: number };
 };
 
-export type AccountVerificationErrorCode = keyof AccountVerificationErrorParamsByCode;
-export type AccountVerificationErrorParams<C extends AccountVerificationErrorCode> =
+type AccountVerificationErrorCode = keyof AccountVerificationErrorParamsByCode;
+type AccountVerificationErrorParams<C extends AccountVerificationErrorCode> =
   AccountVerificationErrorParamsByCode[C];
 type AccountVerificationErrorArgs<C extends AccountVerificationErrorCode> =
   AccountVerificationErrorParams<C> extends undefined ? [] : [AccountVerificationErrorParams<C>];

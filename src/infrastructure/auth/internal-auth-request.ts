@@ -33,8 +33,3 @@ export function internalAuthHeaders(
   if (cookie) result.set("cookie", cookie);
   return result;
 }
-
-/** 完整提取 Better Auth 响应中的多个 Set-Cookie。 */
-export function authSetCookies(headers: Headers): string[] {
-  return headers.getSetCookie();
-}

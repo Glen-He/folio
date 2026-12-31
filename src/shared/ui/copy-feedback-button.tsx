@@ -5,7 +5,6 @@ import { IconAlertTriangle, IconCheck, IconCopy } from "@/shared/ui/icons";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 
 export const COPY_FEEDBACK_MS = 2_000;
-const CLIPBOARD_TIMEOUT_MS = 800;
 
 type CopySource = string | (() => string);
 
@@ -18,46 +17,9 @@ type CopyFeedbackProps = {
   onCopyError?: () => void;
 };
 
+/** 只按浏览器的实际写入结果反馈，避免授权等待期间发起第二次复制。 */
 export async function writeClipboardText(value: string): Promise<void> {
-  try {
-    if (!navigator.clipboard || !window.isSecureContext) {
-      throw new Error("clipboard API unavailable");
-    }
-    let timeoutId: number | null = null;
-    try {
-      await Promise.race([
-        navigator.clipboard.writeText(value),
-        new Promise<never>((_, reject) => {
-          timeoutId = window.setTimeout(
-            () => reject(new Error("clipboard write timed out")),
-            CLIPBOARD_TIMEOUT_MS,
-          );
-        }),
-      ]);
-    } finally {
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
-    }
-    return;
-  } catch {
-    const activeElement = document.activeElement;
-    const textarea = document.createElement("textarea");
-    textarea.value = value;
-    textarea.readOnly = true;
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    // 原生弹窗外的节点不可聚焦，回退选区必须放在当前弹窗内。
-    const host = activeElement?.closest("dialog[open]") ?? document.body;
-    host.appendChild(textarea);
-    try {
-      textarea.select();
-      if (!document.execCommand("copy")) throw new Error("clipboard fallback failed");
-    } finally {
-      textarea.remove();
-      if (activeElement instanceof HTMLElement) {
-        activeElement.focus({ preventScroll: true });
-      }
-    }
-  }
+  await navigator.clipboard.writeText(value);
 }
 
 function useCopyFeedback({

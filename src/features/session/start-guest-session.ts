@@ -2,7 +2,6 @@ import { AUTH_PROOF_HEADER } from "@/infrastructure/security/internal-auth-proof
 import { randomUUID } from "node:crypto";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import {
-  authSetCookies,
   internalAuthBaseUrl,
   internalAuthHeaders,
 } from "@/infrastructure/auth/internal-auth-request";
@@ -20,7 +19,7 @@ import {
 } from "@/features/auth/guest/guest-identity";
 import { GuestLoginError } from "@/features/auth/guest/guest-login-errors";
 
-export type GuestSessionResult = {
+type GuestSessionResult = {
   ttlMinutes: number;
   expiresAt: Date;
   setCookies: string[];
@@ -97,7 +96,7 @@ export async function startGuestSession(input: {
     return {
       ttlMinutes: GUEST_TTL_MINUTES,
       expiresAt,
-      setCookies: authSetCookies(authResponse.headers),
+      setCookies: authResponse.headers.getSetCookie(),
     };
   } catch (error) {
     if (guestId) {

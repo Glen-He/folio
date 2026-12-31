@@ -53,7 +53,7 @@ export function reportDocCsp(
 // GLViewer 实例弱引用绑定到宿主 DOM 节点，供审阅桥接读取与还原相机视角，
 // 不修改 3Dmol 自身行为，也不影响垃圾回收。
 const report3DmolRegistryScript =
-  '<script>(function(){var own=document.currentScript;if(own)own.remove();if(typeof WeakMap!=="function"||typeof Proxy!=="function")return;var map=new WeakMap();window.__viewer3DmolRegistry=map;function wrapLib(lib){if(!lib||typeof lib!=="object"||lib.__viewerProxy)return lib;return new Proxy(lib,{get:function(target,prop){if(prop==="__viewerProxy")return true;if(prop==="createViewer"){var orig=target.createViewer;if(typeof orig!=="function")return orig;return function(el){var v=orig.apply(target,arguments);try{var node=typeof el==="string"?document.getElementById(el):el&&el.nodeType===1?el:el&&el[0]&&el[0].nodeType===1?el[0]:null;if(node&&v)map.set(node,v)}catch(e){}return v}}return Reflect.get(target,prop,target)}})}function hookGlobal(name){var ref=window[name]?wrapLib(window[name]):undefined;try{Object.defineProperty(window,name,{configurable:true,get:function(){return ref},set:function(v){ref=wrapLib(v)}})}catch(e){}}hookGlobal("$3Dmol");hookGlobal("3Dmol")})();</script>';
+  '<script>(function(){var own=document.currentScript;if(own)own.remove();if(typeof WeakMap!=="function"||typeof Proxy!=="function")return;var map=new WeakMap();window.__viewer3DmolRegistry=map;function wrapLib(lib){if(!lib||typeof lib!=="object"||lib.__viewerProxy)return lib;return new Proxy(lib,{get:function(target,prop){if(prop==="__viewerProxy")return true;if(prop==="createViewer"){var orig=target.createViewer;if(typeof orig!=="function")return orig;return function(el){var v=orig.apply(target,arguments);try{var node=typeof el==="string"?document.getElementById(el):el&&el.nodeType===1?el:el&&el[0]&&el[0].nodeType===1?el[0]:null;if(node&&v){map.set(node,v);window.dispatchEvent(new Event("viewer-camera-registered"))}}catch(e){}return v}}return Reflect.get(target,prop,target)}})}function hookGlobal(name){var ref=window[name]?wrapLib(window[name]):undefined;try{Object.defineProperty(window,name,{configurable:true,get:function(){return ref},set:function(v){ref=wrapLib(v)}})}catch(e){}}hookGlobal("$3Dmol");hookGlobal("3Dmol")})();</script>';
 
 // PDF 桥接：报告始终留在 opaque-origin sandbox 中，只把“用户要预览/下载
 // 哪个 PDF”通过 postMessage 告知可信父页。父页会再次校验 URL 必须位于当前
@@ -73,7 +73,7 @@ function reportHeaderBridgeScript(bridgeToken: string): string {
   if(!host||!host.attachShadow||window.parent===window)return;
   var post=window.parent.postMessage.bind(window.parent);
   var root=host.attachShadow({mode:"open"});
-  var configured=false;
+  var configured=false,lastConfig;
   // 初始文档已解析且顶栏已接管操作，父页才能撤下备用导航。无需等待外部脚本和图片。
   function confirmDocument(){
     if(!configured||document.readyState==="loading")return;
@@ -86,10 +86,16 @@ function reportHeaderBridgeScript(bridgeToken: string): string {
   root.appendChild(style);
   function icon(kind){var box=document.createElementNS("http://www.w3.org/2000/svg","svg");box.setAttribute("viewBox","0 0 24 24");box.setAttribute("fill","none");box.setAttribute("stroke","currentColor");box.setAttribute("stroke-width",kind==="back"?"2":"1.8");box.setAttribute("stroke-linecap","round");box.setAttribute("stroke-linejoin","round");box.setAttribute("aria-hidden","true");box.innerHTML=kind==="share"?'<path d="M8.5 9.5H7a2.8 2.8 0 0 0-2.8 2.8v4.9A2.8 2.8 0 0 0 7 20h10a2.8 2.8 0 0 0 2.8-2.8v-4.9A2.8 2.8 0 0 0 17 9.5h-1.5"/><path d="M12 14V4.2"/><path d="M8.6 7.4 11.3 4.7a1 1 0 0 1 1.4 0l2.7 2.7"/>':kind==="download"?'<path d="M4.4 15.2v1.6a2.8 2.8 0 0 0 2.8 2.8h9.6a2.8 2.8 0 0 0 2.8-2.8v-1.6"/><path d="M12 4.6v10.2"/><path d="M8.6 11.6 11.3 14.3a1 1 0 0 0 1.4 0l2.7-2.7"/>':'<path d="M14.1 6.5 9.3 11.3a1 1 0 0 0 0 1.4l4.8 4.8"/>';return box}
   function action(kind,label,tip){var button=document.createElement("button");button.type="button";button.className="action";button.dataset.action=kind;if(tip)button.setAttribute("aria-label",label+"（"+tip+"）");button.appendChild(icon(kind));button.appendChild(document.createTextNode(label));button.addEventListener("click",function(event){if(!event.isTrusted)return;post({${JSON.stringify(REPORT_MESSAGE.headerAction)}:{bridgeToken:bridgeToken,action:kind}},"*")});return button}
-  function render(config){if(!config||typeof config!=="object")return;var title=typeof config.title==="string"?config.title.slice(0,160):"";var back=typeof config.backLabel==="string"?config.backLabel.slice(0,24):"";var downloadTitle=typeof config.downloadTitle==="string"?config.downloadTitle.slice(0,160):"";var head=document.createElement("header");head.className="head";var roles=${JSON.stringify(REPORT_HEADER_ROLES)};if(config.theme)Object.keys(roles).forEach(function(name){var value=config.theme[name];if(typeof value==="string"&&CSS.supports(roles[name],value))head.style.setProperty("--viewer-"+name,value)});var heading=document.createElement("h1");heading.className="title";heading.textContent=title;head.appendChild(heading);var actions=document.createElement("div");actions.className="actions";if(config.share===true)actions.appendChild(action("share","分享"));if(config.download===true)actions.appendChild(action("download","下载",downloadTitle));if(back)actions.appendChild(action("back",back));head.appendChild(actions);while(root.childNodes.length>1)root.removeChild(root.lastChild);root.appendChild(head);configured=true;confirmDocument()}
+  function render(config){
+    if(!config||typeof config!=="object")return;
+    // 重发配置只补回执，不替换正在操作的按钮。
+    var signature=JSON.stringify(config);
+    if(configured&&signature===lastConfig){confirmDocument();return}
+    lastConfig=signature;
+    var title=typeof config.title==="string"?config.title.slice(0,160):"";var back=typeof config.backLabel==="string"?config.backLabel.slice(0,24):"";var downloadTitle=typeof config.downloadTitle==="string"?config.downloadTitle.slice(0,160):"";var head=document.createElement("header");head.className="head";var roles=${JSON.stringify(REPORT_HEADER_ROLES)};if(config.theme)Object.keys(roles).forEach(function(name){var value=config.theme[name];if(typeof value==="string"&&CSS.supports(roles[name],value))head.style.setProperty("--viewer-"+name,value)});var heading=document.createElement("h1");heading.className="title";heading.textContent=title;head.appendChild(heading);var actions=document.createElement("div");actions.className="actions";if(config.share===true)actions.appendChild(action("share","分享"));if(config.download===true)actions.appendChild(action("download","下载",downloadTitle));if(back)actions.appendChild(action("back",back));head.appendChild(actions);while(root.childNodes.length>1)root.removeChild(root.lastChild);root.appendChild(head);configured=true;confirmDocument()}
   window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;render(data&&data[${JSON.stringify(REPORT_MESSAGE.headerConfig)}])});
   function ready(){if(!configured)post({${JSON.stringify(REPORT_MESSAGE.headerReady)}:bridgeToken},"*")}
-  ready();window.addEventListener("load",ready);setTimeout(ready,250);setTimeout(ready,1000)
+  ready();
 })(${JSON.stringify(bridgeToken)});</script>`;
 }
 

@@ -14,7 +14,7 @@ import {
 // - 目录内 `report.html` 为磁盘原文，不含平台 Shadow DOM / PDF 桥接脚本，双击即开
 // - 全程持有目录读租约，避免替换/删除并发清空旧目录；任何 yazl 异步读取错误均转交响应流
 
-export const SNAPSHOT_MANIFEST_FILENAME = "report-snapshot.json";
+const SNAPSHOT_MANIFEST_FILENAME = "report-snapshot.json";
 
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*\u0000-\u001f\u007f]+/g;
 const MAX_TITLE_CHARS = 80;
@@ -80,7 +80,7 @@ export function resolveSnapshotManifestEntry(
   return candidate;
 }
 
-export type SnapshotManifest = {
+type SnapshotManifest = {
   schemaVersion: 1;
   title: string;
   slug: string;
@@ -90,7 +90,7 @@ export type SnapshotManifest = {
   publishedAt: string;
 };
 
-export type BuildSnapshotZipInput = {
+type BuildSnapshotZipInput = {
   contentDir: string;
   slug: string;
   title: string;
@@ -100,7 +100,7 @@ export type BuildSnapshotZipInput = {
   publishedAt: Date;
 };
 
-export type BuiltSnapshotZip = {
+type BuiltSnapshotZip = {
   fileName: string;
   contentDisposition: string;
   stream: ReadableStream<Uint8Array>;
