@@ -7,7 +7,7 @@ import { readUploadForm } from "@/features/reports/upload/upload-request";
 import { uploadFailureResponse } from "@/features/reports/upload/upload-errors";
 
 // ── 开放 API：程序化上传 ──
-// 认证：Authorization: Bearer sgk_xxx（账号设置页创建）
+// 认证：Authorization: Bearer sgk_xxx（用户中心创建）
 // 请求：multipart 表单，字段与网页上传一致
 //   title*(≤20 字) date*(YYYY-MM-DD) tag(≤6 字) tagColor(色板值)
 //   description(≤200 字) keywords(≤50 字) file*(HTML 或 zip，≤50 MB)
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   );
   if (!user) {
     return Response.json(
-      { error: "无效的 API 令牌（在账号设置页创建或检查）" },
+      { error: "API 令牌无效，请在「用户中心 → API 令牌」中查看或重新生成" },
       { status: 401 },
     );
   }
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const { form, file, cleanup } = parsed.value;
   try {
     if (!file) {
-      return Response.json({ error: "缺少 file 字段（HTML 或 zip）" }, { status: 400 });
+      return Response.json({ error: "缺少 file 字段（HTML 或 ZIP）" }, { status: 400 });
     }
     const result = await createReport(user.id, user.email, metaFromForm(form), file);
     if (!result.ok) {

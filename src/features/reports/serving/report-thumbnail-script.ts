@@ -10,7 +10,7 @@ export const reportThumbnailScript = String.raw`
     var right=Math.min(innerWidth,Math.floor(pane?pane.left+pane.width:innerWidth));
     var scrollLeft=scrollX(),scrollTop=scrollY();
     var floor=innerHeight, min=32;
-    if(right-left<190||floor<120){inlineErrorEl.textContent="请扩大窗口";return}
+    if(right-left<190||floor<120){inlineErrorEl.textContent="窗口过小，请放大后重试";return}
     function limit(n,a,b){return Math.max(a,Math.min(b,Math.round(n)))}
     // 首截、重截与重选都从空选区开始。确认时才换算为文档坐标。
     var rect=null,drag=null;
@@ -24,7 +24,7 @@ export const reportThumbnailScript = String.raw`
     box.className="shot-region";
     box.setAttribute("role","group");
     box.setAttribute("aria-label","截图选区");
-    box.setAttribute("aria-description","拖动选区移动，拉动边角调整，在外侧拖动重新框选。方向键移动，按住 Shift 调整大小，回车确认。");
+    box.setAttribute("aria-description","拖动可移动选区，拖动边角可调整大小，在外侧拖动可重新框选。也可用方向键移动、按住 Shift 调整大小，按回车键确认。");
     box.tabIndex=0;
     picker.appendChild(box);
     for(var side of ["nw","n","ne","e","se","s","sw","w"]){
@@ -286,7 +286,7 @@ export const reportThumbnailScript = String.raw`
       else delete next.anchorPayload.thumbnail;
       emit({type:"update-draft-anchor",anchor:next});
     }catch{
-      inlineErrorEl.textContent=file?"图片不可用":"请粘贴截图";
+      inlineErrorEl.textContent=file?"图片无法读取":"截图失败，请直接粘贴图片";
       inlineTa.focus({preventScroll:true});
     }finally{shotBusy=false;scheduleRender()}
   }

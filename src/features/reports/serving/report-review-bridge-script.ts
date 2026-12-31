@@ -369,7 +369,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     var grip=document.createElement("button");
     grip.type="button";
     grip.className="inline-grip";
-    grip.setAttribute("aria-label","调整批注框大小，方向键调整，按回车恢复自动尺寸");
+    grip.setAttribute("aria-label","调整批注框大小。使用方向键调整，按回车键或双击恢复自动尺寸");
     var icon=svgEl("svg",{viewBox:"0 0 24 24",width:14,height:14,"aria-hidden":"true"});
     icon.appendChild(svgEl("path",{d:${JSON.stringify(resizeGripPath)},fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round"}));
     grip.appendChild(icon);
@@ -407,7 +407,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     var trimmed=latest.trim();
     if(state.draftAnchor.anchorType==="text_quote"&&trimmed.length===0){
       inlineTa.setAttribute("aria-invalid","true");
-      inlineErrorEl.textContent="请填写批注";
+      inlineErrorEl.textContent="请输入批注内容";
       inlineTa.focus({preventScroll:true});
       return;
     }

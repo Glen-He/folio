@@ -7,7 +7,7 @@ import { connection } from "next/server";
 
 export const metadata: Metadata = {
   title: "工作汇报系统",
-  description: "让工作记录更清晰，让每一次汇报都有迹可循。",
+  description: "清晰记录工作进展，妥善留存每次汇报。",
 };
 
 // Android Chrome 108+：软键盘弹出时压缩 layout viewport，100dvh 随之生效；

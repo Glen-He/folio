@@ -12,7 +12,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   INVALID_PASSWORD: "密码错误",
   EMAIL_NOT_VERIFIED: "邮箱尚未验证，请先完成验证",
   PASSWORD_TOO_SHORT: "密码长度不足",
-  PASSWORD_TOO_LONG: "密码长度过长",
+  PASSWORD_TOO_LONG: "密码过长",
   USER_ALREADY_EXISTS: "该邮箱已注册，请直接登录",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "该邮箱已注册，请更换邮箱",
   INVALID_OTP: "验证码错误",
@@ -20,8 +20,8 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   TOO_MANY_REQUESTS: "操作过于频繁，请稍后再试",
   RATE_LIMIT: "操作过于频繁，请稍后再试",
   INVALID_EMAIL: "邮箱格式不正确",
-  INVALID_TOKEN: "链接无效，请重新发起重置",
-  EXPIRED_TOKEN: "链接已过期，请重新发起重置",
+  INVALID_TOKEN: "链接无效，请重新申请重置密码",
+  EXPIRED_TOKEN: "链接已过期，请重新申请重置密码",
 };
 
 export function toChineseError(

@@ -28,7 +28,7 @@ export function LinkConfirmation({
       <p className="type-body text-[var(--text-body)]">
         {rotate
           ? "旧链接将立即失效，分享设置保持不变。"
-          : "持有此链接的人将无法继续访问，撤销后无法恢复。"}
+          : "撤销后链接立即失效，无法继续访问，且不可恢复。"}
       </p>
       <div className="modal-actions">
         <button type="button" className="btn-secondary" onClick={onCancel}>

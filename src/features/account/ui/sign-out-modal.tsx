@@ -28,7 +28,7 @@ export function SignOutModal({
       <p className="type-body text-[var(--text-secondary)]">
         {isGuest
           ? "退出后，当前游客账号及沙箱内的全部汇报和分享将立即清除，无法恢复。"
-          : "退出后，这台设备需要重新登录才能继续使用该账号。"}
+          : "退出后，当前设备需重新登录才能继续使用该账号。"}
       </p>
       <p role="alert" className="mt-2 field-message">
         {error}

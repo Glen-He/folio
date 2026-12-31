@@ -215,7 +215,7 @@ export function GuestToasts() {
         variant={{
           icon: <PersonIcon />,
           title: "游客登录成功",
-          sub: `会话 ${welcomeTtl} 分钟`,
+          sub: `本次体验有效期 ${welcomeTtl} 分钟`,
           subColor: "var(--accent-text)",
         }}
       />

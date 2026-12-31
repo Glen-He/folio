@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   }
 
   if (!(await scheduleDeletion(session.user.id))) {
-    return Response.json({ error: "账号已发生变化" }, { status: 409 });
+    return Response.json({ error: "账号状态已变更" }, { status: 409 });
   }
   await logSecurity({
     userId: session.user.id,

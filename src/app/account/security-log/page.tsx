@@ -60,7 +60,7 @@ export default async function SecurityLogPage() {
                   暂无安全操作记录
                 </p>
                 <p className="mt-1 type-caption text-[var(--text-secondary)]">
-                  修改密码、更换邮箱、管理邀请码或资料变更后会记录在此
+                  修改密码、更换邮箱、管理邀请码或变更资料后，相关记录将显示于此
                 </p>
               </div>
             ) : (

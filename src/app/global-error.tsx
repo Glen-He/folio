@@ -46,7 +46,7 @@ export default function GlobalError({
               系统暂时不可用
             </h1>
             <p style={{ margin: "10px 0 0", color: "#6e6e73", fontSize: "var(--font-size-body, 14px)", lineHeight: "var(--line-height-body, 22px)", fontWeight: "var(--font-weight-regular, 400)" }}>
-              请重试一次；如果问题持续存在，请稍后再访问。
+              请重试；若仍无法访问，请稍后再试。
             </p>
             {/* 静态 _global-error 的脚本没有 nonce，nonce CSP 下不会水合；
                 使用真实链接保证未水合时也能重新加载，水合后再走 reset。 */}

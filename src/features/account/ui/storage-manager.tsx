@@ -254,13 +254,13 @@ export function StorageManager({
         {pending && (
           <>
             <p className="type-body text-[var(--text-body)]">
-              即将删除{" "}
-              <span className="font-medium text-[var(--text-primary)]">「{pending.title}」</span>
-              （释放{" "}
+              即将删除「
+              <span className="font-medium text-[var(--text-primary)]">{pending.title}</span>
+              」（释放{" "}
               <span className="tabular-nums">
                 {formatStorageSize(pending.sizeBytes)}
               </span>
-              ），全部汇报文件、面板入口和分享链接将同时失效。此操作不可恢复。
+              ），全部汇报文件、面板入口和分享链接将同时失效，此操作不可恢复。
             </p>
             <p className="mt-4 type-caption text-[var(--text-secondary)]">
               请输入验证码{" "}
@@ -273,7 +273,7 @@ export function StorageManager({
                   onCopyError={() => setError("复制失败，请稍后重试")}
                 />
               </span>{" "}
-              以确认删除：
+              确认删除：
             </p>
             <OtpCodeInput
               value={typed}

@@ -114,7 +114,7 @@ export default async function SharePage({
             <IconClose className="h-6 w-6" />
           </div>
           <h1 className="type-section-title text-[var(--text-primary)]">
-            链接无效或已失效
+            链接无效或已过期
           </h1>
           <p className="mt-2 type-body text-[var(--text-secondary)]">
             该分享链接不存在或已过期，请联系分享者获取新链接。

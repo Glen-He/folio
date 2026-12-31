@@ -522,7 +522,7 @@ export function ShareBoardsManager({
                         </time>
                         <button
                           type="button"
-                          aria-label={`从面板移除 ${report.title}`}
+                          aria-label={`从面板移出 ${report.title}`}
                           onClick={() => removeItem(board, report.slug)}
                           disabled={busyId === `${board.id}:${report.slug}`}
                           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--icon-muted)] transition-colors enabled:hover:bg-[var(--danger-soft)] enabled:hover:text-[var(--danger-text)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
@@ -599,7 +599,7 @@ export function ShareBoardsManager({
             <span className="mb-2 block type-label">访问状态</span>
             <div className="flex h-[var(--field-height-row)] items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
               <span className="type-input text-[var(--text-primary)]">
-                {newDisabled ? "已暂停" : "允许公开访问"}
+                {newDisabled ? "已暂停" : "公开访问中"}
               </span>
               <ToggleSwitch
                 checked={!newDisabled}
@@ -704,7 +704,7 @@ export function ShareBoardsManager({
                 <span className="mb-2 block type-label">访问状态</span>
                 <div className="flex h-[var(--field-height-row)] items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
                   <span className="type-input text-[var(--text-primary)]">
-                    {editDisabled ? "已暂停" : "允许公开访问"}
+                    {editDisabled ? "已暂停" : "公开访问中"}
                   </span>
                   <ToggleSwitch
                     checked={!editDisabled}
@@ -777,7 +777,7 @@ export function ShareBoardsManager({
         busy={!!deleting && busyId === deleting.id}
       >
         <p className="type-body">
-          删除后，面板链接及已打开的面板汇报会立即失效；原有分享链接不受影响。
+          删除后，面板链接及通过该面板访问的页面将立即失效；汇报原有的独立分享链接不受影响。
         </p>
         <p className="mt-2 h-[var(--line-height-caption)] truncate type-caption text-[var(--text-secondary)]">
           {deleting ? `即将删除：${deleting.title}` : ""}

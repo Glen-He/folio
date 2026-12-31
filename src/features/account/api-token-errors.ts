@@ -15,7 +15,7 @@ const DEFINITIONS: Record<
   },
   TOKEN_ALREADY_EXISTS: {
     status: 409,
-    copy: "已有令牌（每账号一个），可更换或撤销后重建",
+    copy: "每个账号仅可保留一个令牌，请更换或撤销后重新生成",
   },
   TOKEN_MUTATION_RATE_LIMIT: {
     status: 429,

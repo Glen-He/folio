@@ -498,7 +498,7 @@ function PasswordChangeDialog({
             密码已更新
           </p>
           <p className="mt-1.5 max-w-[280px] type-body text-[var(--text-secondary)]">
-            为了保护账号安全，其他设备的登录状态已失效。
+            为保障账号安全，其他设备的登录状态已失效。
           </p>
           <button
             type="button"

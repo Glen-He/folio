@@ -90,7 +90,7 @@ export default async function ApiUsagePage() {
             替换已有汇报的文件
           </h3>
           <p className="mt-1.5 type-caption text-[var(--text-secondary)]">
-            slug 是上传返回的编号；file 可省略，省略则只更新信息（版本号不变），携带 file 替换时会递增 versionNumber 并生成新的 snapshotId
+            slug 为上传接口返回的编号；file 为可选字段，省略时仅更新汇报信息（版本号不变），传入 file 时将递增 versionNumber 并生成新的 snapshotId。
           </p>
           <div className="mt-3">
             <CodeBlock label="PATCH /api/v1/reports/<slug>" code={replaceExample} />
@@ -101,10 +101,10 @@ export default async function ApiUsagePage() {
           </h3>
           <div className="mt-3 flex flex-col gap-2">
             {[
-              { f: "title", req: true, d: "汇报名称，最长 20 字（汉字算 1、字母算 0.5）" },
+              { f: "title", req: true, d: "汇报名称，最长 20 字（汉字计 1，半角字母、数字及英文标点计 0.5）" },
               { f: "date", req: true, d: "汇报日期，格式 YYYY-MM-DD" },
-              { f: "file", req: true, d: "report.html 或 zip 压缩包，最大 50MB；zip 解压后 ≤100MB、≤50 个文件、≤5 层目录" },
-              { f: "displayMode", req: false, d: "展示模式：frame（默认，带平台汇报外壳）或 bare（网页发布，无外壳、新标签打开）；省略时新建默认 frame、更新保留原模式" },
+              { f: "file", req: true, d: "report.html 或 ZIP 压缩包，最大 50 MB；ZIP 解压后 ≤ 100 MB、≤ 50 个文件、≤ 5 层目录" },
+              { f: "displayMode", req: false, d: "展示模式：frame（默认，带平台汇报外壳）或 bare（网页发布，无外壳、新标签页打开）；省略时，新建默认使用 frame，更新则保留原模式" },
               { f: "tag", req: false, d: "标签，最长 6 字" },
               { f: "tagColor", req: false, d: "标签颜色（色板值，可选）" },
               { f: "description", req: false, d: "简介，最长 200 字" },
@@ -127,9 +127,9 @@ export default async function ApiUsagePage() {
         <section className="doc-section mb-0">
           <SectionTitle>注意事项</SectionTitle>
           <div className="flex flex-col gap-3 type-body text-[var(--text-secondary)]">
-            <p>令牌在令牌卡片中默认打码显示，点眼睛图标可随时查看明文或一键复制；疑似泄露时点「更换令牌」即可让旧值立即失效。</p>
-            <p>配额与网页上传共享：个人总存储 2GB，全站 20GB。</p>
-            <p>请求频率限制：每分钟 30 次；认证失败 10 分钟内最多 20 次后会暂时锁定。</p>
+            <p>API 令牌默认掩码显示，点击眼睛图标可查看明文或一键复制；若疑似泄露，点击「更换令牌」即可使旧令牌立即失效。</p>
+            <p>配额与网页上传共享：个人总存储 2 GB，全站 20 GB。</p>
+            <p>请求频率限制：每分钟最多 30 次；10 分钟内认证失败达 20 次将暂时锁定。</p>
           </div>
         </section>
       </div>

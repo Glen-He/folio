@@ -5,10 +5,10 @@ import {
 } from "./account-emails";
 
 const CASES: Array<[AccountOtpEmailPurpose, string]> = [
-  ["new_email", "验证你的 SURGE 新邮箱"],
-  ["old_email", "确认你的 SURGE 当前邮箱"],
-  ["password_change", "你的 SURGE 修改密码验证码"],
-  ["account_deletion", "你的 SURGE 删除账号验证码"],
+  ["new_email", "SURGE 新邮箱验证"],
+  ["old_email", "SURGE 当前邮箱确认"],
+  ["password_change", "SURGE 修改密码验证码"],
+  ["account_deletion", "SURGE 删除账号验证码"],
 ];
 
 describe("账号安全邮件文案", () => {

@@ -258,9 +258,9 @@ export function PresenterDock({
           <button
             type="button"
             className="review-tool-icon-btn"
-            aria-label="操作"
+            aria-label="选择"
             aria-pressed={tool === "browse"}
-            data-hint="操作"
+            data-hint="选择"
             onClick={() => {
               setOpenMenu(null);
               onToolChange("browse");

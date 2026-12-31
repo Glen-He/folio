@@ -26,7 +26,7 @@ export async function DELETE(
 
   if (result === "current") {
     return Response.json(
-      { error: "请使用当前设备的退出登录入口" },
+      { error: "如需退出当前设备，请点击「退出登录」" },
       { status: 409 },
     );
   }

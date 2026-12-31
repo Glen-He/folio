@@ -11,7 +11,7 @@ export async function POST() {
 
   if (!(await cancelDeletion(session.user.id))) {
     return Response.json(
-      { error: "删除申请不存在或账号已发生变化" },
+      { error: "删除申请不存在，或账号状态已变更" },
       { status: 409 },
     );
   }

@@ -48,7 +48,7 @@ describe("原生认证入口", () => {
     expect(mocks.query).not.toHaveBeenCalled();
     headers.set("x-surge-registration-proof", registrationInternalProof(email, "sign-in"));
     mocks.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ registration_enabled: false, invite_required: false }] });
-    await expect(policy({ path: "/sign-in/email-otp", headers, body: { email } })).rejects.toThrow("当前未开放新账号注册");
+    await expect(policy({ path: "/sign-in/email-otp", headers, body: { email } })).rejects.toThrow("当前暂未开放新账号注册");
   });
 
   it("允许经过受控入口的已有账号，拒绝跨会话使用退出凭证", async () => {

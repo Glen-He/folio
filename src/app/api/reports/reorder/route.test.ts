@@ -64,7 +64,7 @@ describe("报告排序 API", () => {
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
-      error: "汇报列表已发生变化，请刷新后重试",
+      error: "汇报列表已更新，请刷新后重试",
       items: current,
     });
   });

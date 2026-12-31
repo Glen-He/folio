@@ -137,11 +137,11 @@ export function SessionsManager({
         : "退出这台设备？";
   const modalDescription =
     pending?.kind === "current"
-      ? "退出后，本台设备需要重新登录才能继续使用该账号。"
+      ? "退出后，当前设备需重新登录才能继续使用该账号。"
       : pending?.kind === "others"
         ? `将退出另外 ${pending.count} 个活跃会话，当前设备保持登录。`
         : pending?.kind === "single"
-          ? `退出后，「${pending.label}」将需要重新登录，当前设备不受影响。`
+          ? `退出后，「${pending.label}」需重新登录，当前设备不受影响。`
           : "";
 
   return (

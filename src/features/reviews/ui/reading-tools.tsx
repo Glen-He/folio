@@ -396,7 +396,7 @@ export function ReadingTools({
     try {
       localStorage.setItem(marksKey, JSON.stringify(next));
     } catch {
-      toast.info("仅本次阅读可用");
+      toast.info("浏览器存储不可用，本次标记仅在当前页面有效");
     }
   }
   function jumpToMark(i: number) {

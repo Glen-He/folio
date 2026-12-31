@@ -52,20 +52,20 @@ export default function ForgotPasswordPage() {
             <IconMail className="h-6 w-6" />
           </div>
           <h1 className="type-section-title tracking-[-0.01em] text-[var(--text-primary)]">
-            检查你的邮箱
+            请查收邮件
           </h1>
           {email.toLowerCase().endsWith("@" + GUEST_DOMAIN) ? (
             <p className="mt-2 type-body text-[var(--text-secondary)]">
-              检测到 <span className="font-medium text-[var(--text-primary)]">游客模式</span>，无需接收邮件：
+              当前为 <span className="font-medium text-[var(--text-primary)]">游客模式</span>，无需接收邮件；
               <br />
-              页面顶部会以 <span className="font-medium text-[var(--accent-text)]">弹窗</span> 形式直接显示「游客验证码」。
+              页面顶部将 <span className="font-medium text-[var(--accent-text)]">弹窗</span> 显示「游客验证码」。
             </p>
           ) : (
             <p className="mt-2 type-body text-[var(--text-secondary)]">
-              如果 <span className="break-email font-medium text-[var(--text-primary)]">{email}</span>{" "}
-              已注册，你将收到一封重置密码的邮件（1 小时内有效）。
+              若 <span className="break-email font-medium text-[var(--text-primary)]">{email}</span>{" "}
+              已注册，将发送重置密码邮件（1 小时内有效）。
               <br />
-              没收到？请检查垃圾邮件。
+              如未收到，请查看垃圾邮件箱。
             </p>
           )}
           <Link

@@ -78,7 +78,7 @@ export function ShareBoardPublic({ title, token, items }: {
                             className="report-card-review-pill absolute bottom-5 left-5 z-[var(--z-card-action)]"
                           >
                             <IconMessageSquare className="h-[13px] w-[13px] shrink-0" />
-                            <span>{report.openReviewCount} 条待审阅</span>
+                            <span>{report.openReviewCount} 条待处理</span>
                           </Link>
                         ) : null}
                       </div>

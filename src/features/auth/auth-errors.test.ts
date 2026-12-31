@@ -24,7 +24,7 @@ describe("认证错误文案边界", () => {
       "重置失败",
     );
     expect(toChineseError({ code: "EXPIRED_TOKEN" }, "重置失败")).toBe(
-      "链接已过期，请重新发起重置",
+      "链接已过期，请重新申请重置密码",
     );
   });
 });

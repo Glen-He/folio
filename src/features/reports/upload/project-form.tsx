@@ -550,7 +550,7 @@ export function ProjectForm({
               <CardHead icon={ICON_DESC} title="汇报简介" />
               <div className="project-field">
                 <label className="project-label" htmlFor="np-desc">
-                  汇报说明
+                  汇报简介
                 </label>
                 <textarea
                   {...NO_AUTOFILL_INPUT_PROPS}

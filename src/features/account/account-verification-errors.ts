@@ -39,7 +39,7 @@ const DEFINITIONS: DefinitionTable = {
   OTP_REQUIRED: { status: 400, copy: () => "请先获取验证码" },
   OTP_EXPIRED: { status: 400, copy: () => "验证码已失效，请重新获取" },
   OTP_INCORRECT: { status: 400, copy: ({ remaining }) => `验证码错误，还可尝试 ${remaining} 次` },
-  ACCOUNT_CHANGED: { status: 409, copy: () => "账号信息已经发生变化，请重新验证后再试" },
+  ACCOUNT_CHANGED: { status: 409, copy: () => "账号信息已变更，请重新验证" },
   PASSWORD_REQUIRED: { status: 400, copy: () => "请输入当前密码" },
   PASSWORD_INCORRECT: { status: 400, copy: () => "当前密码错误" },
   PASSWORD_VERIFY_RATE_LIMIT: { status: 429, copy: ({ retryAfter }) => `尝试次数过多，请 ${retryAfter} 秒后再试` },
@@ -73,7 +73,7 @@ const DEFINITIONS: DefinitionTable = {
   },
   GUEST_EMAIL_DOMAIN_REQUIRED: {
     status: 400,
-    copy: ({ domain }) => `游客模式暂不支持修改为真实邮箱，新邮箱需为 @${domain} 域名`,
+    copy: ({ domain }) => `游客模式暂不支持绑定真实邮箱，新邮箱须使用 @${domain} 后缀`,
   },
   EMAIL_ALREADY_USED: {
     status: 400,

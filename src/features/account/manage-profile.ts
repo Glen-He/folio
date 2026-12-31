@@ -35,7 +35,7 @@ export async function updateAccountDisplayName(input: {
   if (isGuestEmail(input.email)) {
     throw new AccountProfileError(
       "GUEST_UNSUPPORTED",
-      "游客账号不支持修改昵称",
+      "游客模式不支持修改昵称",
       403,
     );
   }

@@ -112,7 +112,7 @@ export const authRequestPolicy = createAuthMiddleware(async (ctx) => {
       [email],
     );
     if (!existing.rows[0] && !(await getRegistrationPolicy()).enabled) {
-      throw new APIError("FORBIDDEN", { message: "当前未开放新账号注册" });
+      throw new APIError("FORBIDDEN", { message: "当前暂未开放新账号注册" });
     }
   }
 

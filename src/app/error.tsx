@@ -24,7 +24,7 @@ export default function ErrorPage({
           页面暂时无法加载
         </h1>
         <p className="mt-2 type-body text-[var(--text-secondary)]">
-          数据没有丢失。请重试一次；如果仍然失败，稍后再回来看看。
+          数据未丢失，请重试；若仍无法加载，请稍后再试。
         </p>
         <button type="button" onClick={reset} className="btn-primary mt-6">
           重新加载

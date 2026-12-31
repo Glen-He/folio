@@ -80,7 +80,7 @@ export function AvatarEditModal({
       return;
     }
     if (file.size > AVATAR_MAX_SOURCE_BYTES) {
-      setError("图片太大，请选择 8 MB 以内的图片");
+      setError("图片过大，请选择 8 MB 以内的图片");
       return;
     }
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
@@ -126,7 +126,7 @@ export function AvatarEditModal({
       setError(
         err instanceof DOMException && err.name === "AbortError"
           ? "上传超时，请检查网络后重试"
-          : "上传头像失败，请检查网络后重试",
+          : "头像上传失败，请检查网络后重试",
       );
     } finally {
       window.clearTimeout(timer);

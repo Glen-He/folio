@@ -282,7 +282,7 @@ export function AuthPageClient({
               </h1>
               <p className="auth-subtitle" aria-live="polite">
                 {registrationClosed
-                  ? "当前暂未开放注册，可使用已有账号或游客登录"
+                  ? "当前暂未开放注册，请使用已有账号登录或进入游客模式"
                   : ""}
               </p>
 
@@ -442,7 +442,7 @@ export function AuthPageClient({
                               htmlFor="auth-invite-code"
                             >
                               {inviteLocked
-                                ? "邀请码（邀请链接已填写）"
+                                ? "邀请码（已自动填入）"
                                 : inviteRequired
                                   ? "邀请码"
                                   : "邀请码（选填）"}
@@ -474,7 +474,7 @@ export function AuthPageClient({
                         ? "网络较慢，仍在处理…"
                         : "请稍候…"
                       : isSignUp && !registrationOpen
-                        ? "当前未开放注册"
+                        ? "当前暂未开放注册"
                         : isSignUp
                         ? otpSent
                           ? "输入验证码"
@@ -528,7 +528,7 @@ export function AuthPageClient({
                   className="mt-4"
                 />
                 <p className="mt-2 type-caption text-[var(--text-secondary)]">
-                  验证码 6 位数字，输入后自动验证，5 分钟内有效
+                  输入 6 位验证码后自动验证，5 分钟内有效
                 </p>
                 <p role="alert" className="field-error">{error}</p>
                 <p className="mt-2 h-[var(--line-height-caption)] type-caption text-[var(--text-secondary)]">

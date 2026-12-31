@@ -154,7 +154,7 @@ export function ShareSettingsModal({
               行内文字与空白保持默认箭头且点击无效。与「访问保护」「暂停公开访问」同一形态 */}
           <div className="flex h-[var(--field-height-row)] w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
             <span className="min-w-0 truncate type-input text-[var(--text-primary)]">
-              {disabled ? "已暂停" : "允许公开访问"}
+              {disabled ? "已暂停" : "公开访问中"}
             </span>
             <ToggleSwitch
               checked={!disabled}

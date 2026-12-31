@@ -256,11 +256,11 @@ function DeleteIcon({ r }: { r: Report }) {
         busy={deleting}
       >
         <p className="type-body text-[var(--text-body)]">
-          即将删除{" "}
+          即将删除
           <span className="font-medium text-[var(--text-primary)]">
-            {r.title}
-          </span>{" "}
-          及其全部汇报文件，面板入口和分享链接同时失效。此操作不可恢复。
+            「{r.title}」
+          </span>
+          及其全部文件、面板入口与分享链接，此操作不可恢复。
         </p>
         <p className="mt-4 type-caption text-[var(--text-secondary)]">
           请输入验证码{" "}
@@ -273,7 +273,7 @@ function DeleteIcon({ r }: { r: Report }) {
               onCopyError={() => setError("复制失败，请稍后重试")}
             />
           </span>{" "}
-          以确认删除：
+          确认删除：
         </p>
         <OtpCodeInput
           value={typed}
@@ -427,7 +427,7 @@ function ReportCard({
           className="report-card-review-pill absolute bottom-5 left-5 z-[var(--z-card-action)]"
         >
           <IconMessageSquare className="h-[13px] w-[13px] shrink-0" />
-          <span>{r.openReviewCount} 条待审阅</span>
+          <span>{r.openReviewCount} 条待处理</span>
         </Link>
       ) : null}
       {/* 源码顺序 = Tab 顺序，刻意与视觉从左到右一致（删除 → 分享 → 编辑） */}

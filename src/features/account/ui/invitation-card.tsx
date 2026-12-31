@@ -23,7 +23,7 @@ export function InvitationCard({
             <>
               <span className="truncate">
                 <code className="font-mono tracking-[0.06em]">
-                  {initialInvite.code ?? "不可读取"}
+                  {initialInvite.code ?? "无法显示"}
                 </code>
                 {" · 已邀请 "}
                 {initialInvite.useCount}

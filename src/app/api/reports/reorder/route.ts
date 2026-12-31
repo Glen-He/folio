@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     const current = await getReportsByUser(session.user.id);
     return Response.json(
       {
-        error: "汇报列表已发生变化，请刷新后重试",
+        error: "汇报列表已更新，请刷新后重试",
         items: current.map((report) => ({
           slug: report.slug,
           date: report.date.slice(0, 10),

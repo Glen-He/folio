@@ -96,7 +96,7 @@ export function InvitationManager({
                     </div>
                     <p className="settings-row-desc">
                       <code className="font-mono tracking-[0.08em] text-[var(--text-primary)]">
-                        {invite.code ?? "邀请码不可读取"}
+                        {invite.code ?? "邀请码无法显示"}
                       </code>
                     </p>
                   </div>
@@ -120,7 +120,7 @@ export function InvitationManager({
                   <div className="settings-row-copy">
                     <h3 className="settings-row-title">更换邀请码</h3>
                     <p className="settings-row-desc">
-                      更换后旧邀请码与已发出的邀请链接将立即失效
+                      更换后旧邀请码与已发出的邀请链接立即失效
                     </p>
                   </div>
                   <div className="settings-row-control">
@@ -139,7 +139,7 @@ export function InvitationManager({
                   <div className="settings-row-copy">
                     <h3 className="settings-row-title">撤销邀请码</h3>
                     <p className="settings-row-desc">
-                      撤销后已注册人数继续保留，可随时重新生成
+                      撤销后累计邀请人数不受影响，可随时重新生成
                     </p>
                   </div>
                   <div className="settings-row-control">
@@ -220,7 +220,7 @@ export function InvitationManager({
         busy={busy}
       >
         <p className="type-body text-[var(--text-secondary)]">
-          撤销后当前邀请码与已发出的邀请链接将立即失效，已注册人数会继续保留。之后可随时重新生成。
+          撤销后当前邀请码与已发出的邀请链接立即失效，累计邀请人数不受影响。之后可随时重新生成。
         </p>
         <p
           role="alert"

@@ -63,7 +63,7 @@ export function reviewErrorResponse<C extends ReviewErrorCode>(
     case "ACCESS_DENIED":
       return { status: 403, message: "当前链接已失效或无权访问该汇报" };
     case "REVIEW_NOT_FOUND":
-      return { status: 404, message: "审阅记录不存在或已被删除" };
+      return { status: 404, message: "审阅记录不存在或已删除" };
     case "REVIEW_PASSCODE_REQUIRED":
       return { status: 403, message: "该审阅记录已加密，请输入 4 位密码解锁" };
     case "REVIEW_PASSCODE_INVALID":
@@ -87,7 +87,7 @@ export function reviewErrorResponse<C extends ReviewErrorCode>(
     case "REVIEW_LOCKED":
       return {
         status: 409,
-        message: "该审阅记录已归档锁定，解锁后才能继续编辑",
+        message: "该审阅记录已归档，取消归档后方可编辑",
       };
     case "REVIEW_LIMIT_REACHED": {
       const p = params as ReviewErrorParams["REVIEW_LIMIT_REACHED"];
@@ -111,13 +111,13 @@ export function reviewErrorResponse<C extends ReviewErrorCode>(
       };
     }
     case "ITEM_CHANGED":
-      return { status: 409, message: "批注已变动，请重新打开审阅" };
+      return { status: 409, message: "批注已变更，请重新打开审阅记录" };
     case "ITEM_NOT_FOUND":
-      return { status: 404, message: "批注不存在或已被删除" };
+      return { status: 404, message: "批注不存在或已删除" };
     case "REPLY_NOT_FOUND":
-      return { status: 404, message: "回复不存在或已被删除" };
+      return { status: 404, message: "回复不存在或已删除" };
     case "INVALID_TITLE":
-      return { status: 400, message: "审阅名称需为 1–40 字" };
+      return { status: 400, message: "审阅人姓名需为 1–40 字" };
     case "INVALID_PASSCODE_FORMAT":
       return { status: 400, message: "密码需为 4 位数字或字母" };
     case "INVALID_ANCHOR":
@@ -127,11 +127,11 @@ export function reviewErrorResponse<C extends ReviewErrorCode>(
     case "BODY_REQUIRED":
       return { status: 400, message: "请输入批注或回复内容" };
     case "INVALID_CATEGORY":
-      return { status: 400, message: "不支持的批注类型" };
+      return { status: 400, message: "批注类型无效" };
     case "INVALID_RESOLUTION":
-      return { status: 400, message: "不支持的处理状态" };
+      return { status: 400, message: "处理状态无效" };
     case "INVALID_VERDICT":
-      return { status: 400, message: "不支持的审阅结论" };
+      return { status: 400, message: "审阅结论无效" };
     case "INVALID_SUMMARY":
       return { status: 400, message: "审阅总评不能超过 2000 字" };
     case "OWNER_ONLY_FORBIDDEN":

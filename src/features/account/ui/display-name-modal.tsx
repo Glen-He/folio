@@ -130,7 +130,7 @@ export function DisplayNameModal({
           {...NO_AUTOFILL_INPUT_PROPS}
           spellCheck={false}
           maxLength={64}
-          placeholder="输入你的昵称或姓名"
+          placeholder="输入昵称"
           aria-invalid={Boolean(error || (validation && !validation.ok))}
           aria-describedby={feedbackId}
           disabled={saving}

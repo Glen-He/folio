@@ -93,7 +93,7 @@ export function ApiTokensCard({
             {token ? (
               <>
                 <code className="truncate font-mono">
-                  {token.token ? shortMask : "状态异常"}
+                  {token.token ? shortMask : "无法显示"}
                 </code>
                 {token.token && (
                   <CopyIconButton
@@ -135,7 +135,7 @@ export function ApiTokensCard({
         {confirmRevoke ? (
           <div className="animate-step">
             <p className="type-body text-[var(--text-secondary)]">
-              撤销后当前令牌立即失效，使用该令牌的上传脚本将无法继续认证。之后可随时重新创建。
+              撤销后当前令牌立即失效，使用该令牌的脚本或接口将无法通过认证，之后可随时重新创建。
             </p>
             <p
               role="alert"
@@ -178,7 +178,7 @@ export function ApiTokensCard({
                       ? revealed
                         ? token.token
                         : modalMask
-                      : "令牌不可读取"}
+                      : "令牌无法显示"}
                   </code>
                   {token.token && (
                     <>

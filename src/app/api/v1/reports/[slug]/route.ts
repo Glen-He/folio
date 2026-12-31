@@ -27,7 +27,7 @@ export async function PATCH(
   );
   if (!user) {
     return Response.json(
-      { error: "无效的 API 令牌（在账号设置页创建或检查）" },
+      { error: "API 令牌无效，请在「用户中心 → API 令牌」中查看或重新生成" },
       { status: 401 },
     );
   }

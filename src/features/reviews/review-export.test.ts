@@ -97,7 +97,7 @@ describe("review-export", () => {
     expect(openMd).toContain("## 候选结构展示");
     expect(openMd).toContain("### #1 · 待处理");
     expect(openMd).toContain("- 位置：箭头（第 2 页）");
-    expect(openMd).toContain("- 指向附近：9MAP_B · SPR Kᴅ 0.345 nM");
+    expect(openMd).toContain("- 邻近内容：9MAP_B · SPR Kᴅ 0.345 nM");
     expect(openMd).toContain("李白：下版把默认视角再左旋 20 度。");
     expect(openMd).not.toContain("疑问核实");
     expect(openMd).not.toContain("修改建议");
@@ -158,8 +158,8 @@ describe("review-export", () => {
     );
     expect(single).toContain("- 章节：候选结构展示");
     expect(single).toContain("- 位置：箭头（第 2 页 · 9MAP_B 复合物预览）");
-    expect(single).toContain("- 3D 视角：已记录 3D 结构视角快照");
-    expect(single).toContain("- 指向附近：9MAP_B · SPR Kᴅ 0.345 nM");
+    expect(single).toContain("- 3D 视角：已保存视角快照");
+    expect(single).toContain("- 邻近内容：9MAP_B · SPR Kᴅ 0.345 nM");
     expect(single).toContain("- 意见：这里二硫键角度是否遮挡结合口袋？");
     expect(single).toContain("  - 李白：下版把默认视角再左旋 20 度。");
   });
@@ -171,7 +171,7 @@ describe("review-export", () => {
       reviewUrl: "https://surge.example/share/abc12345?r=k9m2p7q4",
       items: sampleItems,
     });
-    expect(receipt).toContain("共 2 条批注，已解决 1 条，待确认 1 条");
+    expect(receipt).toContain("共 2 条批注，已解决 1 条，待处理 1 条");
     expect(receipt).toContain(
       "https://surge.example/share/abc12345?r=k9m2p7q4",
     );

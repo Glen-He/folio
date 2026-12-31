@@ -29,7 +29,7 @@ type DefinitionTable = {
 const DEFINITIONS: DefinitionTable = {
   REGISTRATION_CLOSED: {
     status: 403,
-    copy: () => "当前未开放新账号注册",
+    copy: () => "当前暂未开放新账号注册",
   },
   INVITE_REQUIRED: { status: 400, copy: () => "请输入邀请码" },
   INVITE_INVALID: { status: 400, copy: () => "邀请码无效或已撤销" },

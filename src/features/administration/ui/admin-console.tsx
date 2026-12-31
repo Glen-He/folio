@@ -76,7 +76,7 @@ export function AdminConsole({
         <div className="settings-row">
           <div className="settings-row-copy">
             <h3 className="settings-row-title">仅限邀请码注册</h3>
-            <p className="settings-row-desc">关闭后邀请码仍可选填并记录归因</p>
+            <p className="settings-row-desc">关闭后仍可选填邀请码，并记录邀请来源</p>
           </div>
           <div className="settings-row-control">
             <ToggleSwitch

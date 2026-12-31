@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       declared > AVATAR_MAX_UPLOAD_BYTES
     ) {
       return Response.json(
-        { error: "头像必须是 512 KB 以内的 JPEG 图片" },
+        { error: "头像须为 512 KB 以内的 JPEG 图片" },
         { status: 400, headers: NO_STORE_HEADERS },
       );
     }
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
   const bytes = await readBoundedBytes(request, AVATAR_MAX_UPLOAD_BYTES);
   if (!bytes) {
     return Response.json(
-      { error: "头像必须是 512 KB 以内的 JPEG 图片" },
+      { error: "头像须为 512 KB 以内的 JPEG 图片" },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }

@@ -41,7 +41,7 @@ export async function saveUserAvatar(input: {
   if (isGuestEmail(input.email)) {
     throw new AccountAvatarError(
       "GUEST_UNSUPPORTED",
-      "游客账号不支持上传头像",
+      "游客模式不支持上传头像",
       403,
     );
   }
@@ -127,7 +127,7 @@ export async function removeUserAvatar(input: {
   if (isGuestEmail(input.email)) {
     throw new AccountAvatarError(
       "GUEST_UNSUPPORTED",
-      "游客账号不支持修改头像",
+      "游客模式不支持移除头像",
       403,
     );
   }

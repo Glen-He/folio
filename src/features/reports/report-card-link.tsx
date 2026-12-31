@@ -101,7 +101,7 @@ export function ReportCardLink({
       </div>
       {!(report.openReviewCount && report.openReviewCount > 0) && (
         <div className="mt-2 translate-y-1 type-control-sm text-[var(--accent-text)] opacity-0 transition-all group-hover/report-card:translate-y-0 group-hover/report-card:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100 max-sm:translate-y-0 max-sm:opacity-100">
-          {report.displayMode === "bare" ? "查看网页" : "查看汇报"}
+          {report.displayMode === "bare" ? "打开网页" : "打开汇报"}
         </div>
       )}
     </Link>

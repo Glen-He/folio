@@ -320,7 +320,7 @@ export function SortableReportList({
           (item) => item.slug === String(source.id),
         );
         return report
-          ? `已拿起「${report.title}」。使用方向键移动，空格键放下，Esc 键取消。`
+          ? `已选中「${report.title}」。使用方向键移动，空格键确认位置，Esc 键取消。`
           : undefined;
       },
       dragover({ operation: { source } }: DragStartEvent) {
@@ -472,7 +472,7 @@ export function SortableReportList({
             announcements,
             screenReaderInstructions: {
               draggable:
-                "在汇报卡片上按空格键开始移动，使用方向键选择位置，再按空格键放下；按 Esc 键取消。",
+                "在汇报卡片上按空格键选中，使用方向键移动位置，再按空格键确认位置；按 Esc 键取消。",
             },
           }),
           AutoScroller.configure({

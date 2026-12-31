@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       passwordHash,
     }))
   ) {
-    return Response.json({ error: "验证已过期，请重新开始" }, { status: 400 });
+    return Response.json({ error: "验证已过期，请重新验证" }, { status: 400 });
   }
 
   await logSecurity({ userId: session.user.id, action: "PASSWORD_CHANGED" });

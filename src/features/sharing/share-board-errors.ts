@@ -56,15 +56,15 @@ const DEFINITIONS: ShareBoardErrorDefinitionTable = {
   },
   BOARD_PASSWORD_SETTING_INVALID: {
     status: 400,
-    copy: () => "无效的密码设置",
+    copy: () => "提取码设置无效",
   },
   BOARD_EXPIRY_INVALID: {
     status: 400,
-    copy: () => "有效期档位无效",
+    copy: () => "有效期无效",
   },
   BOARD_DISABLED_INVALID: {
     status: 400,
-    copy: () => "无效的启停设置",
+    copy: () => "访问状态设置无效",
   },
   BOARD_NO_CHANGES: {
     status: 400,

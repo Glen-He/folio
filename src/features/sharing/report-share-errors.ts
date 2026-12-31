@@ -35,15 +35,15 @@ const DEFINITIONS: DefinitionTable = {
   },
   SHARE_EXPIRY_INVALID: {
     status: 400,
-    copy: () => "无效的有效期",
+    copy: () => "有效期无效",
   },
   SHARE_PASSWORD_SETTING_INVALID: {
     status: 400,
-    copy: () => "无效的密码设置",
+    copy: () => "提取码设置无效",
   },
   SHARE_DISABLED_INVALID: {
     status: 400,
-    copy: () => "无效的启停设置",
+    copy: () => "访问状态设置无效",
   },
   SHARE_NO_CHANGES: {
     status: 400,

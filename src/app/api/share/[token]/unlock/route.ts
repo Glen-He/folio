@@ -24,7 +24,7 @@ export async function POST(
   );
   const found = await findValidShare(token);
   if (!found) {
-    return Response.json({ error: "链接无效或已失效" }, { status: 404 });
+    return Response.json({ error: "链接无效或已过期" }, { status: 404 });
   }
 
   const body = await req.json().catch(() => ({}));

@@ -404,7 +404,7 @@ export function ReviewDetailPanel({
     if (!draftAnchor || submittingItem) return;
     const body = draftBody.trim();
     if (draftAnchor.anchorType !== "annotation_shape" && body.length === 0) {
-      setDraftError("请填写批注");
+      setDraftError("请输入批注内容");
       draftInputRef.current?.focus({ preventScroll: true });
       return;
     }
@@ -570,7 +570,7 @@ export function ReviewDetailPanel({
           <button
             type="button"
             onClick={onBack}
-            aria-label={fromQueue ? "返回全部待处理" : "返回审阅列表"}
+            aria-label={fromQueue ? "返回待处理清单" : "返回审阅列表"}
             className="btn-panel-nav"
           >
             <IconChevronLeft className="size-4" />
@@ -675,7 +675,7 @@ export function ReviewDetailPanel({
                         className="action-menu-item"
                       >
                         {copiedAction === "ai" ? <IconCheck /> : <IconCopy />}
-                        {copiedAction === "ai" ? "已复制" : "复制给 AI"}
+                        {copiedAction === "ai" ? "已复制" : "复制为 AI 提示"}
                       </button>
                       <button
                         type="button"
@@ -1204,7 +1204,7 @@ export function ReviewDetailPanel({
                           className="type-compact review-badge"
                           data-tone="warning"
                         >
-                          位置已变动
+                          位置已变更
                         </span>
                       )}
                     </div>
@@ -1587,7 +1587,7 @@ export function ReviewDetailPanel({
                           }
                         >
                           {expanded.has(item.id)
-                            ? "收起讨论"
+                            ? "收起回复"
                             : `查看全部 ${item.replies.length} 条回复`}
                         </button>
                       )}
@@ -1665,7 +1665,7 @@ export function ReviewDetailPanel({
                             void submitReply(item);
                           }
                         }}
-                        placeholder="写下回复…"
+                        placeholder="输入回复…"
                         className="review-textarea"
                       />
                       <ReviewEditorActions
@@ -1804,7 +1804,7 @@ export function ReviewDetailPanel({
         busy={deletingItem}
       >
         <p className="type-body text-[var(--text-secondary)]">
-          批注 #{deleteTarget?.pinNumber} 包含{" "}
+          批注 #{deleteTarget?.pinNumber} 下有{" "}
           {deleteTarget?.replies.length ?? 0} 条回复，删除后无法恢复。
         </p>
         <div className="modal-actions">

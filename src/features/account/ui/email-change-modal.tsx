@@ -333,7 +333,7 @@ function EmailChangeDialog({
             邮箱修改成功
           </p>
           <p className="break-email mt-1.5 type-body text-[var(--text-secondary)]">
-            你的登录邮箱已经更新为{" "}
+            登录邮箱已更新为{" "}
             <span className="font-medium text-[var(--text-primary)]">
               {successEmail}
             </span>
