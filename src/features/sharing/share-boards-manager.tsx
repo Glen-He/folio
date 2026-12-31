@@ -482,7 +482,7 @@ export function ShareBoardsManager({
 
                 <ShareGroup searching={searching}>
                   {board.items.length === 0 ? (
-                    <p className="flex h-9 items-center rounded-[var(--radius-control)] bg-[var(--surface-sunken)] px-3 type-caption text-[var(--text-secondary)]">
+                    <p className="pt-4 type-caption text-[var(--text-secondary)]">
                       暂无汇报
                     </p>
                   ) : (

@@ -59,9 +59,11 @@ const ICON_BACK = <IconChevronLeft className="h-[15px] w-[15px]" />;
  */
 function NoteRow({
   icon,
+  className = "mt-3",
   children,
 }: {
   icon: "info" | "upload" | "lock";
+  className?: string;
   children: React.ReactNode;
 }) {
   const icons = {
@@ -70,7 +72,7 @@ function NoteRow({
     lock: <IconLock strokeWidth={2} className="h-[13px] w-[13px] shrink-0 translate-y-[3px]" />,
   } as const;
   return (
-    <div className="mt-3 flex items-start gap-2 type-caption text-[var(--text-secondary)]">
+    <div className={`${className} flex items-start gap-2 type-caption text-[var(--text-secondary)]`}>
       {icons[icon]}
       <span>{children}</span>
     </div>
@@ -183,10 +185,7 @@ function GuideContent() {
             <UsageNode t="在办公 AI 里用" d="直接把模板发给它，它已经掌握你的工作文档，无需再贴材料" />
           </div>
           <CodeBlock label="汇报页生成模板" code={PROMPT} />
-          <p className="mt-[22px] type-caption text-[var(--text-secondary)]">
-            模板统一卡片外观与间距，卡片内的内容和排版可以自由调整。
-          </p>
-          <NoteRow icon="info">
+          <NoteRow icon="info" className="mt-6">
             重要数据务必亲自核对：AI 只能基于它拿到的材料写内容，材料之外的数据会被编造。
           </NoteRow>
         </section>
@@ -221,7 +220,7 @@ function GuideContent() {
               ))}
             </div>
           </div>
-          <NoteRow icon="info">
+          <NoteRow icon="info" className="mt-6">
             上限：上传文件 50MB（HTML 或 zip）、解压后 100MB、50 个文件、目录 5 层。
           </NoteRow>
           <NoteRow icon="lock">
