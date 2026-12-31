@@ -118,6 +118,49 @@ test.afterAll(async () => {
   }
 });
 
+test("登录注册滑块连续滑动，快速反向与减弱动效保持正确落点", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await expect(page.getByTestId("auth-form")).toHaveAttribute("data-hydrated", "true");
+  const thumb = page.locator(".auth-tabs .segmented-thumb");
+  const login = page.locator(".auth-tabs button").first();
+  const signup = page.locator(".auth-tabs button").last();
+  const start = (await thumb.boundingBox())!;
+  // 在同一页面任务内采样，确保反向操作发生在滑块仍在运动时。
+  const result = await thumb.evaluate(async (element) => {
+    const [first, last] = element.parentElement!.querySelectorAll("button");
+    last.click();
+    await new Promise(requestAnimationFrame);
+    const slide = element.getAnimations().find((a) => a instanceof CSSTransition);
+    if (!slide) throw new Error("missing thumb transition");
+    slide.pause();
+    const duration = Number(slide.effect!.getTiming().duration);
+    slide.currentTime = duration / 2;
+    const middle = element.getBoundingClientRect().left;
+    slide.play();
+    first.click();
+    await new Promise(requestAnimationFrame);
+    const reversed = element.getBoundingClientRect().left;
+    return { duration, middle, reversed };
+  });
+  expect(result.duration).toBeGreaterThan(0);
+  expect(result.middle).toBeGreaterThan(start.x);
+  expect(result.middle).toBeLessThan(start.x + start.width);
+  expect(result.reversed).toBeLessThan(start.x + start.width);
+  await waitForMotion(thumb);
+  await expect(login).toHaveAttribute("aria-pressed", "true");
+  expect((await thumb.boundingBox())!.x).toBeCloseTo(start.x, 0);
+  await signup.click();
+  await waitForMotion(thumb);
+  expect((await thumb.boundingBox())!.x).toBeCloseTo(start.x + start.width, 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await login.focus();
+  await page.keyboard.press("Enter");
+  await expect(login).toHaveAttribute("aria-pressed", "true");
+  expect(await thumb.evaluate((el) => el.getAnimations().length)).toBe(0);
+  expect((await thumb.boundingBox())!.x).toBeCloseTo(start.x, 0);
+});
+
 test("登录与注册切换不会改变认证卡片尺寸", async ({ page }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
@@ -1600,7 +1643,14 @@ test("窄屏导航与文档不横滚，复制反馈不改变布局", async ({ pa
       value: {
         writeText: async (value: string) => {
           if (document.body.dataset.copyTest === "failure") throw new Error("Clipboard blocked");
-          document.body.dataset.copied = value;
+          const data = document.body.dataset;
+          data.copyCount = String(Number(data.copyCount ?? 0) + 1);
+          if (data.copyTest === "pending") {
+            await new Promise<void>((resolve) =>
+              document.addEventListener("clipboard-ready", () => resolve(), { once: true }),
+            );
+          }
+          data.copied = value;
         },
       },
     });
@@ -1632,7 +1682,11 @@ test("窄屏导航与文档不横滚，复制反馈不改变布局", async ({ pa
     await button.scrollIntoViewIfNeeded();
     const bounds = await button.boundingBox();
     expect(bounds).toMatchObject({ width: 48, height: 28 });
+    await page.evaluate(() => { document.body.dataset.copyTest = "pending"; });
     await button.click();
+    await button.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-copy-count", "1");
+    await page.evaluate(() => document.dispatchEvent(new Event("clipboard-ready")));
     await expect(button).toHaveAccessibleName("已复制");
     expect(await page.locator("body").getAttribute("data-copied")).toEqual(
       await page.locator("pre").first().textContent(),
@@ -1646,6 +1700,79 @@ test("窄屏导航与文档不横滚，复制反馈不改变布局", async ({ pa
     await expect(button).toBeFocused();
     expect(await button.boundingBox()).toEqual(bounds);
   }
+});
+
+test("极长汇报名和矮屏下的分享与账号弹窗可操作", async ({ page }) => {
+  const original = fixture.dragReports[0];
+  const title = "Alpha".repeat(18);
+  await db.query("UPDATE reports SET title = $1 WHERE id = $2", [title, original.id]);
+  try {
+    await page.goto("/");
+    await page.getByLabel("邮箱", { exact: true }).fill(fixture.email);
+    await page.getByLabel("密码", { exact: true }).fill(fixture.password);
+    await page.getByTestId("auth-form").getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await page.setViewportSize({ width: 320, height: 270 });
+    await page.getByRole("button", { name: "分享 " + title }).click();
+    const dialog = page.getByRole("dialog");
+    const close = dialog.getByRole("button", { name: "关闭", exact: true });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect(dialog.locator(".security-modal-body")).toBeInViewport({ ratio: 1 });
+    await close.click();
+    await page.goto("/account");
+    const edit = page.locator(".settings-row").filter({ has: page.getByRole("heading", { name: "昵称" }) }).getByRole("button", { name: "修改" });
+    await edit.press("Enter");
+    const name = dialog.getByLabel("昵称", { exact: true });
+    await name.fill("重开验证");
+    await name.press("Escape");
+    await expect(dialog.getByRole("button", { name: "继续修改" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("重开验证");
+    await name.press("Escape");
+    await dialog.getByRole("button", { name: "放弃", exact: true }).click();
+    await expect(edit).toBeFocused();
+  } finally {
+    await db.query("UPDATE reports SET title = $1 WHERE id = $2", [original.title, original.id]);
+  }
+});
+
+test("密码恢复聚焦错误字段，等待期间锁定，失败后允许重试", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 260 });
+  await page.goto("/reset");
+  await page.getByRole("link", { name: "重新申请重置密码" }).click();
+  const email = page.getByLabel("邮箱", { exact: true });
+  const send = page.getByRole("button", { name: "发送重置链接" });
+  await send.click();
+  await expect(email).toBeFocused();
+
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/auth/request-password-reset", async (route) => {
+    await pending;
+    await route.fulfill({ status: 400, json: { code: "INVALID_EMAIL", message: "Invalid email" } });
+  });
+  await email.fill("reset@example.test");
+  try {
+    await send.click();
+    await expect(email).toHaveJSProperty("readOnly", true);
+    await expect(page.getByRole("button", { name: "发送中…" })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(email).toBeEditable();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveValue("reset@example.test");
+
+  await page.goto("/reset?token=e2e-invalid-token");
+  const password = page.getByLabel("新密码", { exact: true });
+  const confirm = page.getByLabel("确认新密码");
+  await password.fill("Test-password-2026");
+  await confirm.fill("Test-password-2025");
+  await page.getByRole("button", { name: "重置密码" }).click();
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toHaveAttribute("aria-invalid", "true");
+  await expect(password).toHaveAttribute("aria-invalid", "false");
 });
 
 test("窄屏修改昵称与裁剪、移除头像，刷新后与账号保持一致", async ({ page }) => {
@@ -1671,6 +1798,14 @@ test("窄屏修改昵称与裁剪、移除头像，刷新后与账号保持一�
   await dialog.locator('input[type="file"]').setInputFiles({
     name: "avatar.png", mimeType: "image/png", buffer: png,
   });
+  const zoom = dialog.getByRole("slider", { name: "缩放头像" });
+  await zoom.press("ArrowRight");
+  const currentZoom = await zoom.inputValue();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "broken.png", mimeType: "image/png", buffer: Buffer.from("invalid"),
+  });
+  await expect(dialog.getByRole("alert")).toHaveText("图片无法读取，请重新选择");
+  await expect(zoom).toHaveValue(currentZoom);
   await dialog.getByRole("button", { name: "保存" }).click();
   await expect(avatar.locator("img")).toHaveAttribute("src", /\/api\/account\/avatar\//);
   await page.reload();

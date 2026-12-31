@@ -57,6 +57,24 @@ export function SegmentedControl<T extends string>({
       data-surface={surface === "canvas" ? "canvas" : undefined}
       className={`segmented-control ${size === "default" ? "type-control" : ""} ${className}`.trim()}
       style={trackStyle}
+      onKeyDown={role === "tablist" ? (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+          ':scope > [role="tab"]:enabled',
+        ));
+        const index = tabs.indexOf(event.target as HTMLButtonElement);
+        if (index < 0) return;
+        const next = {
+          ArrowRight: (index + 1) % tabs.length,
+          ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].click();
+      } : undefined}
     >
       <span
         aria-hidden="true"
@@ -69,7 +87,7 @@ export function SegmentedControl<T extends string>({
         const isDisabled = disabled || option.disabled;
         const stateProps =
           role === "tablist"
-            ? { role: "tab" as const, "aria-selected": selected }
+            ? { role: "tab" as const, "aria-selected": selected, tabIndex: selected ? 0 : -1 }
             : { "aria-pressed": selected };
         return (
           <button

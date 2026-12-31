@@ -1,3 +1,4 @@
+import { MAX_BOARD_TITLE_LENGTH } from "./share-settings";
 import { withTransaction } from "@/infrastructure/database/transaction";
 import { withShareTokenRetry } from "./share-token-retry";
 import type { DisplayMode } from "@/features/reports/display-mode";
@@ -30,7 +31,6 @@ import type { ShareExpiryDays } from "@/features/sharing/share-expiry";
 
 const MAX_SHARE_BOARDS = 20;
 const MAX_BOARD_ITEMS = 100;
-export const MAX_BOARD_TITLE_LENGTH = 40;
 
 type ShareBoardSummary = {
   id: string;
@@ -117,6 +117,13 @@ export async function createOwnerShareBoard(input: {
       max: MAX_BOARD_TITLE_LENGTH,
     });
   }
+  if ((input.passwordProtected !== undefined && typeof input.passwordProtected !== "boolean") ||
+      (input.password !== undefined && typeof input.password !== "string")) {
+    throw new ShareBoardError("BOARD_PASSWORD_SETTING_INVALID");
+  }
+  if (input.disabled !== undefined && typeof input.disabled !== "boolean") {
+    throw new ShareBoardError("BOARD_DISABLED_INVALID");
+  }
   const requestedPasscode =
     typeof input.password === "string" && input.password.trim()
       ? input.password.trim().toUpperCase()
@@ -131,7 +138,7 @@ export async function createOwnerShareBoard(input: {
     typeof input.reportSlug === "string" ? input.reportSlug : undefined;
   const passwordHash = passcode ? await hashSharePassword(passcode) : null;
   const passwordEnc = passcode ? encryptSharePasscode(passcode) : null;
-  const expiresAt = boardExpiryFromDays(input.expiresInDays ?? 0);
+  const expiresAt = boardExpiryFromDays(input.expiresInDays === undefined ? 0 : input.expiresInDays);
   return createShareBoard(
     input.userId,
     title,
@@ -425,24 +432,27 @@ export async function updateShareBoard(
     disabled?: boolean;
     expiresAt?: Date | null;
   },
-): Promise<void> {
-  await withTransaction(async (client) => {
+) {
+  return withTransaction(async (client) => {
     const board = await lockOwnedBoard(client, userId, boardId);
     const nextDisabled = changes.disabled ?? !!board.disabled_at;
     const accessChanged =
       nextDisabled !== !!board.disabled_at ||
       changes.passwordHash !== undefined ||
       changes.expiresAt !== undefined;
-    await client.query(
+    const { rows } = await client.query<
+      Pick<BoardRow, "title" | "disabled_at" | "expires_at" | "password_enc">
+    >(
       `UPDATE share_boards
           SET title = COALESCE($3, title),
               password_hash = CASE WHEN $4::boolean THEN $5 ELSE password_hash END,
               password_enc = CASE WHEN $4::boolean THEN $6 ELSE password_enc END,
-              disabled_at = CASE WHEN $7::boolean THEN NOW() ELSE NULL END,
+              disabled_at = CASE WHEN $7::boolean THEN COALESCE(disabled_at, NOW()) ELSE NULL END,
               expires_at = CASE WHEN $8::boolean THEN $9 ELSE expires_at END,
               access_epoch = access_epoch + CASE WHEN $10::boolean THEN 1 ELSE 0 END,
               updated_at = NOW()
-        WHERE id = $1 AND user_id = $2`,
+        WHERE id = $1 AND user_id = $2
+        RETURNING title, disabled_at, expires_at, password_enc`,
       [
         boardId,
         userId,
@@ -456,6 +466,14 @@ export async function updateShareBoard(
         accessChanged,
       ],
     );
+    const row = rows[0];
+    return {
+      title: row.title,
+      hasPassword: row.password_enc !== null,
+      passcode: row.password_enc ? decryptSharePasscode(row.password_enc) : null,
+      disabled: row.disabled_at !== null,
+      expiresAt: row.expires_at,
+    };
   });
 }
 

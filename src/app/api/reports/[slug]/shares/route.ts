@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { getApiSession } from "@/features/session/api-session";
 import {
   createReportShare,
@@ -43,19 +44,16 @@ export async function POST(
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
 
   const { slug } = await params;
-  const body = (await request.json().catch(() => null)) as {
-    password?: unknown;
-    passwordProtected?: unknown;
-    expiresInDays?: unknown;
-  } | null;
+  const body = await readJsonObject(request);
+  if (body instanceof Response) return body;
   try {
     const share = await createReportShare({
       userId: session.user.id,
       userEmail: session.user.email,
       slug,
-      requestedPasscode: body?.password,
-      passwordProtected: body?.passwordProtected === true,
-      expiresInDays: body?.expiresInDays,
+      requestedPasscode: body.password,
+      passwordProtected: body.passwordProtected,
+      expiresInDays: body.expiresInDays,
     });
     return Response.json({ ok: true, share });
   } catch (error) {

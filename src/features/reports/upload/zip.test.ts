@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { UnzipLimitError, unzipStream } from "@/features/reports/upload/zip";
+import { UnzipLimitError } from "./zip-entry";
+import { unzipStream } from "@/features/reports/upload/zip";
 
 type ZipEntry = { name: string; data: string; mode?: number };
 const tempDirs: string[] = [];

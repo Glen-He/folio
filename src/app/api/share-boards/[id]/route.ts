@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { getApiSession } from "@/features/session/api-session";
 import { deleteShareBoard } from "@/features/sharing/share-board";
 import {
@@ -13,14 +14,15 @@ export async function PATCH(
   const session = await getApiSession();
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
   try {
     const result = await updateShareBoardSettings({
       userId: session.user.id,
       boardId: id,
       settings: body,
     });
-    return Response.json({ ok: true, passcode: result.passcode });
+    return Response.json({ ok: true, ...result });
   } catch (error) {
     if (error instanceof ShareBoardError) {
       return shareBoardErrorResponse(error);

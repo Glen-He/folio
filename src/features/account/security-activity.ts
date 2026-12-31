@@ -1,3 +1,4 @@
+import { DELETION_COOLING_DAYS } from "@/features/account/deletion-policy";
 import { db } from "@/infrastructure/database/client";
 
 type SecurityEventTone = "neutral" | "accent" | "danger";
@@ -31,7 +32,7 @@ const ACTION_META: Record<
   OTP_SENT_EMAIL_CHANGE_NEW: { label: "发送更换邮箱验证码（新邮箱）", tone: "neutral" },
   OTP_SENT_PASSWORD: { label: "发送修改密码验证码", tone: "neutral" },
   OTP_SENT_DELETION: { label: "发送删除账号验证码", tone: "danger" },
-  deletion_scheduled: { label: "申请删除账号（进入 15 天冷却期）", tone: "danger" },
+  deletion_scheduled: { label: `申请删除账号（进入 ${DELETION_COOLING_DAYS} 天冷却期）`, tone: "danger" },
   deletion_cancelled: { label: "取消删除账号申请", tone: "accent" },
 };
 

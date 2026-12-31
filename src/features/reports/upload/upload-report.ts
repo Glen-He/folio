@@ -2,7 +2,8 @@ import { randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { withStorageLocks } from "@/infrastructure/database/client";
-import { unzipStream, UnzipLimitError } from "@/features/reports/upload/zip";
+import { uploadFileKind } from "./upload-file";
+import { unzipStream } from "@/features/reports/upload/zip";
 import type { PoolClient } from "pg";
 import { logger } from "@/infrastructure/logging/logger";
 import {
@@ -21,8 +22,6 @@ import {
 import { newRevisionId } from "@/features/reports/report-capability";
 import {
   MAX_PROJECT_BYTES,
-  MAX_FILES,
-  MAX_DEPTH,
   MAX_USER_TOTAL_BYTES,
   MAX_GUEST_TOTAL_BYTES,
   SITE_TOTAL_CAP_BYTES,
@@ -65,11 +64,6 @@ type UploadResult =
   | UploadFailure;
 
 const MAX_SNAPSHOT_ID_ATTEMPTS = 4;
-
-/** 单 HTML 上传识别（文件名/类型，与前端 fileKind 同规则） */
-function isHtmlUpload(file: { name: string; type: string }): boolean {
-  return /\.(html?|xhtml)$/i.test(file.name) || file.type === "text/html";
-}
 
 /** 单文件大小校验：超限时返回结构化错误。 */
 function assertFileSize(size: number): UploadFailure | null {
@@ -153,15 +147,11 @@ async function stageReportPayload(
   try {
     let projectBytes: number;
     const entryPath = path.join(tmp, "report.html");
-    if (isHtmlUpload(file)) {
+    if (uploadFileKind(file) === "html") {
       await fs.copyFile(file.path, entryPath);
       projectBytes = file.size;
     } else {
-      const result = await unzipStream(file.path, tmp, {
-        maxFiles: MAX_FILES,
-        maxTotalBytes: MAX_PROJECT_BYTES,
-        maxDepth: MAX_DEPTH,
-      });
+      const result = await unzipStream(file.path, tmp);
       projectBytes = result.totalBytes;
       await fs.access(entryPath);
     }
@@ -256,7 +246,7 @@ async function publishReport(
   try {
     staged = await stageReportPayload(file);
   } catch (error) {
-    if (error instanceof UploadError || error instanceof UnzipLimitError || error instanceof StorageCapacityError) {
+    if (error instanceof UploadError || error instanceof StorageCapacityError) {
       return error.toFailure();
     }
     return uploadFailure("UPLOAD_INVALID");

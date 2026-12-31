@@ -133,7 +133,10 @@ export function Toolbar({
             <button
               type="button"
               aria-label="清除搜索"
-              onClick={clear}
+              onClick={() => {
+                input.current?.focus({ preventScroll: true });
+                clear();
+              }}
               className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[var(--icon-muted)] transition-colors hover:bg-[var(--control-hover)] hover:text-[var(--text-primary)]"
             >
               <IconClose className="h-[15px] w-[15px]" />

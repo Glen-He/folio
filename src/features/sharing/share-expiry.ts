@@ -1,3 +1,5 @@
+import { platformDateTime } from "@/shared/platform-time";
+
 /**
  * 分享有效期档位单一来源：分享链接与分享面板共用同一组预设、同一套校验与换算。
  * 天数 0 表示永久有效；UI 下拉选项、服务端校验与到期时刻换算都从这里取，
@@ -36,38 +38,49 @@ export function shareExpiryDate(
 
 // 编辑态独立保留原到期时刻。只有主动选择期限才从提交时重新计时。
 export type ExpiryEdit = ShareExpiryDays | "keep";
-export function expiryLabel(value: string | null, withStatus = false) {
+
+export function expiryLabel(value: string | null, withStatus = false, now = Date.now()) {
   if (!value) return "永久有效";
   const date = new Date(value);
-  const time = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-  return date.getTime() <= Date.now()
+  const time = platformDateTime(date);
+  return date.getTime() <= now
     ? (withStatus ? "已过期 · " : "") + time
     : time + " 到期";
 }
 export function expiryOptions(
   value: string | null,
+  now = Date.now(),
 ): { value: ExpiryEdit; label: string }[] {
   return value
     ? [
-        { value: "keep", label: expiryLabel(value, true) },
+        { value: "keep", label: expiryLabel(value, true, now) },
         ...SHARE_EXPIRY_OPTIONS,
       ]
     : SHARE_EXPIRY_OPTIONS;
 }
+export function shareStatus(
+  value: { disabled: boolean; expiresAt: string | null },
+  now = Date.now(),
+) {
+  if (value.disabled) return "paused";
+  return value.expiresAt && Date.parse(value.expiresAt) <= now ? "expired" : "active";
+}
+
+export const STATUS_LABEL = {
+  active: "生效中",
+  paused: "已暂停",
+  expired: "已过期",
+} as const;
+
+/** 预览保存后的访问状态。取消暂停不会延长原来的有效期。 */
+export function accessLabel(expiresAt: string | null, expiry: ExpiryEdit, disabled: boolean, now = Date.now()) {
+  const status = shareStatus({ expiresAt: expiry === "keep" ? expiresAt : null, disabled }, now);
+  return status === "active" ? "公开访问中" : STATUS_LABEL[status];
+}
+
 export function availability(
   value: { disabled: boolean; expiresAt: string | null },
   now = Date.now(),
 ) {
-  return value.disabled
-    ? "已暂停"
-    : value.expiresAt && Date.parse(value.expiresAt) <= now
-      ? "已过期"
-      : "生效中";
+  return STATUS_LABEL[shareStatus(value, now)];
 }

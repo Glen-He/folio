@@ -1,7 +1,7 @@
 "use client";
 
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useAnchoredPopover } from "./use-anchored-popover";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCheck, IconChevronDown } from "@/shared/ui/icons";
 
@@ -9,19 +9,6 @@ type SelectMenuOption<T extends string | number> = {
   value: T;
   label: string;
 };
-
-const GAP = 6; // 面板与触发器的间距
-const EDGE = 8; // 面板距视口边缘的最小间距
-const MIN_WIDTH = 150; // 面板最小宽度（触发器更窄时也保证选项可读）
-
-/** 面板定位：fixed 视口坐标；top / bottom 二选一，maxHeight 保证不越出视口 */
-interface PanelPosition {
-  top?: number;
-  bottom?: number;
-  left: number;
-  width: number;
-  maxHeight: number;
-}
 
 /**
  * 项目统一的单选下拉菜单：保持原生 select 的键盘语义，同时避免浏览器系统菜单破坏视觉一致性。
@@ -61,8 +48,7 @@ export function SelectMenu<T extends string | number>({
   );
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(selectedIndex);
-  const [pos, setPos] = useState<PanelPosition | null>(null);
-  const revealActive = useRef(false);
+  const pendingReveal = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -79,75 +65,33 @@ export function SelectMenu<T extends string | number>({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  // 重新定位。面板首帧 visibility:hidden（见 JSX），在这里量尺寸是安全的
-  const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
+  function revealOption() {
     const panel = panelRef.current;
-    if (!trigger || !panel) return;
-    const rect = trigger.getBoundingClientRect();
-    const panelHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
-    const width = Math.max(MIN_WIDTH, rect.width);
-    const spaceTop = rect.top - EDGE;
-    const spaceBottom = window.innerHeight - rect.bottom - EDGE;
-    // 优先向下；下方放不下且上方更宽裕时翻到上方（与日期弹层同一策略）
-    const flipUp = panelHeight + GAP > spaceBottom && spaceTop > spaceBottom;
-    const maxHeight = Math.max(0, (flipUp ? spaceTop : spaceBottom) - GAP);
-    const left = Math.min(
-      Math.max(EDGE, rect.left),
-      Math.max(EDGE, window.innerWidth - width - EDGE),
-    );
-    setPos((prev) => {
-      // 向上弹出时按 bottom 锚定：高度变化时面板始终贴着触发器向上生长
-      const next: PanelPosition = flipUp
-        ? { bottom: window.innerHeight - rect.top + GAP, left, width, maxHeight }
-        : { top: rect.bottom + GAP, left, width, maxHeight };
-      const unchanged =
-        prev &&
-        prev.top === next.top &&
-        prev.bottom === next.bottom &&
-        prev.left === next.left &&
-        prev.width === next.width &&
-        prev.maxHeight === next.maxHeight;
-      return unchanged ? prev : next;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const panel = panelRef.current;
-    const trigger = triggerRef.current;
-    if (!panel || !trigger) return;
-    const releasePanel = bindScrollBoundary(panel);
-    const releaseTrigger = bindScrollBoundary(trigger, panel);
-    updatePosition();
-    // Modal body / 页面滚动（capture 捕获子元素滚动）与视口变化时跟随触发器
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      releasePanel();
-      releaseTrigger();
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open, updatePosition]);
-
-  useEffect(() => {
-    const panel = panelRef.current;
-    const option = panel?.children[activeIndex];
-    if (!pos || !panel || !option || !revealActive.current) return;
-    revealActive.current = false;
+    const index = pendingReveal.current;
+    if (!panel || panel.style.visibility !== "visible" || index === null) return;
+    pendingReveal.current = null;
+    const option = panel.children[index];
+    if (!option) return;
     const row = option.getBoundingClientRect();
-    const list = panel.getBoundingClientRect();
-    if (row.top < list.top) panel.scrollTop += row.top - list.top;
-    if (row.bottom > list.bottom) panel.scrollTop += row.bottom - list.bottom;
-  }, [activeIndex, pos]);
+    const top = panel.getBoundingClientRect().top + panel.clientTop;
+    const bottom = top + panel.clientHeight;
+    if (row.top < top) panel.scrollTop += row.top - top;
+    else if (row.bottom > bottom) panel.scrollTop += row.bottom - bottom;
+  }
+
+  useAnchoredPopover(triggerRef, panelRef, open, { matchWidth: true, onPosition: revealOption });
+
+  // 滚轮可以使活动项离开视野。每次键盘导航都定位，首次展开则等浮层就绪。
+  function navigateTo(index: number) {
+    setActiveIndex(index);
+    pendingReveal.current = index;
+    revealOption();
+  }
 
   function openMenu(index = selectedIndex) {
     // Safari 点击按钮默认不聚焦，展开时确保方向键和 Esc 交给当前菜单。
     triggerRef.current?.focus({ preventScroll: true });
-    revealActive.current = true;
-    setActiveIndex(index);
-    setPos(null); // 丢弃上次定位，量完尺寸再显示，避免闪现在旧位置
+    navigateTo(index);
     setOpen(true);
   }
 
@@ -164,16 +108,11 @@ export function SelectMenu<T extends string | number>({
   }
 
   function moveActive(delta: number) {
-    revealActive.current = true;
-    setActiveIndex((current) => {
-      const next = current + delta;
-      if (next < 0) return options.length - 1;
-      if (next >= options.length) return 0;
-      return next;
-    });
+    if (options.length) navigateTo((activeIndex + delta + options.length) % options.length);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "Tab") {
       setOpen(false);
       return;
@@ -194,9 +133,9 @@ export function SelectMenu<T extends string | number>({
     }
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      revealActive.current = true;
-      if (!open) openMenu(event.key === "Home" ? 0 : options.length - 1);
-      else setActiveIndex(event.key === "Home" ? 0 : options.length - 1);
+      const index = event.key === "Home" ? 0 : options.length - 1;
+      if (!open) openMenu(index);
+      else navigateTo(index);
       return;
     }
     if (event.key === "Enter" || event.key === " ") {
@@ -212,8 +151,7 @@ export function SelectMenu<T extends string | number>({
       );
       if (match >= 0) {
         event.preventDefault();
-        revealActive.current = true;
-        if (open) setActiveIndex(match);
+        if (open) navigateTo(match);
         else commit(match);
       }
     }
@@ -276,8 +214,8 @@ export function SelectMenu<T extends string | number>({
             id={listboxId}
             role="listbox"
             aria-labelledby={controlId}
-            className="option-list animate-fade-in z-[var(--z-popover)] overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
-            style={{ position: "fixed", ...(pos ?? { visibility: "hidden" }) }}
+            className="option-list min-w-[min(150px,90vw)] animate-fade-in z-[var(--z-popover)] overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
+            style={{ position: "fixed", visibility: "hidden" }}
           >
             {options.map((option, index) => {
               const isSelected = option.value === value;
@@ -290,9 +228,8 @@ export function SelectMenu<T extends string | number>({
                   role="option"
                   aria-selected={isSelected}
                   tabIndex={-1}
-                  onMouseEnter={() => {
-                    revealActive.current = false;
-                    setActiveIndex(index);
+                  onPointerMove={(event) => {
+                    if (event.pointerType !== "touch" && !isActive) setActiveIndex(index);
                   }}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => commit(index)}

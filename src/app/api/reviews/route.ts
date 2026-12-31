@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import {
   createReview,
   listReportReviews,
@@ -19,7 +20,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   return withReviewRoute(req, { write: true }, async ({ ctx }) => {
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = await readJsonObject(req);
+    if (body instanceof Response) return body;
     const created = await createReview(ctx, {
       title: body.title,
       passcode: body.passcode,

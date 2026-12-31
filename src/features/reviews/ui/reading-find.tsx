@@ -5,34 +5,49 @@ import {
   IconChevronRight,
   IconClose,
 } from "@/shared/ui/icons";
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { useAnchoredPopover } from "@/shared/ui/use-anchored-popover";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import type { ReviewParentCommand } from "@/features/reports/viewer/report-review-protocol";
 
 export function ReadingFind({
   send,
-  count,
-  results,
+  align,
+  results: response,
   close,
   restore,
 }: {
   send: (cmd: ReviewParentCommand) => void;
-  count: string;
-  results: { rows: string[]; total: number; page: number };
+  align: "start" | "end";
+  results: { query: string; rows: string[]; total: number; current: number; page: number } | null;
   close: () => void;
   restore?: () => void;
 }) {
   const [value, setValue] = useState("");
   const [expanded, expand] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (expanded && panel.current)
-      return bindScrollBoundary(panel.current, panel.current);
-  }, [expanded, results]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
   const timer = useRef<number | undefined>(undefined);
   const [composing, setComposing] = useState(false);
+  // 输入变化后立即停用旧结果，避免在防抖和跨窗口回执期间打开上次命中。
+  const results = !composing && value && response?.query === value ? response : null;
+  const count = !results ? "" : results.current ? results.current + " / " + results.total
+    : results.total ? results.total + " 项" : "未找到";
+  const showList = expanded && !!results?.total;
+  useAnchoredPopover(bar, panel, showList, { align, gap: 8 });
+  useEffect(() => {
+    if (!showList) return;
+    function outside(event: Event) {
+      if (event.target instanceof Node && !bar.current?.contains(event.target)) expand(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [showList]);
   const action = useRef(send);
   useEffect(() => {
     action.current = send;
@@ -62,10 +77,11 @@ export function ReadingFind({
   }
   return (
     <div
+      ref={bar}
       className="reading-pill reading-find"
       role="search"
       onKeyDownCapture={(e) => {
-        if (expanded && e.key === "Escape") {
+        if (showList && !e.nativeEvent.isComposing && e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           expand(false);
@@ -99,14 +115,14 @@ export function ReadingFind({
         className="find-count"
         aria-label="查找结果"
         aria-live="polite"
-        disabled={!results.total}
-        aria-expanded={expanded}
+        disabled={!results?.total}
+        aria-expanded={showList}
         onClick={() => expand(!expanded)}
       >
-        {value && count}
+        {count}
       </button>
-      {expanded && results.total > 0 && (
-        <div ref={panel} className="find-matches">
+      {showList && results && (
+        <div ref={panel} className="find-matches" style={{ visibility: "hidden" }}>
           {results.rows.map((row, i) => (
             <button
               type="button"
@@ -154,7 +170,7 @@ export function ReadingFind({
       <button
         type="button"
         disabled={
-          composing || !value.trim() || count === "未找到" || count === "1 / 1"
+          !results || results.total === 0 || (results.current === 1 && results.total === 1)
         }
         aria-label="上一处"
         onClick={() => step(-1)}
@@ -164,7 +180,7 @@ export function ReadingFind({
       <button
         type="button"
         disabled={
-          composing || !value.trim() || count === "未找到" || count === "1 / 1"
+          !results || results.total === 0 || (results.current === 1 && results.total === 1)
         }
         aria-label="下一处"
         onClick={() => step(1)}

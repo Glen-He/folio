@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/shared/ui/page-header";
 import { IconChevronLeft } from "@/shared/ui/icons";
 import { ShareManagement } from "@/features/sharing/share-management";
-import { listAllShares, shareStatus } from "@/features/sharing/report-share";
+import { listAllShares } from "@/features/sharing/report-share";
 import { requireSession } from "@/features/session/session";
 import { listShareBoardsWithItems } from "@/features/sharing/share-board";
 
@@ -31,6 +31,7 @@ export default async function SharesPage() {
         />
 
         <ShareManagement
+            initialNow={Date.now()}
             reports={reports.map(({ slug, title, date, tag }) => ({
               slug,
               title,
@@ -58,13 +59,13 @@ export default async function SharesPage() {
               token: row.token,
               note: row.note,
               passcode: row.passcode,
-              expires_at: row.expires_at,
+              expiresAt: row.expires_at?.toISOString() ?? null,
               view_count: row.view_count,
               created_at: row.created_at,
               report_title: row.report_title,
               report_slug: row.report_slug,
               display_mode: row.display_mode,
-              status: shareStatus(row),
+              disabled: !!row.disabled_at,
             }))}
           />
       </div>

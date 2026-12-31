@@ -135,7 +135,7 @@ export function ReviewQueue({
             value={search}
             onChange={setSearch}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
+              if (e.key === "Escape" && !e.nativeEvent.isComposing) {
                 e.stopPropagation();
                 toggle(false);
                 setSearch("");

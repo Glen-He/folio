@@ -778,6 +778,10 @@ body:has(.review-workspace),
   .review-segment .segmented-option {
     padding-inline: var(--space-1);
   }
+  .review-drawer { --drawer-inset: var(--space-3); }
+}
+
+@media (max-width: 640px), (pointer: coarse) {
   .review-toolbar {
     flex-wrap: wrap;
     justify-content: center;
@@ -791,7 +795,6 @@ body:has(.review-workspace),
   .review-color-picker {
     position: static;
   }
-  .review-drawer { --drawer-inset: var(--space-3); }
 }
 
 @media (pointer: coarse) {
@@ -800,6 +803,8 @@ body:has(.review-workspace),
     min-height: var(--field-height-row);
     min-width: var(--field-height-row);
   }
+  .review-toolbar .dock-split { min-height: var(--field-height-row); }
+  .review-toolbar :is(.dock-split-main, .dock-split-caret) { min-width: var(--field-height-row); }
   .review-toolbar .dock-counter {
     min-height: var(--field-height-row);
   }
@@ -893,8 +898,18 @@ body:has(.review-workspace),
 }
 .reading-pop {
   position: absolute;
+  max-height: min(70dvh, calc(100dvh - 100% - var(--space-5) - 2 * var(--space-2)));
+  overflow-y: auto;
+  overscroll-behavior: none;
   right: 0;
   bottom: calc(100% + var(--space-2));
+}
+/* 矮屏下让目录整体滚动，避免多行操作区把章节列表压扁。 */
+@media (max-height: 440px) {
+  .reading-pop > .reading-list {
+    flex: none;
+    overflow: visible;
+  }
 }
 .review-chapter-pop {
   overflow: hidden;
@@ -1037,10 +1052,13 @@ body:has(.review-workspace),
   background: var(--text-primary);
   color: var(--text-on-fill);
   box-shadow: var(--shadow-floating);
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-3));
+  text-align: center;
 }
 .spotlight-grip {
   position: absolute;
+  touch-action: none;
   pointer-events: auto;
 }
 .spotlight-grip-n { top: -5px; left: 8px; right: 8px; height: 10px; cursor: n-resize; }
@@ -1051,10 +1069,17 @@ body:has(.review-workspace),
 .spotlight-grip-ne { top: -6px; right: -6px; width: 14px; height: 14px; cursor: ne-resize; }
 .spotlight-grip-sw { bottom: -6px; left: -6px; width: 14px; height: 14px; cursor: sw-resize; }
 .spotlight-grip-se { bottom: -6px; right: -6px; width: 14px; height: 14px; cursor: se-resize; }
+.spotlight-grip-move {
+  top: -5px;
+  left: 50%;
+  width: min(40%, var(--control-height));
+  height: 10px;
+  transform: translateX(-50%);
+  cursor: move;
+}
 .spotlight-frame-actions {
-  position: absolute;
-  top: calc(-1 * var(--control-height-row) - var(--space-2));
-  right: 0;
+  position: fixed;
+  z-index: 4;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -1073,7 +1098,13 @@ body:has(.review-workspace),
   color: var(--text-secondary);
   transition: background-color 150ms ease, color 150ms ease;
 }
-.spotlight-frame-actions > button:hover {
+@media (pointer: coarse) {
+  .spotlight-frame-actions > button {
+    width: var(--field-height-row);
+    height: var(--field-height-row);
+  }
+}
+.spotlight-frame-actions > button:is(:hover, :focus-visible) {
   background: var(--control-hover);
   color: var(--text-primary);
 }
@@ -1107,6 +1138,26 @@ body:has(.review-workspace),
   box-shadow: var(--shadow-floating);
   color: var(--text-secondary);
   transition: opacity 220ms ease;
+}
+/* 以功能组为单位换行，窄屏保留首尾翻页、退出与计时器。 */
+@media (max-width: 560px), (pointer: coarse) {
+  .presenter-dock {
+    max-width: calc(100% - 2 * var(--space-2));
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: var(--radius-panel);
+  }
+  .presenter-dock > .dock-divider { display: none; }
+}
+@media (pointer: coarse) {
+  .presenter-dock :is(.review-tool-icon-btn, .dock-counter, .dock-split, .dock-color-trigger, .presenter-timer),
+  .dock-color-swatch {
+    min-height: var(--field-height-row);
+    min-width: var(--field-height-row);
+  }
+  .presenter-dock :is(.dock-split-main, .dock-split-caret) {
+    min-width: var(--field-height-row);
+  }
 }
 .presenter-dock[data-quiet="true"] {
   opacity: 0.24;
@@ -1214,11 +1265,19 @@ body:has(.review-workspace),
   transform: rotate(180deg);
 }
 /* 上浮紧凑菜单：28 px 选项行、纯白底 + --shadow-floating，不另加灰边框 */
-.dock-menu {
+.dock-menu, .dock-color-popover {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-2));
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+:is(.dock-menu, .dock-color-popover, .spotlight-frame-actions):not([data-positioned]) {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+.dock-menu {
   z-index: 8;
   min-width: 148px;
   padding: 6px;
@@ -1226,11 +1285,6 @@ body:has(.review-workspace),
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-floating);
-}
-.dock-menu-end {
-  left: auto;
-  right: 0;
-  transform: none;
 }
 .dock-menu-item {
   display: flex;
@@ -1321,10 +1375,8 @@ body:has(.review-workspace),
   transform: scale(1.06);
 }
 .dock-color-popover {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  transform: translateX(-50%);
+  flex-wrap: wrap;
+  justify-content: center;
   z-index: 8;
   display: flex;
   align-items: center;
@@ -1437,6 +1489,15 @@ body:has(.review-workspace),
   font-size: var(--font-size-compact);
   line-height: var(--line-height-compact);
 }
+.spotlight-frame-actions[data-hint-below] > [data-hint]::after {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+}
+.spotlight-frame-actions > [data-hint]:first-child::after {
+  left: 0;
+  transform: none;
+}
+.spotlight-frame-actions > [data-hint]:last-child::after,
 .reading-dock > [data-hint]:last-child::after {
   left: auto;
   right: 0;
@@ -1488,7 +1549,9 @@ body:has(.review-workspace),
   position: fixed;
   top: var(--space-5);
   right: var(--review-gutter);
-  max-width: 94vw;
+  max-width: calc(100vw - 2 * var(--review-gutter));
+  /* 结果展开时，后绘制的阅读底栏不得截获列表末行的操作。 */
+  z-index: 6;
   gap: var(--option-gap);
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   white-space: nowrap;
@@ -1500,6 +1563,7 @@ body:has(.review-workspace),
 }
 .reading-find input {
   min-width: 0;
+  flex: 1 1 auto;
   outline: none;
   padding-inline: var(--space-2);
   color: var(--text-primary);
@@ -1511,6 +1575,7 @@ body:has(.review-workspace),
 .reading-find button {
   display: grid;
   place-items: center;
+  flex: none;
   width: var(--option-height-compact);
   height: var(--option-height-compact);
   border-radius: var(--radius-pill);
@@ -1519,6 +1584,22 @@ body:has(.review-workspace),
   width: auto;
   padding-inline: var(--space-2);
   color: var(--accent-text);
+}
+@media (max-width: 420px) {
+  .reading-find {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    border-radius: var(--radius-panel);
+  }
+  .reading-find input {
+    grid-column: span 3;
+    width: 100%;
+    min-height: var(--option-height-compact);
+  }
+  .reading-find > button:last-child {
+    grid-column: 4;
+    justify-self: end;
+  }
 }
 .reading-find button:hover:not(:disabled) {
   background: var(--control-hover);
@@ -1545,7 +1626,7 @@ body:has(.review-workspace),
 }
 
 @media (max-width: 500px) {
-  .reading-tools {
+  .reading-tools:not([data-presenting]) {
     right: var(--space-3);
     max-width: calc(100% - 2 * var(--space-3));
     flex-wrap: wrap;
@@ -1564,8 +1645,7 @@ body:has(.review-workspace),
 .reading-mark[draggable=true] {grid-template-columns:minmax(0,1fr) auto var(--option-height-compact)}
 .reading-find .find-count {width:auto;min-width:var(--space-8);padding-inline:var(--space-1)}
 .find-matches,.reading-issues {display:grid;gap:var(--option-gap);overflow-y:auto;overscroll-behavior:none}
-.find-matches {position:absolute;inset-block-start:calc(100% + var(--space-2));right:0;width:min(380px,90vw);max-height:60dvh;padding:6px;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-panel);box-shadow:var(--shadow-popover)}
-[data-view=review] .find-matches {right:auto;left:0}
+.find-matches {position:absolute;width:min(380px,90vw);padding:6px;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-panel);box-shadow:var(--shadow-popover)}
 .reading-find .find-matches button,.reading-issues button {width:100%;height:auto;min-height:var(--option-height);border-radius:var(--radius-inline);padding:var(--space-1) 10px;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-items:start}
 .reading-find .find-matches button:hover {background:var(--control-bg)}
 .reading-issues {max-height:24dvh;color:var(--warning-text)}

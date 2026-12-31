@@ -193,6 +193,14 @@ test("独立内容域报告保留视口、PDF 与外链能力", async ({ page })
   const save = pdfModal.getByRole("link", { name: "下载 PDF" });
   try {
     await expect(preview).toHaveCSS("opacity", "1");
+    const size = page.viewportSize()!;
+    for (const [width, height] of [[390, 320], [780, 300]]) {
+      await page.setViewportSize({ width, height });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      await expect(preview).toBeInViewport({ ratio: 1 });
+      await expect(pdfModalClose).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize(size);
     await expect(save).toBeVisible();
     const [file] = await Promise.all([page.waitForEvent("download"), save.click()]);
     expect(file.suggestedFilename()).toContain("paper.pdf");

@@ -1,5 +1,6 @@
 "use client";
 
+import { platformTimeParts } from "@/shared/platform-time";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -69,7 +70,7 @@ export function AccountForm({
   initialDisplayName,
   initialAvatarUrl,
   isAdmin = false,
-  deletionRequestedAt,
+  deletionDeadline,
   guestExpiresAt,
   activeSessionCount,
   latestSecurityLabel,
@@ -83,7 +84,7 @@ export function AccountForm({
   initialDisplayName: string | null;
   initialAvatarUrl: string | null;
   isAdmin?: boolean;
-  deletionRequestedAt: string | null;
+  deletionDeadline: string | null;
   guestExpiresAt: string | null;
   activeSessionCount: number;
   latestSecurityLabel?: string | null;
@@ -112,12 +113,7 @@ export function AccountForm({
   const isGuest = Boolean(guestExpiresAt);
   const initial = accountInitial(displayName, email);
 
-  // 冷却期截止日期 = 申请时间 + 15 天
-  const deletionLabel = (() => {
-    if (!deletionRequestedAt) return null;
-    const d = new Date(new Date(deletionRequestedAt).getTime() + 15 * 86400000);
-    return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
-  })();
+  const deadline = deletionDeadline && platformTimeParts(new Date(deletionDeadline));
 
   async function handleCancelDeletion() {
     if (cancelingDeletion) return;
@@ -179,7 +175,7 @@ export function AccountForm({
     <>
       <div className="settings-stack">
         {/* ── 仅在已申请删除的 15 天冷却期内置顶提醒 ── */}
-        {deletionRequestedAt && (
+        {deadline && (
           <section className="rounded-[var(--radius-card)] bg-[var(--danger-soft)] px-6 py-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
@@ -187,7 +183,7 @@ export function AccountForm({
                   账号删除冷却中
                 </p>
                 <p className="mt-0.5 type-caption text-[var(--text-primary)]">
-                  将于 {deletionLabel} 永久删除账号与全部汇报，期满前可随时取消。
+                  将于 {deadline.year} 年 {Number(deadline.month)} 月 {Number(deadline.day)} 日 永久删除账号与全部汇报，期满前可随时取消。
                 </p>
                 {cancelDeletionError && (
                   <p role="alert" className="mt-1 type-caption text-[var(--danger-text)]">
@@ -408,7 +404,7 @@ export function AccountForm({
 
         {/* ── 底部收尾：与页头「返回」及全站弹窗统一 36px 高度，删除账号以弱文字置于左侧防误触 ── */}
         <section className="settings-page-actions">
-          {!deletionRequestedAt && (
+          {!deletionDeadline && (
             <button
               type="button"
               onClick={() => setOpenDelete(true)}

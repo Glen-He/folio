@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { createReviewReply } from "@/features/reviews/review-store";
 import { withReviewRoute } from "@/features/reviews/review-http";
 
@@ -7,7 +8,8 @@ export async function POST(
 ) {
   return withReviewRoute(req, { write: true }, async ({ ctx, getCookie }) => {
     const { code, itemId } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = await readJsonObject(req);
+    if (body instanceof Response) return body;
     const reply = await createReviewReply(
       ctx,
       code,

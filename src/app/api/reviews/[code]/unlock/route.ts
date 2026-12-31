@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import {
   reviewUnlockCookieName,
   reviewUnlockProof,
@@ -19,7 +20,8 @@ export async function POST(
   return withReviewRoute(req, {}, async ({ ctx, ip, getCookie }) => {
     const { code } = await params;
     const target = await getReviewForUnlock(ctx, code);
-    const body = (await req.json().catch(() => ({}))) as { passcode?: unknown };
+    const body = await readJsonObject(req);
+    if (body instanceof Response) return body;
 
     let nextGetCookie = getCookie;
     if (target.passwordHash && !ctx.isOwner) {

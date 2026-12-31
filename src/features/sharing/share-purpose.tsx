@@ -2,67 +2,89 @@
 import { useState, useRef, useEffect } from "react";
 import { IconCheck, IconClose, IconRefresh } from "@/shared/ui/icons";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
-export function SharePurpose({
-  id,
-  note,
-  editor,
-}: {
-  id: string;
-  note?: string;
-  editor?: {
-    draft?: string;
-    change: (draft?: string) => void;
-    saving: (busy: boolean) => void;
-    saved: (note: string) => void;
-  };
-}) {
-  const [value, set] = useState(note ?? ""),
-    [localDraft, setLocalDraft] = useState<string | null>(null),
-    [busy, wait] = useState(false),
-    [error, fail] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const draft = editor ? (editor.draft ?? null) : localDraft;
-  const editing = draft !== null;
-  function edit(next: string | null) {
-    if (editor) editor.change(next ?? undefined);
-    else setLocalDraft(next);
+
+type Entry = {
+  draft?: string;
+  saving?: boolean;
+  error?: boolean;
+  saved?: { previous: string; value: string };
+};
+
+/** 备注归属链接列表。筛选、收折和页签切换均可能卸载某一行。 */
+export function useShareNotes() {
+  const [entries, setEntries] = useState<Record<string, Entry>>({});
+  function update(id: string, change: Partial<Entry>) {
+    setEntries((current) => ({ ...current, [id]: { ...current[id], ...change } }));
   }
-  useEffect(() => {
-    if (editing) input.current?.select();
-  }, [editing]);
-  async function save() {
-    if (draft === null || busy) return;
-    wait(true);
-    editor?.saving(true);
-    try {
-      const r = await fetch("/api/shares/" + id, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note: draft }),
-      });
-      if (!r.ok) {
-        fail(true);
-        return;
+
+  function valueOf({ id, note = "" }: { id: string; note?: string }) {
+    const saved = entries[id]?.saved;
+    return saved?.previous === note ? saved.value : note;
+  }
+
+  function editorFor(row: { id: string; note?: string }) {
+    const { id } = row;
+    const entry = entries[id];
+    const value = valueOf(row);
+    const draft = entry?.draft;
+    async function save() {
+      if (draft === undefined || entry.saving) return;
+      const note = draft.trim();
+      update(id, { saving: true, error: false });
+      try {
+        const response = await fetch("/api/shares/" + id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ note }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!response.ok) {
+          update(id, { saving: false, error: true });
+          return;
+        }
+        update(id, { saving: false, draft: undefined, saved: { previous: row.note ?? "", value: note } });
+      } catch {
+        update(id, { saving: false, error: true });
       }
-      set(draft.trim());
-      editor?.saved(draft.trim());
-      edit(null);
-    } catch {
-      fail(true);
-    } finally {
-      wait(false);
-      editor?.saving(false);
     }
+    return {
+      value, draft, save,
+      busy: !!entry?.saving,
+      error: !!entry?.error,
+      edit: (next?: string) => update(id, { draft: next, error: false }),
+    };
   }
+  return {
+    editorFor,
+    valueOf,
+    busy: Object.values(entries).some((entry) => entry.saving),
+    dirty: (row: { id: string; note?: string }) => {
+      const draft = entries[row.id]?.draft;
+      return draft !== undefined && draft.trim() !== valueOf(row);
+    },
+  };
+}
+
+export function SharePurpose({ editor, inDialog = false }: {
+  editor: ReturnType<ReturnType<typeof useShareNotes>["editorFor"]>;
+  inDialog?: boolean;
+}) {
+  const { draft, value, busy, error, edit, save } = editor;
+  const input = useRef<HTMLInputElement>(null);
+  const focusOnOpen = useRef(false);
+  useEffect(() => {
+    if (focusOnOpen.current) input.current?.select();
+    focusOnOpen.current = false;
+  }, [draft]);
   return (
     <span className="flex min-h-[var(--control-height-row)] min-w-0 max-w-full items-center gap-2 type-caption">
-      {draft === null ? (
+      {draft === undefined ? (
         <button
           type="button"
           className="h-[var(--control-height-row)] truncate rounded-[var(--radius-inline)] px-2 text-[var(--text-secondary)] hover:bg-[var(--control-hover)] focus-visible:bg-[var(--control-hover)]"
           aria-label="编辑链接备注"
           onClick={() => {
-            fail(false);
+            focusOnOpen.current = true;
             edit(value);
           }}
         >
@@ -86,7 +108,6 @@ export function SharePurpose({
             value={draft}
             onChange={(e) => {
               edit(e.target.value);
-              fail(false);
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
@@ -95,9 +116,9 @@ export function SharePurpose({
                 void save();
               }
               if (e.key === "Escape") {
-                if (editor && draft.trim() !== value) return;
+                if (inDialog && draft.trim() !== value) return;
                 e.stopPropagation();
-                edit(null);
+                edit();
               }
             }}
           />
@@ -106,7 +127,7 @@ export function SharePurpose({
             className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-inline)] text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
             aria-label="取消备注"
             disabled={busy}
-            onClick={() => edit(null)}
+            onClick={() => edit()}
           >
             <IconClose className="size-4" />
           </button>

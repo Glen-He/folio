@@ -28,10 +28,10 @@ import {
   IconCheck,
   IconUndo,
 } from "@/shared/ui/icons";
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { readingLink } from "./reading-link";
+import { bindScrollBoundary, wheelUnit } from "@/shared/ui/scroll-boundary";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import {
-  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -189,17 +189,16 @@ export function ReadingTools({
   const [quickLaser, setQuickLaser] = useState(false);
   const [spotlightActive, setSpotlightActive] = useState(false);
   const [spotlightMode, setSpotlightMode] = useState<SpotlightMode>("area");
-  const [spotlightPicking, setSpotlightPicking] = useState(false);
+  // 预览与锁定都保存文档坐标，滚动只影响显示，不改变选区。
+  const [docArea, setDocArea] = useState<PresentationRect | null>(null);
+  const spotlightPicking = spotlightActive && spotlightMode === "area" && !docArea;
   const [followRadius, setFollowRadius] = useState(165);
   const [followPoint, setFollowPoint] = useState<{
     x: number;
     y: number;
   } | null>(null);
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
-  const [probe, setProbe] = useState<{
-    rect: PresentationRect | null;
-    scroll: { x: number; y: number };
-  }>({ rect: null, scroll: { x: 0, y: 0 } });
+  const [probe, setProbe] = useState<PresentationRect | null>(null);
   const [cards, setCards] = useState({ current: 0, total: 0 });
   const [blackout, setBlackout] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -246,17 +245,18 @@ export function ReadingTools({
   const latest = useRef<ReadingPosition | null>(null);
   // 保留进入本页时的进度。当前滚动只更新下次打开的记录。
   const [lastPosition, setLastPosition] = useState<ReadingPosition | null>(null);
-  const [filtersChanged, setFiltersChanged] = useState(false);
   const [finding, setFinding] = useState(false);
-  const [count, setCount] = useState("");
   type Mark = ReadingPosition & { markId: string };
   const [marks, setMarks] = useState<Mark[]>([]);
   const savedMarks = useRef<Mark[]>([]);
   const [results, setResults] = useState<{
+    query: string;
     rows: string[];
+    current: number;
     page: number;
     total: number;
-  }>({ rows: [], page: 0, total: 0 });
+    filtersChanged: boolean;
+  } | null>(null);
   const [digits, setDigits] = useState("");
   const [detour, setDetour] = useState(false);
   const enteringMark = useRef(false);
@@ -360,7 +360,6 @@ export function ReadingTools({
     if (!presenting) {
       setTool("browse");
       setSpotlightActive(false);
-      setSpotlightPicking(false);
     }
     if (!start) setStart(latest.current);
     enteringMark.current = true;
@@ -381,7 +380,6 @@ export function ReadingTools({
     setQuickLaser(false);
     setTool("browse");
     setSpotlightActive(false);
-    setSpotlightPicking(false);
     clearInk.current?.();
     if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
@@ -399,17 +397,15 @@ export function ReadingTools({
     setFinding(false);
     if (spotlightActive) {
       setSpotlightActive(false);
-      setSpotlightPicking(false);
-      setProbe({ rect: null, scroll: scrollPos });
     } else {
-      setSpotlightActive(true);
-      setSpotlightPicking(spotlightMode === "area");
+      switchSpotlightMode(spotlightMode);
     }
   }
   function switchSpotlightMode(nextMode: SpotlightMode) {
+    setProbe(null);
+    setDocArea(null);
     setSpotlightMode(nextMode);
     setSpotlightActive(true);
-    setSpotlightPicking(nextMode === "area");
   }
   function stepPresentation(delta: -1 | 1) {
     if (owner && marks.length > 0) {
@@ -423,16 +419,26 @@ export function ReadingTools({
   function adjustFollowRadius(delta: number) {
     setFollowRadius((r) => Math.max(90, Math.min(320, r + delta)));
   }
-  const handleWheelForward = useCallback(
-    (dx: number, dy: number, shiftKey: boolean) => {
-      if (spotlightActive && spotlightMode === "follow" && shiftKey) {
-        adjustFollowRadius(dy < 0 ? 20 : -20);
+  // 仅把盖在正文上的交互层滚轮交回沙箱。菜单独立滚动，浏览器缩放保持原生行为。
+  useEffect(() => {
+    const tools = root.current;
+    if (!tools || !hasOverlay) return;
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+      if (!(event.target instanceof Element) || !event.target.closest(
+        ".reading-pointer, .reading-spotlight-layer, .spotlight-frame-actions",
+      )) return;
+      event.preventDefault();
+      if (spotlightActive && spotlightMode === "follow" && event.shiftKey) {
+        adjustFollowRadius(event.deltaY < 0 ? 20 : -20);
         return;
       }
-      sendRef.current({ type: "scroll-by", dx, dy });
-    },
-    [spotlightActive, spotlightMode],
-  );
+      const unit = wheelUnit(event, event.target, window.innerHeight);
+      sendRef.current({ type: "scroll-by", dx: event.deltaX * unit, dy: event.deltaY * unit });
+    }
+    tools.addEventListener("wheel", wheel, { passive: false });
+    return () => tools.removeEventListener("wheel", wheel);
+  }, [hasOverlay, spotlightActive, spotlightMode]);
   function handlePresentKeyEvent(e: {
     key: string;
     shiftKey: boolean;
@@ -468,15 +474,13 @@ export function ReadingTools({
         else setOpen(false);
         return true;
       }
-      if (spotlightActive && spotlightPicking) {
+      if (spotlightPicking) {
         setSpotlightActive(false);
-        setSpotlightPicking(false);
         return true;
       }
       if (tool !== "browse" || spotlightActive || canUndoInk) {
         setTool("browse");
         setSpotlightActive(false);
-        setSpotlightPicking(false);
         setQuickLaser(false);
         clearInk.current?.();
         return true;
@@ -543,11 +547,7 @@ export function ReadingTools({
     setOpen(false);
     setTool("browse");
     setSpotlightActive(false);
-    setSpotlightPicking(false);
-    if (!finding) {
-      setFiltersChanged(false);
-      setCount("");
-    }
+    if (!finding) setResults(null);
     setFinding(true);
     root.current
       ?.querySelector<HTMLInputElement>(".reading-find input")
@@ -666,18 +666,22 @@ export function ReadingTools({
         return;
       }
       if (event.type === "focus-target") {
+        if (!spotlightPicking) return;
         const off = frameOffset();
-        setProbe({
-          rect: event.rect
-            ? {
-                left: event.rect.left + off.left,
-                top: event.rect.top + off.top,
-                right: event.rect.right + off.left,
-                bottom: event.rect.bottom + off.top,
-              }
-            : null,
-          scroll: { x: event.scrollX, y: event.scrollY },
-        });
+        const dx = off.left + event.scrollX;
+        const dy = off.top + event.scrollY;
+        const area = event.rect && {
+          left: event.rect.left + dx,
+          top: event.rect.top + dy,
+          right: event.rect.right + dx,
+          bottom: event.rect.bottom + dy,
+        };
+        if (event.commit) {
+          if (area) setDocArea(area);
+          else setSpotlightActive(false);
+        } else {
+          setProbe(area);
+        }
         return;
       }
       if (event.type === "presentation-cards") {
@@ -697,7 +701,8 @@ export function ReadingTools({
         return;
       }
       if (event.type === "find-page") {
-        setResults((prev) => ({ ...prev, page: event.page, rows: event.rows }));
+        setResults((prev) => prev?.query === event.query
+          ? { ...prev, page: event.page, rows: event.rows } : prev);
         return;
       }
       if (event.type === "chapter-key") {
@@ -727,15 +732,7 @@ export function ReadingTools({
         return;
       }
       if (event.type === "find-result") {
-        setResults({ rows: event.rows, page: 0, total: event.total });
-        setFiltersChanged(event.filtersChanged);
-        setCount(
-          event.total && event.current
-            ? event.current + " / " + event.total
-            : event.total
-              ? event.total + " 项"
-              : "未找到",
-        );
+        if (finding) setResults({ ...event, page: 0 });
         if (!finding && !event.current) toast.info("未能定位原文");
         return;
       }
@@ -784,7 +781,7 @@ export function ReadingTools({
           send({
             type: "find-text",
             text: find,
-            hit: Number(new URLSearchParams(url.hash.slice(1)).get("hit")),
+            hit: Number(params.get("hit")),
           });
       }
       try {
@@ -884,8 +881,11 @@ export function ReadingTools({
       }
     };
     const tools = root.current;
-    const list = tools?.querySelector<HTMLElement>(".reading-list");
-    const release = tools && list ? bindScrollBoundary(tools, list) : undefined;
+    const menu = tools?.querySelector<HTMLElement>(".reading-pop");
+    const list = menu?.querySelector<HTMLElement>(".reading-list");
+    const release = tools && menu && list
+      ? bindScrollBoundary(tools, () => menu.scrollHeight > menu.clientHeight ? menu : list)
+      : undefined;
     document.addEventListener("pointerdown", dismiss);
     root.current
       ?.querySelector<HTMLElement>('[aria-current="true"]')
@@ -909,7 +909,6 @@ export function ReadingTools({
     setBlackout(false);
     setTool("browse");
     setSpotlightActive(false);
-    setSpotlightPicking(false);
     setQuickLaser(false);
     setFinding(false);
     setTab("contents");
@@ -931,14 +930,8 @@ export function ReadingTools({
       );
       return;
     }
-    const url = new URL(location.href);
-    url.hash = "";
-    const item = url.searchParams.get("item");
-    url.search = "";
-    if (item) url.searchParams.set("item", item);
-    url.searchParams.set("at", at);
     try {
-      await writeClipboardText(url.href);
+      await writeClipboardText(readingLink(location.href, { position: at }));
       setCopied(true);
     } catch {
       toast.error("复制失败，请重试");
@@ -978,8 +971,7 @@ export function ReadingTools({
           ? "top"
           : null
       : null;
-  const effectiveTool: PresentTool =
-    spotlightActive && spotlightPicking ? "browse" : tool;
+  const effectiveTool: PresentTool = spotlightPicking ? "browse" : tool;
   const useMarksPaging = owner && marks.length > 0;
   return (
     <div
@@ -997,9 +989,9 @@ export function ReadingTools({
         <ReadingFind
           results={results}
           send={send}
-          count={count}
+          align={view === "review" ? "start" : "end"}
           restore={
-            filtersChanged && back
+            results?.filtersChanged && back
               ? () => {
                   setFinding(false);
                   returnToPrevious();
@@ -1014,28 +1006,24 @@ export function ReadingTools({
           {spotlightActive && (
             <ReadingSpotlight
               mode={spotlightMode}
-              picking={spotlightPicking}
+              docArea={docArea}
               interactiveGrips={tool === "browse"}
               followPoint={followPoint}
               followRadius={followRadius}
               scroll={scrollPos}
-              probeRect={probe.rect}
-              probeScroll={probe.scroll}
-              onLock={() => setSpotlightPicking(false)}
-              onStartPick={() => setSpotlightPicking(true)}
-              onExit={() => {
-                setSpotlightActive(false);
-                setSpotlightPicking(false);
-              }}
-              onProbe={(x, y) => {
+              probeRect={probe}
+              onAreaChange={setDocArea}
+              onStartPick={() => switchSpotlightMode("area")}
+              onExit={() => setSpotlightActive(false)}
+              onProbe={(x, y, commit) => {
                 const off = frameOffset();
                 send({
                   type: "probe-focus-target",
+                  commit,
                   x: x - off.left,
                   y: y - off.top,
                 });
               }}
-              onWheelForward={handleWheelForward}
             />
           )}
           {hasOverlay && (
@@ -1048,7 +1036,6 @@ export function ReadingTools({
               undoRef={undoInk}
               clearRef={clearInk}
               onInkChange={setCanUndoInk}
-              onWheelForward={handleWheelForward}
             />
           )}
           {navMode && (
@@ -1090,7 +1077,7 @@ export function ReadingTools({
               spotlightLocked={!spotlightPicking}
               onToggleSpotlight={toggleSpotlight}
               onSpotlightModeChange={switchSpotlightMode}
-              onReselectSpotlight={() => setSpotlightPicking(true)}
+              onReselectSpotlight={() => switchSpotlightMode("area")}
               hasInk={canUndoInk}
               onUndoInk={() => {
                 undoInk.current?.();

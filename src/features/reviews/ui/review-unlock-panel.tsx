@@ -8,7 +8,7 @@ import type {
   ReviewDetailView,
   ReviewSummaryView,
 } from "@/features/reviews/review-types";
-import { normalizePasscodeInput } from "./review-format-time";
+import { normalizePasscodeInput } from "./review-passcode";
 
 /** 加密审阅记录的 4 位密码解锁面板（样式与全站分享密码门保持一致）。 */
 export function ReviewUnlockPanel({
@@ -65,8 +65,8 @@ export function ReviewUnlockPanel({
         </button>
       </header>
 
-      <div className="review-drawer-body justify-center">
-        <div className="w-full py-6 text-center">
+      <div className="review-drawer-body">
+        <div className="my-auto w-full py-6 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
             <IconLock className="h-6 w-6" />
           </div>
@@ -77,12 +77,13 @@ export function ReviewUnlockPanel({
           <input
             type="text"
             value={passcode}
+            readOnly={loading}
             onChange={(e) => {
               setPasscode(normalizePasscodeInput(e.target.value));
               setError("");
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSubmit();
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) void handleSubmit();
             }}
             placeholder="4 位密码"
             maxLength={4}

@@ -1,3 +1,4 @@
+import { shareStatus } from "./share-expiry";
 import { initializeSchema } from "@/infrastructure/database/migrations";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auth } from "@/features/auth/auth";
@@ -6,10 +7,13 @@ import {
   createReportShare,
   findValidShare,
   listSharesBySlug,
-  shareStatus,
   updateReportShareSettings,
   verifySharePassword,
 } from "./report-share";
+
+function statusOf(row: { disabled_at: Date | null; expires_at: Date | null }) {
+  return shareStatus({ disabled: !!row.disabled_at, expiresAt: row.expires_at?.toISOString() ?? null });
+}
 
 // 分享设置的写入路径（暂停 / 有效期 / 提取码）与公开读取的 fail closed 行为，
 // 需要真实数据库（access_epoch 递增、disabled_at 生效都在 SQL 层）。
@@ -65,11 +69,11 @@ describe("分享设置", () => {
 
     await updateReportShareSettings({ userId, shareId: share.id, disabled: true });
     expect(await findValidShare(share.token)).toBeNull();
-    expect(shareStatus(await shareRow(share.id))).toBe("paused");
+    expect(statusOf(await shareRow(share.id))).toBe("paused");
 
     await updateReportShareSettings({ userId, shareId: share.id, disabled: false });
     expect(await findValidShare(share.token)).not.toBeNull();
-    expect(shareStatus(await shareRow(share.id))).toBe("active");
+    expect(statusOf(await shareRow(share.id))).toBe("active");
   });
 
   it("改动访问设置递增 access_epoch，并写入新的到期时间", async () => {
@@ -85,7 +89,7 @@ describe("分享设置", () => {
     expect(after.access_epoch).toBe(before.access_epoch + 1);
     expect(after.expires_at).not.toBeNull();
     expect(after.expires_at!.getTime()).toBeGreaterThan(Date.now());
-    expect(shareStatus(after)).toBe("active");
+    expect(statusOf(after)).toBe("active");
   });
 
   it("可重新生成或清除提取码，并同步哈希", async () => {

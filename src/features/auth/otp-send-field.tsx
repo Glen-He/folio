@@ -66,6 +66,7 @@ export const OtpSendField = forwardRef<HTMLInputElement, OtpSendFieldProps>(
           onComplete={onComplete}
           placeholder={placeholder}
           disabled={disabled}
+          readOnly={sending}
           aria-label={ariaLabel}
           className="otp-field-input"
         />

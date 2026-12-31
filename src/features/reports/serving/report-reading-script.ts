@@ -217,11 +217,11 @@ export const reportReadingScript = String.raw`
     if(hash.has("find"))revealSearch(hash.get("find").slice(0,120),0,false,Number(hash.get("hit")));
     else openRecord(hash.get("entry")||hash.get("source"));
   },{once:true});
-  var findRows=[],findQuery="",findIndex=-1,findStyle,findTimer,findOrigin=null,findActive=false,landingY=null;
+  var findRows=[],findText="",findQuery="",findIndex=-1,findStyle,findTimer,findOrigin=null,findActive=false,landingY=null;
   function findResult(current,total){
     var changed=findOrigin&&returnPoints.at(-1)===findOrigin&&
       JSON.stringify(findOrigin.filters)!==JSON.stringify(filtersOf(document.body,true));
-    emit({type:"find-result",current:current,total:total,filtersChanged:!!changed,rows:findRows.slice(0,40)});
+    emit({type:"find-result",query:findText,current:current,total:total,filtersChanged:!!changed,rows:findRows.slice(0,40)});
   }
   // 首页命中允许停留核对。离开附近才收起，折返时取消计时。
   function updateLanding(){
@@ -266,7 +266,7 @@ export const reportReadingScript = String.raw`
     return range;
   }
   function revealSearch(text,step,interactive,hit){
-    clearFind();findRows=[];
+    clearFind();findRows=[];findText=text;
     var needle=normText(text).toLowerCase();
     findActive=!!interactive;
     if(!needle){
@@ -502,7 +502,7 @@ export const reportReadingScript = String.raw`
     window.scrollTo({top:targetTop,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
     emit({type:"presentation-cards",current:next,total:cards.length});
   }
-  function probeFocusTarget(x,y){
+  function probeFocusTarget(x,y,commit){
     var list=document.elementsFromPoint?document.elementsFromPoint(x,y):[];
     var selectors=[".viewer-layout",".view-layout",".v3d",".chart",".table-wrap","figure",".metrics",".report-work-summary",".panel",".explanation","details",".card"];
     var found=null;
@@ -518,7 +518,7 @@ export const reportReadingScript = String.raw`
     }
     var pad=6;
     emit({
-      type:"focus-target",
+      type:"focus-target",commit:commit,
       rect:found?{
         left:Math.max(0,Math.round(found.left-pad)),
         top:Math.max(0,Math.round(found.top-pad)),

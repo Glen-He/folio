@@ -280,8 +280,11 @@ function EmailChangeDialog({
               autoComplete="email"
               placeholder="name@example.com"
               value={newEmail}
+              readOnly={busy}
               onChange={(e) => {
                 setNewEmail(e.target.value);
+                setNewOtp("");
+                setNewSent(false);
                 setNewEmailError("");
                 setMsg(null);
               }}

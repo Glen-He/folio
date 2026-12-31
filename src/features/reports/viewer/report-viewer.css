@@ -84,13 +84,18 @@
 }
 
 /* PDF 预览属于报告查看器自身排版，不放在 shared Modal 样式中。 */
+.report-pdf-body {
+  display: flex;
+  flex-direction: column;
+}
+
 .report-pdf-shell {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   justify-items: end;
   gap: var(--space-2);
-  height: min(76vh, 820px);
-  min-height: 520px;
+  height: min(76dvh, 820px);
+  min-height: var(--control-height);
   overflow: hidden;
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -98,6 +103,8 @@
 
 .report-pdf-preview {
   display: block;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
   border: 0;
@@ -105,8 +112,12 @@
 }
 
 @media (max-width: 480px) {
-  .report-pdf-shell {
-    height: 72vh;
-    min-height: 420px;
+  .report-pdf-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.report-pdf-shell {
+    height: 72dvh;
   }
 }

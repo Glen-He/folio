@@ -1,11 +1,11 @@
 "use client";
 
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   REVIEW_MARK_COLORS,
   type ReviewMarkColor,
 } from "@/features/reports/viewer/report-review-protocol";
+import { DockMenu } from "./dock-menu";
 import { IconCheck } from "@/shared/ui/icons";
 
 const labels: Record<ReviewMarkColor, string> = {
@@ -28,30 +28,7 @@ export function ReviewColorPicker({
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const panel = menu.current;
-    panel?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
-    function closeOutside(event: PointerEvent) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function dismiss() {
-      setOpen(false);
-    }
-    const picker = root.current;
-    const release = picker && panel ? bindScrollBoundary(picker, panel) : undefined;
-    document.addEventListener("pointerdown", closeOutside);
-    window.addEventListener("blur", dismiss);
-    return () => {
-      release?.();
-      document.removeEventListener("pointerdown", closeOutside);
-      window.removeEventListener("blur", dismiss);
-    };
-  }, [open]);
 
   function close() {
     setOpen(false);
@@ -59,13 +36,7 @@ export function ReviewColorPicker({
   }
 
   return (
-    <div
-      ref={root}
-      className="review-color-picker"
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
+    <div className="review-color-picker">
       <button
         ref={trigger}
         type="button"
@@ -92,34 +63,12 @@ export function ReviewColorPicker({
         />
       </button>
       {open && (
-        <div
-          ref={menu}
+        <DockMenu
           id={id}
-          role="menu"
-          aria-label="标注颜色"
-          aria-orientation="horizontal"
-          className="dock-color-popover animate-fade-in"
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.key === "Escape") {
-              event.preventDefault();
-              close();
-              return;
-            }
-            const items = Array.from(event.currentTarget.querySelectorAll("button"));
-            const index = items.indexOf(document.activeElement as HTMLButtonElement);
-            const next = {
-              Home: 0,
-              End: items.length - 1,
-              ArrowLeft: index - 1,
-              ArrowRight: index + 1,
-              ArrowUp: index - 1,
-              ArrowDown: index + 1,
-            }[event.key];
-            if (next === undefined) return;
-            event.preventDefault();
-            items[(next + items.length) % items.length]?.focus({ preventScroll: true });
-          }}
+          label="标注颜色"
+          palette
+          triggerRef={trigger}
+          onClose={() => setOpen(false)}
         >
           {colors.map((key) => (
             <button
@@ -140,7 +89,7 @@ export function ReviewColorPicker({
               </span>
             </button>
           ))}
-        </div>
+        </DockMenu>
       )}
     </div>
   );

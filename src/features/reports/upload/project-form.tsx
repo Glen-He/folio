@@ -1,7 +1,9 @@
 "use client";
 
+import { uploadFileKind } from "./upload-file";
+import { MAX_ZIP_BYTES } from "../storage/storage-limits";
 import { FilePreview } from "./file-preview";
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { useAnchoredPopover } from "@/shared/ui/use-anchored-popover";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
@@ -232,20 +234,20 @@ export function ProjectForm({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const colorPanelRef = useRef<HTMLDivElement>(null);
   const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useAnchoredPopover(colorTriggerRef, colorPanelRef, colorOpen, { align: "end" });
 
   useEffect(() => {
     if (!colorOpen) return;
     const panel = colorPanelRef.current;
     const trigger = colorTriggerRef.current;
     if (!panel || !trigger) return;
-    const releasePanel = bindScrollBoundary(panel);
-    const releaseTrigger = bindScrollBoundary(trigger, panel);
-    function outside(event: PointerEvent) {
+    function outside(event: Event) {
       const target = event.target as Node;
       if (!panel?.contains(target) && !trigger?.contains(target))
         setColorOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         setColorOpen(false);
@@ -254,28 +256,23 @@ export function ProjectForm({
     }
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
     return () => {
-      releasePanel();
-      releaseTrigger();
       document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [colorOpen]);
 
-  // 上传文件类型：zip 压缩包（含 report.html 及辅助文件）或单个 HTML 文件
-  function fileKind(f: File): "zip" | "html" | null {
-    if (/\.zip$/i.test(f.name) || f.type === "application/zip") return "zip";
-    if (/\.(html?|xhtml)$/i.test(f.name) || f.type === "text/html") {
-      return "html";
-    }
-    return null;
-  }
-
   function acceptFile(f: File | null | undefined) {
     if (loading || !f) return;
-    if (!fileKind(f)) {
-      setFile(null);
-      setErrors((p) => ({ ...p, file: "请选择 ZIP 压缩包或 HTML 文件" }));
+    const error = !uploadFileKind(f)
+      ? "请选择 ZIP 压缩包或 HTML 文件"
+      : f.size > MAX_ZIP_BYTES
+        ? uploadErrorCopy("FILE_TOO_LARGE", { max: MAX_ZIP_BYTES / 1024 / 1024 })
+        : null;
+    if (error) {
+      setErrors((p) => ({ ...p, file: file ? error + "，已保留原选择" : error }));
       return;
     }
     setMissingFile(false);
@@ -476,16 +473,21 @@ export function ProjectForm({
                     type="button"
                     aria-label="选择标签颜色"
                     aria-expanded={colorOpen}
-                    onClick={() => setColorOpen((o) => !o)}
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setColorOpen((o) => !o);
+                    }}
                     style={{ backgroundColor: tagSwatchColor(tagColor) }}
-                    className="absolute right-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_var(--border-hover)] transition-transform duration-150 hover:scale-110"
+                    className="absolute right-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_var(--border-hover)] transition-shadow duration-150 hover:ring-2 hover:ring-[var(--border)]"
                   />
                   {colorOpen && (
                     <div
                       ref={colorPanelRef}
                       role="dialog"
                       aria-label="标签色板"
-                      className="absolute right-0 top-full z-[var(--z-dropdown)] mt-2 flex gap-[var(--option-gap)] rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]"
+                      style={{ visibility: "hidden" }}
+                      className="absolute z-[var(--z-dropdown)] flex w-max flex-wrap overflow-y-auto overscroll-none gap-[var(--option-gap)] rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]"
                     >
                       {TAG_PALETTE.map((c) => (
                         <button
@@ -501,7 +503,7 @@ export function ProjectForm({
                             });
                           }}
                           style={{ backgroundColor: c.swatch }}
-                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[var(--radius-inline)] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] transition-transform duration-150 hover:scale-105"
+                          className="flex size-[var(--option-height-compact)] cursor-pointer items-center justify-center rounded-[var(--radius-inline)] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] transition-transform duration-150 hover:scale-105"
                         >
                           {tagColor === c.bg && (
                             <IconCheck className="h-3.5 w-3.5 text-[var(--text-on-fill)]" />
@@ -586,7 +588,7 @@ export function ProjectForm({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".zip,.html,.htm,application/zip,text/html"
+                accept=".zip,.html,.htm,.xhtml,application/zip,text/html"
                 className="sr-only"
                 onChange={(e) => acceptFile(e.target.files?.[0])}
               />
@@ -655,7 +657,7 @@ export function ProjectForm({
                 <div className="file-state">
                   <div className="file-state-row">
                     <span className="file-badge">
-                      {fileKind(file) === "html" ? "HTML" : "ZIP"}
+                      {uploadFileKind(file) === "html" ? "HTML" : "ZIP"}
                     </span>
                     <div className="min-w-0">
                       <p className="file-name">{file.name}</p>
@@ -669,6 +671,7 @@ export function ProjectForm({
                         type="button"
                         onClick={() => {
                           setFile(null);
+                          setErrors((p) => ({ ...p, file: undefined }));
                           if (fileInputRef.current)
                             fileInputRef.current.value = "";
                         }}
@@ -702,7 +705,7 @@ export function ProjectForm({
                 className="upload-error-slot"
                 role="alert"
               >
-                {!missingFile ? (
+                {!missingFile || errors.file ? (
                   errors.file
                 ) : (
                   <>

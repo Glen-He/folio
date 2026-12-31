@@ -1,6 +1,6 @@
+import { MAX_BOARD_TITLE_LENGTH } from "./share-settings";
 import {
   boardExpiryFromDays,
-  MAX_BOARD_TITLE_LENGTH,
   normalizeBoardTitle,
   updateShareBoard,
 } from "./share-board";
@@ -20,12 +20,12 @@ type ShareBoardSettingsInput = {
   disabled?: unknown;
 };
 
-/** 校验并更新属主侧分享面板设置，返回本次生成或清除的提取码。 */
+/** 校验并更新属主侧分享面板设置，返回实际保存的设置。 */
 export async function updateShareBoardSettings(input: {
   userId: string;
   boardId: string;
   settings: ShareBoardSettingsInput;
-}): Promise<{ passcode: string | null | undefined }> {
+}) {
   const changes: {
     title?: string;
     passwordHash?: string | null;
@@ -44,16 +44,14 @@ export async function updateShareBoardSettings(input: {
     changes.title = title;
   }
 
-  let passcode: string | null | undefined;
   if (input.settings.regeneratePassword === true) {
-    passcode = generateSharePasscode();
+    const passcode = generateSharePasscode();
     changes.passwordHash = await hashSharePassword(passcode);
     changes.passwordEnc = encryptSharePasscode(passcode);
   } else if (input.settings.password !== undefined) {
     if (input.settings.password === null || input.settings.password === "") {
       changes.passwordHash = null;
       changes.passwordEnc = null;
-      passcode = null;
     } else if (typeof input.settings.password === "string") {
       const password = input.settings.password.trim().toUpperCase();
       if (!isValidSharePasscode(password)) {
@@ -61,7 +59,6 @@ export async function updateShareBoardSettings(input: {
       }
       changes.passwordHash = await hashSharePassword(password);
       changes.passwordEnc = encryptSharePasscode(password);
-      passcode = password;
     } else {
       throw new ShareBoardError("BOARD_PASSWORD_SETTING_INVALID");
     }
@@ -81,6 +78,5 @@ export async function updateShareBoardSettings(input: {
     throw new ShareBoardError("BOARD_NO_CHANGES");
   }
 
-  await updateShareBoard(input.userId, input.boardId, changes);
-  return { passcode };
+  return updateShareBoard(input.userId, input.boardId, changes);
 }

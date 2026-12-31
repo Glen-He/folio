@@ -37,8 +37,15 @@ export function AvatarEditModal({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const pendingImage = useRef<string | null>(null);
+
+  function cancelDecode() {
+    if (pendingImage.current) URL.revokeObjectURL(pendingImage.current);
+    pendingImage.current = null;
+  }
 
   function resetDraft() {
+    cancelDecode();
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
@@ -53,6 +60,7 @@ export function AvatarEditModal({
 
   useEffect(() => {
     return () => {
+      cancelDecode();
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
@@ -70,10 +78,11 @@ export function AvatarEditModal({
     if (!busy) fileInputRef.current?.click();
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || busy) return;
+    cancelDecode();
     if (!ACCEPTED_AVATAR_TYPES.some((type) => type === file.type)) {
       setError("请选择 PNG、JPEG 或 WebP 格式的图片");
       return;
@@ -82,8 +91,23 @@ export function AvatarEditModal({
       setError("图片过大，请选择 8 MB 以内的图片");
       return;
     }
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    // 新图片解码成功后才替换当前裁剪，忽略关闭或再次选图前的结果。
     const nextUrl = URL.createObjectURL(file);
+    pendingImage.current = nextUrl;
+    const image = new Image();
+    image.src = nextUrl;
+    try {
+      await image.decode();
+    } catch {
+      if (pendingImage.current === nextUrl) {
+        cancelDecode();
+        setError("图片无法读取，请重新选择");
+      }
+      return;
+    }
+    if (pendingImage.current !== nextUrl) return;
+    pendingImage.current = null;
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     objectUrlRef.current = nextUrl;
     setImageUrl(nextUrl);
     setImageFile(file);
@@ -95,6 +119,7 @@ export function AvatarEditModal({
 
   async function handleSave() {
     if (busy || !imageFile || !area) return;
+    cancelDecode();
     setBusy(true);
     setError("");
     try {
@@ -113,6 +138,7 @@ export function AvatarEditModal({
 
   async function handleRemove() {
     if (busy || !currentImage) return;
+    cancelDecode();
     setBusy(true);
     setError("");
     try {

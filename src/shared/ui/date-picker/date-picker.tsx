@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { useAnchoredPopover } from "../use-anchored-popover";
 import { createPortal } from "react-dom";
 import {
   IconCalendar,
@@ -23,17 +23,6 @@ function toYMD(d: Date) {
 function parseYMD(v: string) {
   const d = new Date(`${v}T00:00:00`);
   return Number.isNaN(d.getTime()) ? null : d;
-}
-
-const GAP = 6; // 弹层与触发器的间距
-const EDGE = 8; // 弹层距视口边缘的最小间距
-
-/** 弹层定位：fixed 视口坐标；top / bottom 二选一，maxHeight 保证不越出视口 */
-interface PopPosition {
-  top?: number;
-  bottom?: number;
-  left: number;
-  maxHeight: number;
 }
 
 /**
@@ -62,7 +51,6 @@ export function DatePicker({
 }) {
   const [open, setOpen] = useState(false);
   const [picker, setPicker] = useState<"days" | "years">("days");
-  const [pos, setPos] = useState<PopPosition | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
@@ -80,10 +68,10 @@ export function DatePicker({
     if (!open) {
       const now = new Date();
       const d = parseYMD(value) ?? now;
+      triggerRef.current?.focus({ preventScroll: true });
       setToday(toYMD(now));
       setView({ y: d.getFullYear(), m: d.getMonth() });
       setPicker("days");
-      setPos(null); // 丢弃上次的定位，量完尺寸再显示，避免闪现在旧位置
     }
     setOpen((current) => !current);
   }
@@ -94,66 +82,12 @@ export function DatePicker({
     triggerRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // 重新定位。弹层首帧 visibility:hidden（见 JSX），在这里量尺寸是安全的
-  const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
-    const pop = popRef.current;
-    if (!trigger || !pop) return;
-    const rect = trigger.getBoundingClientRect();
-    const popHeight = pop.offsetHeight;
-    const popWidth = pop.offsetWidth;
-    const spaceTop = rect.top - EDGE;
-    const spaceBottom = window.innerHeight - rect.bottom - EDGE;
-    const side =
-      popHeight + GAP > spaceBottom && spaceTop > spaceBottom ? "top" : "bottom";
-    const maxHeight = Math.max(
-      0,
-      (side === "top" ? spaceTop : spaceBottom) - GAP,
-    );
-    const left = Math.min(
-      Math.max(EDGE, rect.left),
-      Math.max(EDGE, window.innerWidth - popWidth - EDGE),
-    );
-    setPos((prev) => {
-      // 向上弹出时按 bottom 锚定：高度变化时弹层始终贴着触发器向上生长，
-      // 不需要知道弹层真实高度就能保证不越出视口
-      const next: PopPosition =
-        side === "top"
-          ? { bottom: window.innerHeight - rect.top + GAP, left, maxHeight }
-          : { top: rect.bottom + GAP, left, maxHeight };
-      const unchanged =
-        prev &&
-        prev.top === next.top &&
-        prev.bottom === next.bottom &&
-        prev.left === next.left &&
-        prev.maxHeight === next.maxHeight;
-      return unchanged ? prev : next;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const panel = popRef.current;
-    const trigger = triggerRef.current;
-    if (!panel || !trigger) return;
-    const releasePanel = bindScrollBoundary(panel);
-    const releaseTrigger = bindScrollBoundary(trigger, panel);
-    updatePosition();
-    // Modal body / 页面滚动（capture 捕获子元素滚动）与视口变化时跟随触发器
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      releasePanel();
-      releaseTrigger();
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [open, updatePosition]);
+  useAnchoredPopover(triggerRef, popRef, open);
 
   // 点击外部 / Esc 关闭；Tab 在弹层内循环（portal 后弹层不在 Modal 焦点圈内）
   useEffect(() => {
     if (!open) return;
-    function onDown(e: MouseEvent) {
+    function onDown(e: PointerEvent) {
       const target = e.target as Node;
       // 弹层已 portal 到 body，不在 rootRef 内，需要单独包含
       if (rootRef.current?.contains(target)) return;
@@ -161,8 +95,10 @@ export function DatePicker({
       setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
+      if (e.isComposing || e.defaultPrevented) return;
       if (e.key === "Escape") {
         // 阻止事件继续传到 Modal 挂在 window 上的监听，否则整个弹窗一起被关
+        e.preventDefault();
         e.stopPropagation();
         closeWithFocusRestore();
         return;
@@ -178,7 +114,10 @@ export function DatePicker({
       const index = active ? focusables.indexOf(active) : -1;
       const fromTrigger = active === triggerRef.current;
       if (index === -1 && !fromTrigger) return; // 焦点在别处：交给 Modal 焦点圈
-      if (fromTrigger && e.shiftKey) return; // 反向离开弹层
+      if (fromTrigger && e.shiftKey) {
+        setOpen(false);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (fromTrigger) {
@@ -194,10 +133,10 @@ export function DatePicker({
           : index + 1;
       focusables[nextIndex].focus();
     }
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [open, closeWithFocusRestore]);
@@ -250,7 +189,7 @@ export function DatePicker({
             className="date-pop"
             role="dialog"
             aria-label="选择日期"
-            style={pos ?? { visibility: "hidden" }}
+            style={{ visibility: "hidden" }}
           >
             <div className="date-pop-head">
               <button

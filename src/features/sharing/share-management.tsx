@@ -13,7 +13,7 @@ import { ShareLinksManager } from "./share-links-manager";
 
 type Props = Pick<
   ComponentProps<typeof ShareBoardsManager>,
-  "initialBoards" | "reports"
+  "initialBoards" | "reports" | "initialNow"
 > &
   Pick<ComponentProps<typeof ShareLinksManager>, "rows">;
 
@@ -82,7 +82,7 @@ export function ShareManagement({ rows, ...boards }: Props) {
         />
       </div>
       <div id="managed-links" hidden={!links}>
-        <ShareLinksManager rows={rows} filter={linksFilter} />
+        <ShareLinksManager initialNow={boards.initialNow} rows={rows} filter={linksFilter} />
       </div>
     </>
   );

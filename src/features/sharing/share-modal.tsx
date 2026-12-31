@@ -1,5 +1,7 @@
 "use client";
 
+import { useShareClock } from "./use-share-clock";
+import { MAX_BOARD_TITLE_LENGTH, MAX_SHARES_PER_REPORT } from "./share-settings";
 import { toast } from "sonner";
 import { ShareLinkMenu } from "./share-link-menu";
 import { ShareListViewport } from "./share-list-viewport";
@@ -18,7 +20,7 @@ import type { ShareExpiryDays } from "@/features/sharing/share-expiry";
 import { shareClipboardText } from "@/features/sharing/share-copy";
 
 // 分享链接视图模型
-import { SharePurpose } from "./share-purpose";
+import { SharePurpose, useShareNotes } from "./share-purpose";
 interface ShareView {
   note?: string;
   id: string;
@@ -39,8 +41,8 @@ interface BoardView {
   included: boolean;
 }
 
-function statusOf(s: ShareView): { label: string; cls: string } {
-  const label = availability(s);
+function statusOf(s: ShareView, now: number): { label: string; cls: string } {
+  const label = availability(s, now);
   if (label !== "生效中")
     return {
       label,
@@ -51,9 +53,6 @@ function statusOf(s: ShareView): { label: string; cls: string } {
     cls: "bg-[var(--success-soft)] text-[var(--success-text)]",
   };
 }
-
-// 单报告分享链接上限：撤销（物理删除）后可释放名额重新创建
-const MAX_SHARES = 5;
 
 // 单报告分享管理弹窗：创建链接（可选密码/有效期）+ 链接列表（复制/撤销）
 export function ShareModal({
@@ -95,9 +94,7 @@ function ShareDialog({
     position ? "links" : "boards",
   );
   const [shares, setShares] = useState<ShareView[]>([]);
-  // 切换标签或进入放弃确认时，备注编辑器会卸载，草稿随弹窗保留。
-  const [notes, setNotes] = useState<Record<string, string | undefined>>({});
-  const [savingNotes, setSavingNotes] = useState(0);
+  const notes = useShareNotes();
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -106,6 +103,7 @@ function ShareDialog({
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [boards, setBoards] = useState<BoardView[]>([]);
+  const now = useShareClock([...shares, ...boards].map((entry) => entry.expiresAt));
   const [boardsLoading, setBoardsLoading] = useState(true);
   const [boardName, setBoardName] = useState("");
   const [boardPasswordProtected, setBoardPasswordProtected] = useState(false);
@@ -115,7 +113,7 @@ function ShareDialog({
   // 列表滚动容器：创建新链接后回到顶部，确保置顶的新链接可见
   const listRef = useRef<HTMLDivElement>(null);
   // 达到上限：按钮禁用，提示行显示中性说明（非红色错误）
-  const limitReached = shares.length >= MAX_SHARES;
+  const limitReached = shares.length >= MAX_SHARES_PER_REPORT;
 
   const [linksFailed, setLinksFailed] = useState(false);
   const [boardsFailed, setBoardsFailed] = useState(false);
@@ -255,9 +253,10 @@ function ShareDialog({
     }
   }
 
+  const canCreateBoard = !boardsFailed && !boardsLoading && !!boardName.trim() && !creatingBoard;
   async function createBoard() {
+    if (!canCreateBoard) return;
     const name = boardName.trim();
-    if (!name || creatingBoard) return;
     setCreatingBoard(true);
     setBoardError("");
     try {
@@ -325,17 +324,14 @@ function ShareDialog({
       open
       onClose={onClose}
       dirty={
-        shares.some(
-          ({ id, note }) =>
-            notes[id] !== undefined && notes[id]?.trim() !== (note ?? ""),
-        ) ||
+        shares.some(notes.dirty) ||
         !!boardName.trim() ||
         boardPasswordProtected ||
         passwordProtected ||
         days !== 0
       }
       busy={
-        savingNotes > 0 ||
+        notes.busy ||
         creating ||
         creatingBoard ||
         !!rotatingId ||
@@ -359,7 +355,7 @@ function ShareDialog({
               label: "分享面板",
               id: "share-tab-boards",
               controls: "share-panel-boards",
-              disabled: savingNotes > 0,
+              disabled: notes.busy,
             },
             {
               value: "links",
@@ -394,14 +390,16 @@ function ShareDialog({
                     type="text"
                     {...NO_AUTOFILL_INPUT_PROPS}
                     value={boardName}
+                    readOnly={creatingBoard}
                     onChange={(event) => {
                       setBoardName(event.target.value);
                       setBoardError("");
                     }}
-                    onKeyDown={(event) =>
-                      event.key === "Enter" && void createBoard()
-                    }
-                    maxLength={40}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.repeat)
+                        void createBoard();
+                    }}
+                    maxLength={MAX_BOARD_TITLE_LENGTH}
                     placeholder="课题组周会"
                     aria-invalid={Boolean(boardError)}
                     className={`input input-row ${boardError ? "input-error" : ""}`}
@@ -424,12 +422,7 @@ function ShareDialog({
                 <button
                   type="button"
                   onClick={createBoard}
-                  disabled={
-                    boardsFailed ||
-                    boardsLoading ||
-                    !boardName.trim() ||
-                    creatingBoard
-                  }
+                  disabled={!canCreateBoard}
                   className="btn-primary"
                 >
                   <StableButtonLabel
@@ -454,7 +447,7 @@ function ShareDialog({
                 ) : (
                   <ul className="space-y-2 pb-5">
                     {boards.map((board) => {
-                      const status = availability(board);
+                      const status = availability(board, now);
                       const boardStatus =
                         status !== "生效中"
                           ? {
@@ -577,7 +570,7 @@ function ShareDialog({
                 >
                   {error ||
                     (limitReached
-                      ? `已达 ${MAX_SHARES} 条上限，请先撤销旧链接`
+                      ? `已达 ${MAX_SHARES_PER_REPORT} 条上限，请先撤销旧链接`
                       : "")}
                 </p>
                 <button
@@ -610,7 +603,7 @@ function ShareDialog({
                 ) : (
                   <ul className="space-y-2 pb-5">
                     {shares.map((s) => {
-                      const st = statusOf(s);
+                      const st = statusOf(s, now);
                       const active = st.label === "生效中";
                       return (
                         <li
@@ -622,32 +615,13 @@ function ShareDialog({
                           >
                             {st.label}
                           </span>
-                          <SharePurpose
-                            id={s.id}
-                            note={s.note}
-                            editor={{
-                              draft: notes[s.id],
-                              change: (draft) =>
-                                setNotes((current) => ({
-                                  ...current,
-                                  [s.id]: draft,
-                                })),
-                              saving: (busy) =>
-                                setSavingNotes((n) => n + (busy ? 1 : -1)),
-                              saved: (note) =>
-                                setShares((current) =>
-                                  current.map((item) =>
-                                    item.id === s.id ? { ...item, note } : item,
-                                  ),
-                                ),
-                            }}
-                          />
+                          <SharePurpose inDialog editor={notes.editorFor(s)} />
                           {s.expiresAt && (
                             <time
                               dateTime={s.expiresAt}
                               className="type-caption tabular-nums text-[var(--text-secondary)]"
                             >
-                              {expiryLabel(s.expiresAt)}
+                              {expiryLabel(s.expiresAt, false, now)}
                             </time>
                           )}
                           <span className="ml-auto flex items-center gap-2">

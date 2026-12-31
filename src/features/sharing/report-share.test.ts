@@ -4,7 +4,6 @@ import {
   generateSharePasscode,
   generateShareToken,
   hashSharePassword,
-  shareStatus,
   unlockProof,
   verifySharePassword,
   isValidSharePasscode,
@@ -26,7 +25,9 @@ import {
 } from "@/features/sharing/share-board";
 import {
   SHARE_EXPIRY_OPTIONS,
+  accessLabel,
   expiryOptions,
+  shareStatus,
   availability,
   parseShareExpiryDays,
   shareExpiryDate,
@@ -146,18 +147,17 @@ describe("unlockProof（密码门解锁凭证）", () => {
 describe("分享面板边界", () => {
   it("分享状态优先展示暂停，其次过期", () => {
     const now = Date.now();
-    expect(shareStatus({ expires_at: null, disabled_at: null })).toBe("active");
-    expect(shareStatus({ expires_at: null })).toBe("active");
+    expect(shareStatus({ expiresAt: null, disabled: false })).toBe("active");
     expect(
-      shareStatus({ expires_at: new Date(now - 1000), disabled_at: null }),
+      shareStatus({ expiresAt: new Date(now - 1000).toISOString(), disabled: false }),
     ).toBe("expired");
-    expect(shareStatus({ expires_at: null, disabled_at: new Date(now) })).toBe(
+    expect(shareStatus({ expiresAt: null, disabled: true })).toBe(
       "paused",
     );
     expect(
       shareStatus({
-        expires_at: new Date(now - 1000),
-        disabled_at: new Date(now),
+        expiresAt: new Date(now - 1000).toISOString(),
+        disabled: true,
       }),
     ).toBe("paused");
   });
@@ -191,6 +191,8 @@ describe("分享面板边界", () => {
   it("到期时间与续期选项分开，已过期不能当成永久有效", () => {
     const expiresAt = "2025-01-01T00:00:00Z";
     expect(expiryOptions(expiresAt)[0]?.value).toBe("keep");
+    expect(accessLabel(expiresAt, "keep", false, Date.parse(expiresAt))).toBe("已过期");
+    expect(accessLabel(expiresAt, 7, false, Date.parse(expiresAt))).toBe("公开访问中");
     expect(expiryOptions(null)[0]?.value).toBe(0);
     expect(
       availability({ expiresAt, disabled: false }, Date.parse(expiresAt)),

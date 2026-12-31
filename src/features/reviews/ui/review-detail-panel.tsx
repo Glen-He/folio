@@ -55,11 +55,8 @@ import {
   type ReviewResolution,
   type ReviewVerdict,
 } from "@/features/reviews/review-types";
-import {
-  buildReviewDirectUrl,
-  buildReviewItemDirectUrl,
-  formatReviewTime,
-} from "./review-format-time";
+import { formatReviewTime } from "./review-format-time";
+import { readingLink } from "./reading-link";
 import { reviewMarkColor } from "./review-mark-color";
 import {
   initialQuery,
@@ -474,9 +471,8 @@ export function ReviewDetailPanel({
   }
 
   async function handleCopyReceipt() {
-    const reviewUrl = review
-      ? buildReviewDirectUrl(review.code)
-      : window.location.href;
+    if (!review) return;
+    const reviewUrl = readingLink(location.href, { review: review.code });
     const text = formatReviewReceipt({
       reportTitle,
       reviewTitle: displayTitle,
@@ -1321,7 +1317,7 @@ export function ReviewDetailPanel({
                           ) {
                             e.preventDefault();
                             void saveEdit(item);
-                          } else if (e.key === "Escape") {
+                          } else if (e.key === "Escape" && !e.nativeEvent.isComposing) {
                             e.preventDefault();
                             setEditError("");
                             onCancelEditItem();
@@ -1452,10 +1448,10 @@ export function ReviewDetailPanel({
                                 onClick={() =>
                                   void copyInItemMenu(
                                     `link:${item.id}`,
-                                    buildReviewItemDirectUrl(
-                                      review.code,
-                                      item.id,
-                                    ),
+                                    readingLink(location.href, {
+                                      review: review.code,
+                                      annotation: item.id,
+                                    }),
                                   )
                                 }
                                 className="action-menu-item"
@@ -1704,7 +1700,7 @@ export function ReviewDetailPanel({
             </button>
           )}
           <CopyPillButton
-            text={() => buildReviewDirectUrl(review.code)}
+            text={() => readingLink(location.href, { review: review.code })}
             label="复制审阅链接"
             onCopyError={() =>
               toast.error(REVIEW_CLIENT_FALLBACK_COPY.copyFailed)

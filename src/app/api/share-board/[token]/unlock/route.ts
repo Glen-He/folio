@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { checkShareLookupRate } from "@/features/sharing/share-lookup-rate";
 import { cookies, headers } from "next/headers";
 import { serverEnv } from "@/infrastructure/environment/server";
@@ -23,7 +24,8 @@ export async function POST(
   const board = await findPublicShareBoard(token);
   if (!board) return Response.json({ error: "面板无效或已停用" }, { status: 404 });
 
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
   const attempt = await verifyShareUnlockAttempt({
     token,
     ip,

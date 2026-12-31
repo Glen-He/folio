@@ -180,7 +180,10 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
     await visitor.goto(`${origin}/share/${share.token}`);
     await expect(visitor.getByPlaceholder("4 位提取码")).toBeVisible();
     await expect(visitor.locator("iframe")).toHaveCount(0);
-    await visitor.getByPlaceholder("4 位提取码").fill("ZZZZ");
+    const code = visitor.getByPlaceholder("4 位提取码");
+    await code.fill("ZZ");
+    await expect(visitor.getByRole("button", { name: "查看汇报" })).toBeDisabled();
+    await code.fill("ZZZZ");
     await visitor.getByRole("button", { name: "查看汇报" }).click();
     await expect(visitor.getByText("提取码不正确", { exact: true })).toBeVisible();
     await visitor.getByPlaceholder("4 位提取码").fill("A7B2");
@@ -247,11 +250,12 @@ test("新建页日期、色板和模式菜单只响应本层滚轮", async ({ pa
   await page.setViewportSize({width: 1280, height: 510});
   await page.goto("/new-report");
   const pos = () => page.evaluate(() => window.scrollY);
-  for (const [trigger, pop] of [
+  const panels = [
     [page.getByRole("button", { name: "选择标签颜色" }), page.getByRole("dialog", { name: "标签色板" })],
     [page.getByLabel("展示模式"), page.getByRole("listbox")],
     [page.getByRole("button", { name: "日期", exact: true }), page.getByRole("dialog", { name: "选择日期" })],
-  ]) {
+  ];
+  for (const [trigger, pop] of panels) {
     await trigger.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await trigger.click();
     await expect(pop).toBeVisible();
@@ -286,4 +290,20 @@ test("新建页日期、色板和模式菜单只响应本层滚轮", async ({ pa
   await page.mouse.move(20, 210);
   await page.mouse.wheel(0, 220);
   await expect.poll(pos).toBeGreaterThan(top);
+
+  await page.setViewportSize({ width: 390, height: 260 });
+  for (const [trigger, pop] of panels) {
+    await trigger.evaluate(el => window.scrollBy({
+      top: el.getBoundingClientRect().bottom - innerHeight + 10, behavior: "instant",
+    }));
+    await trigger.click();
+    await expect(pop).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => {
+      const box = (await pop.boundingBox())!;
+      return box.y + box.height <= (await trigger.boundingBox())!.y;
+    }).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(pop).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
 });

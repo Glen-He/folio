@@ -54,7 +54,10 @@ export function SearchField({
           type="button"
           className="toolbar-search-clear"
           aria-label="清空搜索"
-          onClick={() => onChange("")}
+          onClick={(event) => {
+            event.currentTarget.parentElement?.querySelector("input")?.focus({ preventScroll: true });
+            onChange("");
+          }}
         >
           <IconClose className="size-3.5" />
         </button>

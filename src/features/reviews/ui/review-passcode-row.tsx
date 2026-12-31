@@ -1,6 +1,6 @@
 "use client";
 
-import { normalizePasscodeInput } from "./review-format-time";
+import { normalizePasscodeInput } from "./review-passcode";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 

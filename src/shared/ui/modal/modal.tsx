@@ -54,6 +54,8 @@ export function Modal({
   const backdropRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
+  const resume = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
   // 键盘避让：手机软键盘弹出时 layout viewport 不缩小（iOS 行为），
   // fixed 弹窗会被键盘盖住。用 visualViewport 把容器约束到真实可见区，
   // 配合 items-center 让表单（含获取验证码按钮）始终居中于键盘上方。
@@ -135,11 +137,32 @@ export function Modal({
       return;
     }
     if (s.dirty) {
-      setConfirming(true);
+      confirmDiscard();
       return;
     }
     closeNow();
   }
+
+  function confirmDiscard() {
+    const active = document.activeElement;
+    returnTo.current = active instanceof HTMLElement && rootRef.current?.contains(active)
+      ? active
+      : rootRef.current;
+    setConfirming(true);
+  }
+
+  useLayoutEffect(() => {
+    if (!open) {
+      returnTo.current = null;
+      return;
+    }
+    if (confirming) resume.current?.focus();
+    else if (returnTo.current) {
+      const target = returnTo.current;
+      returnTo.current = null;
+      (target.isConnected ? target : rootRef.current)?.focus({ preventScroll: true });
+    }
+  }, [open, confirming]);
 
   // 焦点管理：trap + Esc + 关闭后恢复焦点
   useEffect(() => {
@@ -151,7 +174,8 @@ export function Modal({
     const focusables = () =>
       Array.from(
         rootRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
-      );
+      ).filter((node) => node.tabIndex >= 0 && !node.matches(":disabled") &&
+        !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true }));
 
     // 初始焦点落在非交互的弹窗容器：读屏与 Tab 焦点不会留在
     // 被遮住的背景页面，同时不会让关闭按钮或输入框在打开时默认高亮。
@@ -161,21 +185,21 @@ export function Modal({
     ).find((node) => node !== root);
     if (previousModal) previousModal.inert = true;
     const body = root?.querySelector<HTMLElement>(".security-modal-body");
+    const heading = root?.querySelector<HTMLElement>(".security-modal-title");
     const backdrop = backdropRef.current;
     const releaseBackdrop = backdrop ? bindScrollBoundary(backdrop) : undefined;
-    const release = root && body ? bindScrollBoundary(root, body) : undefined;
+    const release = root && body ? bindScrollBoundary(root, (target) =>
+      heading && target instanceof Node && heading.contains(target) && heading.scrollHeight > heading.clientHeight
+        ? heading : body,
+    ) : undefined;
     root?.focus({ preventScroll: true });
 
     function onKey(e: KeyboardEvent) {
       // 门户菜单与内层确认优先处理按键。一个 Esc 只能关闭一层。
       if (e.isComposing || e.defaultPrevented || root?.inert) return;
-      const s = stateRef.current;
       if (e.key === "Escape") {
         e.preventDefault();
-        if (s.busy) return;
-        if (s.confirming) setConfirming(false);
-        else if (s.dirty) setConfirming(true);
-        else closeNow();
+        requestClose();
         return;
       }
       if (e.key === "Tab") {
@@ -256,7 +280,10 @@ export function Modal({
           </button>
         </header>
         <div className={`security-modal-body ${bodyClassName}`}>
-          {confirming ? (
+          <div hidden={confirming} className={confirming ? undefined : "contents"}>
+            {children}
+          </div>
+          {confirming && (
             <div className="animate-step">
               <p className="type-subtitle text-[var(--text-primary)]">
                 放弃本次修改？
@@ -267,6 +294,7 @@ export function Modal({
               <div className="modal-actions">
                 <button
                   type="button"
+                  ref={resume}
                   onClick={() => setConfirming(false)}
                   className="btn-secondary"
                 >
@@ -281,8 +309,6 @@ export function Modal({
                 </button>
               </div>
             </div>
-          ) : (
-            children
           )}
         </div>
       </div>

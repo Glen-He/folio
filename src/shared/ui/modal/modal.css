@@ -40,7 +40,16 @@ html:has(.security-modal),
   flex-shrink: 0;
 }
 
+.security-modal-header > button {
+  flex: none;
+}
+
 .security-modal-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-height: min(3lh, 25dvh);
+  overflow-y: auto;
+  overscroll-behavior: none;
   font-size: var(--font-size-section-title);
   line-height: var(--line-height-section-title);
   font-weight: var(--font-weight-semibold);
@@ -63,7 +72,7 @@ html:has(.security-modal),
 
 /* 多步骤 Modal 按最长步骤预留紧凑高度，切换后只在 body 内滚动，避免底部大段空洞。 */
 .security-modal-body-step {
-  min-height: min(256px, calc(100dvh - 108px));
+  flex-basis: 256px;
 }
 
 .security-modal-body-step .field-error {
@@ -154,7 +163,7 @@ html:has(.security-modal),
   }
 
   .security-modal-body-step {
-    min-height: 0;
+    flex-basis: auto;
   }
 
   .security-step-center {

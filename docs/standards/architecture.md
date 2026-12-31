@@ -67,5 +67,5 @@
 
 - **[MUST]** 异步测试等待可观测的结果，按风险覆盖延迟、乱序、取消和失败。时间规则优先用可控时钟，禁止通过延长固定等待掩盖失败。
 - **[MUST]** 结构或依赖变更后运行 `pnpm check:imports` 与 `pnpm check:architecture`（基于真实 TypeScript import graph，严禁用扩大忽略范围绕过检查）。
-- **[MUST]** 修改界面后运行 `pnpm check:ui`。共享控件在实际页面检查窄屏、悬停、键盘和状态切换，汇报按[汇报规范](report-core.md)验收。
+- **[MUST]** 修改界面后运行 `pnpm check:ui`。按[交互审查与验收](ui-foundations.md#六交互审查与验收)核对受影响的页面和共享控件，汇报按[汇报规范](report-core.md)验收。
 - **[MUST]** 根据改动风险运行对应验证：`pnpm lint`、`pnpm typecheck`、`pnpm test:unit`、`pnpm build`（macOS iCloud 若在 `.next/types/` 生成重复副本文件导致 `tsc` 误报，可先清理 `.next` 后重试）。

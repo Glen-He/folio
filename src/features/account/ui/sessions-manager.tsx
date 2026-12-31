@@ -1,5 +1,6 @@
 "use client";
 
+import { platformDateTime } from "@/shared/platform-time";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -49,23 +50,6 @@ function describeUserAgent(userAgent: string | null) {
       : browser ?? system ?? "未知设备";
 
   return { label, mobile };
-}
-
-const dateParts = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-function formatActivity(value: string) {
-  const parts = dateParts.formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
 export function SessionsManager({
@@ -179,7 +163,7 @@ export function SessionsManager({
                     </div>
                     <p className="settings-row-desc tabular-nums">
                       <span className="truncate">
-                        最近活跃 {formatActivity(currentSession.updatedAt)}
+                        最近活跃 {platformDateTime(currentSession.updatedAt)}
                         {currentSession.ipAddress
                           ? ` · ${currentSession.ipAddress}`
                           : ""}
@@ -258,7 +242,7 @@ export function SessionsManager({
                         </h3>
                         <p className="settings-row-desc tabular-nums">
                           <span className="truncate">
-                            最近活跃 {formatActivity(session.updatedAt)}
+                            最近活跃 {platformDateTime(session.updatedAt)}
                             {session.ipAddress ? ` · ${session.ipAddress}` : ""}
                           </span>
                         </p>

@@ -1,3 +1,4 @@
+import { MAX_SHARES_PER_REPORT } from "./share-settings";
 import { withTransaction } from "@/infrastructure/database/transaction";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { withShareTokenRetry } from "./share-token-retry";
@@ -113,8 +114,6 @@ export function unlockCookieName(token: string): string {
   return `share_${token}`;
 }
 
-const MAX_SHARES_PER_REPORT = 5;
-
 type ManagedShare = {
   id: string;
   token: string;
@@ -132,11 +131,15 @@ export async function createReportShare(input: {
   userEmail: string;
   slug: string;
   requestedPasscode?: unknown;
-  passwordProtected: boolean;
+  passwordProtected?: unknown;
   expiresInDays?: unknown;
 }): Promise<ManagedShare> {
   if (isGuestEmail(input.userEmail))
     throw new ReportShareError("SHARE_GUEST_FORBIDDEN");
+  if ((input.passwordProtected !== undefined && typeof input.passwordProtected !== "boolean") ||
+      (input.requestedPasscode !== undefined && typeof input.requestedPasscode !== "string")) {
+    throw new ReportShareError("SHARE_PASSWORD_SETTING_INVALID");
+  }
   const requestedPasscode =
     typeof input.requestedPasscode === "string" &&
     input.requestedPasscode.trim()
@@ -145,7 +148,7 @@ export async function createReportShare(input: {
   if (requestedPasscode && !isValidSharePasscode(requestedPasscode)) {
     throw new ReportShareError("SHARE_PASSCODE_INVALID");
   }
-  const expiresInDays = parseShareExpiryDays(input.expiresInDays ?? 0);
+  const expiresInDays = parseShareExpiryDays(input.expiresInDays === undefined ? 0 : input.expiresInDays);
   if (expiresInDays === null) {
     throw new ReportShareError("SHARE_EXPIRY_INVALID");
   }
@@ -315,7 +318,7 @@ export async function updateReportShareSettings(input: {
       `UPDATE report_shares
           SET password_hash = CASE WHEN $2::boolean THEN $3 ELSE password_hash END,
               password_enc = CASE WHEN $2::boolean THEN $4 ELSE password_enc END,
-              disabled_at = CASE WHEN $5::boolean THEN NOW() ELSE NULL END,
+              disabled_at = CASE WHEN $5::boolean THEN COALESCE(disabled_at, NOW()) ELSE NULL END,
               expires_at = CASE WHEN $6::boolean THEN $7 ELSE expires_at END,
               access_epoch = access_epoch + CASE WHEN $8::boolean THEN 1 ELSE 0 END
         WHERE id = $1`,
@@ -503,17 +506,6 @@ export async function shouldCountView(
   return (
     await consumeSharedRateLimit("share-view", `${token}:${ip}`, 1, 60 * 60)
   ).allowed;
-}
-
-/** 分享状态（管理列表用轻量判断）：暂停优先于过期展示，属主需要看到自己的暂停动作 */
-export function shareStatus(row: {
-  expires_at: Date | null;
-  disabled_at?: Date | null;
-}): "active" | "expired" | "paused" {
-  if (row.disabled_at) return "paused";
-  if (row.expires_at && row.expires_at.getTime() <= Date.now())
-    return "expired";
-  return "active";
 }
 
 // ── 解锁尝试限速（DB 共享，token + IP 分桶）──

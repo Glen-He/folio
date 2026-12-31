@@ -13,7 +13,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
 } from "@/shared/ui/icons";
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { useAnchoredPopover } from "@/shared/ui/use-anchored-popover";
 
 function ids(key: string) {
   try {
@@ -97,25 +97,21 @@ export function Shortcuts({
   }
   const top = group("常用", pins),
     bottom = group("最近访问", recent);
-  return top || bottom ? (
+  const panel = useRef<HTMLDivElement>(null);
+  const visible = Boolean(top || bottom);
+  useAnchoredPopover(trigger, panel, visible, { matchWidth: true, gap: 8 });
+  return visible ? (
     <div
-      ref={(panel) => {
-        if (!panel) return;
-        const releasePanel = bindScrollBoundary(panel);
-        const releaseTrigger =
-          trigger.current && bindScrollBoundary(trigger.current, panel);
-        return () => {
-          releaseTrigger?.();
-          releasePanel();
-        };
-      }}
+      ref={panel}
+      style={{ visibility: "hidden" }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+          e.stopPropagation();
           focusSearch();
           dismiss();
         }
       }}
-      className="absolute inset-x-0 top-full z-[var(--z-dropdown)] mt-2 max-h-[50vh] overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
+      className="absolute z-[var(--z-dropdown)] overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-popover)]"
     >
       {top}
       {bottom}

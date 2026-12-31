@@ -1,28 +1,31 @@
 import { Unzip, UnzipInflate } from "fflate";
 
-const limit = 100 * 1024 * 1024;
+import { MAX_DEPTH, MAX_FILES, MAX_PROJECT_BYTES, MAX_ZIP_BYTES } from "../storage/storage-limits";
+import { zipEntryPath } from "./zip-entry";
+import { uploadFileKind } from "./upload-file";
+
 // 分块解压，按实际产出计数，不信任压缩包声明的体积。
 export async function previewFiles(file: File, signal: AbortSignal) {
   signal.throwIfAborted();
-  if (file.size > limit) throw new Error("Preview size exceeded");
-  if (!/\.zip$/i.test(file.name)) return new Map([["report.html", file]]);
+  if (file.size > MAX_ZIP_BYTES) throw new Error("Preview size exceeded");
+  const kind = uploadFileKind(file);
+  if (!kind) throw new Error("Unsupported preview file");
+  if (kind === "html") return new Map([["report.html", file]]);
+  const names = new Set<string>();
   const files = new Map<string, Blob>();
   let total = 0,
     entries = 0;
   const reader = new Unzip((entry) => {
-    const name = entry.name;
-    if (name.endsWith("/")) return;
-    if (
-      ++entries > 50 ||
-      name.split("/").some((p) => !p || p === ".." || p === ".") ||
-      files.has(name)
-    )
-      throw new Error("Invalid preview entry");
+    if (entry.name.endsWith("/")) return;
+    const name = zipEntryPath(entry.name, MAX_DEPTH);
+    const key = name.toLocaleLowerCase("en-US");
+    if (++entries > MAX_FILES || names.has(key)) throw new Error("Invalid preview entry");
+    names.add(key);
     const chunks: BlobPart[] = [];
     entry.ondata = (err, data, done) => {
       if (err) throw err;
       total += data.length;
-      if (total > limit) throw new Error("Preview size exceeded");
+      if (total > MAX_PROJECT_BYTES) throw new Error("Preview size exceeded");
       chunks.push(data.slice());
       if (done) files.set(name, new Blob(chunks));
     };

@@ -4,7 +4,7 @@ import {
   uploadFailureResponse,
   UploadError,
 } from "@/features/reports/upload/upload-errors";
-import { UnzipLimitError } from "@/features/reports/upload/zip";
+import { UnzipLimitError } from "./zip-entry";
 
 // 这些调用不执行，只由 tsc 验证 code 与 params 的绑定关系。
 function verifyUploadErrorTypes() {

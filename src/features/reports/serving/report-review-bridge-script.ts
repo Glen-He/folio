@@ -2403,7 +2403,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       if(target){rememberPosition();jumpElement(target)}
     }else if(cmd.type==="find-page"){
       const page=Number(cmd.page);
-      if(Number.isInteger(page)&&page>=0)emit({type:"find-page",page:page,rows:findRows.slice(page*40,page*40+40)});
+      if(Number.isInteger(page)&&page>=0)emit({type:"find-page",query:findText,page:page,rows:findRows.slice(page*40,page*40+40)});
     }else if(cmd.type==="open-entry"){
       if(!openRecord(cmd.id))emit({type:"source-missing"});
     }else if(cmd.type==="preflight"){
@@ -2453,7 +2453,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     }else if(cmd.type==="scroll-by"){
       if(Number.isFinite(cmd.dx)&&Number.isFinite(cmd.dy))window.scrollBy({left:cmd.dx,top:cmd.dy,behavior:"instant"});
     }else if(cmd.type==="probe-focus-target"){
-      if(Number.isFinite(cmd.x)&&Number.isFinite(cmd.y))probeFocusTarget(cmd.x,cmd.y);
+      if(Number.isFinite(cmd.x)&&Number.isFinite(cmd.y)&&typeof cmd.commit==="boolean")probeFocusTarget(cmd.x,cmd.y,cmd.commit);
     }else if(cmd.type==="step-card"){
       stepPresentCard(cmd.delta,cmd.index);
     }

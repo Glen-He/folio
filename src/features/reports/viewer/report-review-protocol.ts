@@ -309,6 +309,7 @@ export type ReviewParentCommand =
     }
   | {
       type: "probe-focus-target";
+      commit: boolean;
       x: number;
       y: number;
     }
@@ -340,6 +341,7 @@ export type ReviewIframeEvent =
     }
   | {
       type: "focus-target";
+      commit: boolean;
       rect: PresentationRect | null;
       scrollX: number;
       scrollY: number;
@@ -367,12 +369,13 @@ export type ReviewIframeEvent =
     }
   | {
       type: "find-result";
+      query: string;
       rows: string[];
       current: number;
       total: number;
       filtersChanged: boolean;
     }
-  | { type: "find-page"; page: number; rows: string[] }
+  | { type: "find-page"; query: string; page: number; rows: string[] }
   | { type: "chapter-key"; key: string }
   | { type: "source-missing" }
   | { type: "preflight-result"; issues: string[] }
@@ -731,6 +734,7 @@ export function isReviewIframeMessage(
     );
   if (obj.type === "find-result" || obj.type === "find-page") {
     if (
+      typeof obj.query !== "string" || obj.query.length > 120 ||
       !Array.isArray(obj.rows) ||
       obj.rows.length > 40 ||
       !obj.rows.every((v) => typeof v === "string" && v.length <= 120)
@@ -792,6 +796,7 @@ export function isReviewIframeMessage(
         Number.isFinite(rect.bottom));
     return (
       validRect &&
+      typeof obj.commit === "boolean" &&
       typeof obj.scrollX === "number" &&
       Number.isFinite(obj.scrollX) &&
       typeof obj.scrollY === "number" &&

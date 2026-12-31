@@ -1,13 +1,14 @@
 "use client";
 
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
-import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useAnchoredPopover } from "./use-anchored-popover";
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 // 按触发器在视口中的实际位置展开，避免审阅列表、悬浮栏或工具栏裁剪菜单。
 export function ActionMenu({
   anchor,
   compact = false,
+  scrollRef,
   align = "end",
   offset = 6,
   label,
@@ -17,6 +18,7 @@ export function ActionMenu({
 }: {
   anchor: HTMLButtonElement;
   compact?: boolean;
+  scrollRef?: RefObject<HTMLElement | null>;
   align?: "start" | "center" | "end";
   offset?: number;
   label?: string;
@@ -26,27 +28,23 @@ export function ActionMenu({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const dismiss = useEffectEvent(close);
+  const initialized = useRef(false);
+  useAnchoredPopover(anchor, panel, true, {
+    align, gap: offset, scrollRef,
+    onPosition() {
+      const node = panel.current;
+      if (!node || initialized.current) return;
+      initialized.current = true;
+      const initial =
+        node.querySelector<HTMLElement>('[aria-current="true"]:not(:disabled)') ??
+        node.querySelector<HTMLElement>("button:enabled, a[href]") ?? node;
+      initial.focus({ preventScroll: true });
+      initial.scrollIntoView({ block: "nearest" });
+    },
+  });
   useLayoutEffect(() => {
     const node = panel.current!;
-    let anchorTop: number;
-    function layout() {
-      const r = anchor.getBoundingClientRect();
-      anchorTop = r.top;
-      const below = innerHeight - r.bottom - (offset + 8);
-      const above = r.top - (offset + 8);
-      const up = below < node.scrollHeight && above > below;
-      node.style.maxHeight = Math.max(0, up ? above : below) + "px";
-      const rawLeft =
-        align === "start"
-          ? r.left
-          : align === "center"
-            ? r.left + r.width / 2 - node.offsetWidth / 2
-            : r.right - node.offsetWidth;
-      const maxLeft = Math.max(8, innerWidth - 8 - node.offsetWidth);
-      node.style.left = Math.min(maxLeft, Math.max(8, rawLeft)) + "px";
-      node.style.top =
-        (up ? r.top - node.offsetHeight - offset : r.bottom + offset) + "px";
-    }
+    const anchorTop = anchor.getBoundingClientRect().top;
     // 菜单外的滚动仍由原层级处理。
     function outside(event: PointerEvent) {
       const target = event.target as Node;
@@ -63,25 +61,14 @@ export function ActionMenu({
     function onBlur() {
       dismiss();
     }
-    layout();
-    const initial =
-      node.querySelector<HTMLElement>('[aria-current="true"]') ??
-      node.querySelector<HTMLElement>("button:enabled, a[href]");
-    initial?.focus({ preventScroll: true });
-    initial?.scrollIntoView({ block: "nearest" });
-    const releaseMenu = bindScrollBoundary(node);
-    const releaseTrigger = bindScrollBoundary(anchor, node);
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("scroll", onScroll, true);
     window.addEventListener("blur", onBlur);
-    window.addEventListener("resize", layout);
     return () => {
-      releaseMenu();
-      releaseTrigger();
+      initialized.current = false;
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("blur", onBlur);
-      window.removeEventListener("resize", layout);
       if (
         anchor.isConnected &&
         node.contains(document.activeElement) &&
@@ -89,13 +76,15 @@ export function ActionMenu({
       )
         anchor.focus({ preventScroll: true });
     };
-  }, [anchor, align, offset]);
+  }, [anchor]);
   return createPortal(
     <div
       role="menu"
       aria-label={label}
       data-density={compact ? "compact" : undefined}
       ref={panel}
+      tabIndex={-1}
+      style={{ visibility: "hidden" }}
       className={`action-menu option-list${className ? ` ${className}` : ""}`}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {

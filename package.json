@@ -23,6 +23,7 @@
     "@better-auth/core": "^1.7.29",
     "@dnd-kit/dom": "0.5.3",
     "@dnd-kit/react": "0.5.3",
+    "@floating-ui/dom": "^1.8.1",
     "better-auth": "^1.7.29",
     "busboy": "^1.6.0",
     "fflate": "0.8.2",

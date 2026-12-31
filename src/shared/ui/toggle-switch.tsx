@@ -61,10 +61,10 @@ export function ToggleSwitch({
       aria-checked={checked}
       aria-busy={pending || undefined}
       aria-label={label}
-      disabled={disabled}
+      disabled={disabled || pending}
       onClick={() => onChange(!checked)}
       // 6px padding + 等量负外边距：点击余量变大，滑轨的视觉位置与原来一致
-      className={`group -mr-1.5 inline-flex h-[34px] w-[50px] shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-1.5 disabled:cursor-not-allowed ${
+      className={`group -mr-1.5 inline-flex h-[34px] pointer-coarse:min-h-[var(--field-height-row)] w-[50px] shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-1.5 disabled:cursor-not-allowed ${
         pending || muted ? "opacity-45" : ""
       }`}
     >

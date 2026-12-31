@@ -19,7 +19,8 @@ import {
   REVIEW_VERDICT_META,
   type ReviewSummaryView,
 } from "@/features/reviews/review-types";
-import { buildReviewDirectUrl, formatReviewTime } from "./review-format-time";
+import { readingLink } from "./reading-link";
+import { formatReviewTime } from "./review-format-time";
 import {
   ReviewPasscodeRow,
   passcodeError,
@@ -279,7 +280,7 @@ export function ReviewListPanel({
 
                     <div className="flex shrink-0 items-center gap-1">
                       <CopyPillButton
-                        text={() => buildReviewDirectUrl(item.code)}
+                        text={() => readingLink(location.href, { review: item.code })}
                         label="复制链接"
                         onCopyError={() =>
                           toast.error(REVIEW_CLIENT_FALLBACK_COPY.copyFailed)
@@ -329,7 +330,7 @@ export function ReviewListPanel({
                 setFormError("");
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") handleConfirmCreate();
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) handleConfirmCreate();
               }}
               placeholder="例如：陈明、林静"
               aria-invalid={Boolean(formError && !title.trim())}

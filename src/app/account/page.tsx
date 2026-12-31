@@ -9,7 +9,7 @@ import { getRegistrationPolicy } from "@/features/auth/registration-policy";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { getGuestExpiry } from "@/features/guest/guest-sandbox";
 import { requireSession } from "@/features/session/session";
-import { getDeletionRequestedAt } from "@/features/account/account-deletion";
+import { getDeletionDeadline } from "@/features/account/account-deletion";
 import { listActiveAccountSessions } from "@/features/account/account-sessions";
 import { getApiToken } from "@/features/account/api-tokens";
 import { getAccountInvitation } from "@/features/account/manage-invitation";
@@ -27,7 +27,7 @@ export default async function AccountPage() {
 
   // 所有首屏摘要在服务端一次并行取齐，避免挂载后空态跳变
   const [
-    deletionRequestedAt,
+    deletionDeadline,
     guestExpiry,
     activeSessions,
     recentSecurity,
@@ -36,7 +36,7 @@ export default async function AccountPage() {
     invitation,
     registrationPolicy,
   ] = await Promise.all([
-    getDeletionRequestedAt(session.user.id),
+    getDeletionDeadline(session.user.id),
     guest ? getGuestExpiry(session.user.id) : Promise.resolve(null),
     guest
       ? Promise.resolve([])
@@ -75,8 +75,8 @@ export default async function AccountPage() {
           }
           initialAvatarUrl={guest ? null : ownedAvatarPath(session.user.image)}
           isAdmin={isAdmin}
-          deletionRequestedAt={
-            deletionRequestedAt ? deletionRequestedAt.toISOString() : null
+          deletionDeadline={
+            deletionDeadline ? deletionDeadline.toISOString() : null
           }
           guestExpiresAt={guestExpiry ? guestExpiry.toISOString() : null}
           activeSessionCount={activeSessions.length}

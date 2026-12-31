@@ -1,6 +1,11 @@
 "use client";
-import { SharePurpose } from "./share-purpose";
-import { expiryLabel } from "./share-expiry";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ShareSettingsModal } from "./share-settings-modal";
+import { platformDate } from "@/shared/platform-time";
+import { SharePurpose, useShareNotes } from "./share-purpose";
+import { useShareClock } from "./use-share-clock";
+import { expiryLabel, shareStatus, availability, STATUS_LABEL } from "./share-expiry";
 import {
   applyShareFilter,
   ShareGroup,
@@ -18,8 +23,8 @@ type ManagedShareLink = {
   token: string;
   note: string;
   passcode: string | null;
-  expires_at: Date | null;
-  status: "active" | "expired" | "paused";
+  expiresAt: string | null;
+  disabled: boolean;
   view_count: number;
   created_at: Date;
   report_title: string;
@@ -33,14 +38,6 @@ type ManagedReportShares = Pick<
 > & {
   shares: ManagedShareLink[];
 };
-
-function fmtDate(date: Date | null): string {
-  if (!date) return "—";
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
-    2,
-    "0",
-  )}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function groupShares(rows: ManagedShareLink[]): ManagedReportShares[] {
   const groups = new Map<string, ManagedReportShares>();
@@ -66,25 +63,28 @@ const STATUS_CLASS = {
   paused: "bg-[var(--control-bg)] text-[var(--text-secondary)]",
 } as const;
 
-const STATUS_LABEL = {
-  active: "生效中",
-  expired: "已过期",
-  paused: "已暂停",
-} as const;
-
 export function ShareLinksManager({
   rows,
   filter,
+  initialNow,
 }: {
   rows: ManagedShareLink[];
   filter: ShareFilterState;
+  initialNow: number;
 }) {
+  const notes = useShareNotes();
+  // 到期或筛选可能移除列表行，设置草稿需独立保留到用户退出。
+  const [editing, setEditing] = useState<ManagedShareLink | null>(null);
+  const [refreshing, startRefresh] = useTransition();
+  const router = useRouter();
+  const refresh = () => startRefresh(() => router.refresh());
+  const now = useShareClock(rows.map((row) => row.expiresAt), initialNow);
   const { list, searching } = applyShareFilter(
     rows,
     filter,
-    (r) => [r.report_title, r.note, r.report_slug],
-    (r) => STATUS_LABEL[r.status],
-    (r) => r.expires_at?.toISOString() ?? null,
+    (r) => [r.report_title, notes.valueOf(r), r.report_slug],
+    (r) => availability(r, now),
+    (r) => r.expiresAt,
   );
   const reports = groupShares(list);
 
@@ -152,12 +152,12 @@ export function ShareLinksManager({
 
                 <ShareGroup searching={searching}>
                   {report.shares.map((share) => {
-                    const status = share.status;
+                    const status = shareStatus(share, now);
                     const details = [
                       share.passcode
                         ? `提取码 ${share.passcode}`
                         : "无需提取码",
-                      expiryLabel(share.expires_at?.toISOString() ?? null),
+                      expiryLabel(share.expiresAt, false, now),
                       `${Number(share.view_count)} 次浏览`,
                     ].join(" · ");
 
@@ -173,13 +173,10 @@ export function ShareLinksManager({
                           {STATUS_LABEL[status]}
                         </span>
                         <span className="min-w-0 max-sm:contents sm:flex sm:gap-2 sm:items-center sm:justify-between type-caption tabular-nums text-[var(--text-secondary)]">
-                          <SharePurpose
-                            id={share.id}
-                            note={share.note}
-                          />
+                          <SharePurpose editor={notes.editorFor(share)} />
                           <span className="max-sm:col-span-2 type-caption tabular-nums text-[var(--text-secondary)]">
                             <time dateTime={share.created_at.toISOString()}>
-                              {fmtDate(share.created_at)}
+                              {platformDate(share.created_at)}
                             </time>
                             {" · "}
                             {details}
@@ -190,8 +187,9 @@ export function ShareLinksManager({
                           token={share.token}
                           passcode={share.passcode}
                           active={status === "active"}
-                          disabled={status === "paused"}
-                          expiresAt={share.expires_at?.toISOString() ?? null}
+                          refreshing={refreshing}
+                          onSettings={() => setEditing(share)}
+                          onRevoked={refresh}
                         />
                       </div>
                     );
@@ -201,6 +199,14 @@ export function ShareLinksManager({
             );
           })}
         </div>
+      )}
+      {editing && (
+        <ShareSettingsModal
+          share={editing}
+          now={now}
+          onClose={() => setEditing(null)}
+          onSaved={refresh}
+        />
       )}
     </section>
   );

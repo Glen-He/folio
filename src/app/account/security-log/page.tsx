@@ -1,3 +1,4 @@
+import { platformDateTime } from "@/shared/platform-time";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { IconChevronLeft, IconClock } from "@/shared/ui/icons";
@@ -5,23 +6,6 @@ import { PageHeader } from "@/shared/ui/page-header";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { listRecentSecurityActivity } from "@/features/account/security-activity";
 import { requireSession } from "@/features/session/session";
-
-const dateParts = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-function formatTime(iso: string): string {
-  const parts = dateParts.formatToParts(new Date(iso));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
-}
 
 export default async function SecurityLogPage() {
   const session = await requireSession();
@@ -79,7 +63,7 @@ export default async function SecurityLogPage() {
                         </h3>
                         <p className="settings-row-desc tabular-nums">
                           <span>
-                            {formatTime(event.createdAt)}
+                            {platformDateTime(event.createdAt)}
                             {event.ip && event.ip !== "unknown"
                               ? ` · ${event.ip}`
                               : ""}

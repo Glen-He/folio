@@ -240,6 +240,7 @@ function FramedReport({
         open={pdfPreview !== null}
         onClose={() => setPdfPreview(null)}
         title={pdfPreview?.title ?? "PDF 预览"}
+        bodyClassName="report-pdf-body"
         wide
       >
         {pdfPreview && (

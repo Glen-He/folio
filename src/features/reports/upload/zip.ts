@@ -3,11 +3,8 @@ import path from "path";
 import { Transform } from "stream";
 import { pipeline } from "stream/promises";
 import unzipper from "unzipper";
-import {
-  UploadError,
-  type UploadErrorArgs,
-  type UploadErrorCode,
-} from "@/features/reports/upload/upload-errors";
+import { MAX_DEPTH, MAX_FILES, MAX_PROJECT_BYTES } from "../storage/storage-limits";
+import { UnzipLimitError, zipEntryPath } from "./zip-entry";
 
 interface UnzipLimits {
   maxFiles: number;
@@ -20,45 +17,14 @@ interface UnzipResult {
   totalBytes: number;
 }
 
-/** 解压安全限制错误：携带错误码与参数，用户文案由边界层翻译 */
-type ZipUploadErrorCode = Extract<UploadErrorCode, `ZIP_${string}`>;
-
-export class UnzipLimitError<
-  C extends ZipUploadErrorCode = ZipUploadErrorCode,
-> extends UploadError<C> {
-  constructor(code: C, ...args: UploadErrorArgs<C>) {
-    super(code, ...args);
-  }
-}
-
 const DEFAULT_LIMITS: UnzipLimits = {
-  maxFiles: 50,
-  maxTotalBytes: 100 * 1024 * 1024,
-  maxDepth: 5,
+  maxFiles: MAX_FILES,
+  maxTotalBytes: MAX_PROJECT_BYTES,
+  maxDepth: MAX_DEPTH,
 };
 
 function mb(n: number): string {
   return `${Math.round(n / (1024 * 1024))}MB`;
-}
-
-function safeRelative(raw: string, maxDepth: number): string {
-  if (!raw || raw.includes("\0")) {
-    throw new UnzipLimitError("ZIP_EMPTY_PATH");
-  }
-  const portable = raw.replace(/\\/g, "/").replace(/\/+$/, "");
-  const segments = portable.split("/");
-  if (
-    portable.startsWith("/") ||
-    /^[A-Za-z]:/.test(portable) ||
-    segments.some((segment) => !segment || segment === "." || segment === "..")
-  ) {
-    throw new UnzipLimitError("ZIP_PATH_INVALID", { path: raw });
-  }
-  const depth = segments.length - 1;
-  if (depth > maxDepth) {
-    throw new UnzipLimitError("ZIP_DEPTH_EXCEEDED", { max: maxDepth, path: raw });
-  }
-  return segments.join(path.sep);
 }
 
 function assertRegularFile(file: unzipper.File): void {
@@ -97,7 +63,7 @@ export async function unzipStream(
     // 第二遍另行校验路径、目录包含关系及实时大小，安全性不依赖两遍头部一致。
     assertRegularFile(file);
     if (file.type === "Directory") continue;
-    const rel = safeRelative(file.path, L.maxDepth);
+    const rel = zipEntryPath(file.path, L.maxDepth);
     const collisionKey = rel.toLocaleLowerCase("en-US");
     if (names.has(collisionKey)) {
       throw new UnzipLimitError("ZIP_DUPLICATE_PATH", { path: file.path });
@@ -132,7 +98,7 @@ export async function unzipStream(
       entry.autodrain();
       throw new UnzipLimitError("ZIP_ENTRY_TYPE", { path: entry.path });
     }
-    const rel = safeRelative(entry.path, L.maxDepth);
+    const rel = zipEntryPath(entry.path, L.maxDepth);
     count += 1;
     if (count > L.maxFiles) {
       entry.autodrain();

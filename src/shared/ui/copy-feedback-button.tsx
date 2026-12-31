@@ -28,6 +28,7 @@ function useCopyFeedback({
 }: Pick<CopyFeedbackProps, "text" | "onCopyError">) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const request = useRef(0);
+  const writing = useRef(false);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => {
@@ -36,6 +37,8 @@ function useCopyFeedback({
   }, []);
 
   const copy = useCallback(async () => {
+    if (writing.current) return;
+    writing.current = true;
     const id = ++request.current;
     window.clearTimeout(timer.current);
     try {
@@ -46,6 +49,8 @@ function useCopyFeedback({
       if (id !== request.current) return;
       setState("failed");
       onCopyError?.();
+    } finally {
+      writing.current = false;
     }
     timer.current = window.setTimeout(() => setState("idle"), COPY_FEEDBACK_MS);
   }, [onCopyError, text]);

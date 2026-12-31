@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { getApiSession } from "@/features/session/api-session";
 import {
   revokeReportShare,
@@ -17,12 +18,10 @@ export async function PATCH(
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
 
   const { id } = await params;
-  const body = (await request.json().catch(() => ({}))) as Record<
-    string,
-    unknown
-  >;
+  const body = await readJsonObject(request);
+  if (body instanceof Response) return body;
   try {
-    if (body && typeof body === "object" && "note" in body) {
+    if ("note" in body) {
       await saveShareNote(session.user.id, id, body.note);
       return Response.json({ ok: true });
     }

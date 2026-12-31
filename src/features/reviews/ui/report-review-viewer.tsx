@@ -1,7 +1,7 @@
 "use client";
 
 import { useReviewUnread } from "./review-unread";
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { bindScrollBoundary, wheelUnit } from "@/shared/ui/scroll-boundary";
 import {
   useCallback,
   useEffect,
@@ -1497,7 +1497,19 @@ export function ReportReviewViewer({
     if (!pane || !isFloatingDrawer) return;
     const observer = new ResizeObserver(syncVisibleArea);
     observer.observe(pane);
-    return () => observer.disconnect();
+    const pan = (event: WheelEvent) => {
+      if (
+        event.defaultPrevented || event.ctrlKey || event.metaKey || !event.shiftKey ||
+        Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+      ) return;
+      event.preventDefault();
+      pane.scrollLeft += event.deltaY * wheelUnit(event, pane, pane.clientWidth);
+    };
+    pane.addEventListener("wheel", pan, { passive: false });
+    return () => {
+      pane.removeEventListener("wheel", pan);
+      observer.disconnect();
+    };
   }, [isFloatingDrawer, syncVisibleArea]);
 
   const syncIframeState = useCallback(() => {
@@ -2410,15 +2422,6 @@ export function ReportReviewViewer({
             : undefined
         }
         data-floating={isFloatingDrawer ? "true" : undefined}
-        onWheel={(e) => {
-          if (!isFloatingDrawer) return;
-          if (e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            e.preventDefault();
-            if (canvasPaneRef.current) {
-              canvasPaneRef.current.scrollLeft += e.deltaY;
-            }
-          }
-        }}
       >
         <main className="report-viewer-shell">
           {headerSlot}

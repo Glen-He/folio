@@ -128,28 +128,6 @@ export function PresenterDock({
     };
   }, [paused]);
 
-  // 颜色色板外部点击与 Esc 收起
-  useEffect(() => {
-    if (visibleMenu !== "color") return;
-    function onPointerDown(e: PointerEvent) {
-      if (dockRef.current?.contains(e.target as Node)) return;
-      setOpenMenu(null);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpenMenu(null);
-      colorTriggerRef.current?.focus({ preventScroll: true });
-    }
-    document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [visibleMenu]);
-
   // 鼠标移离底部区域超过 3.5 秒时轻柔收低透明度，移近底部立刻唤醒。
   useEffect(() => {
     function wake(nearBottom = false) {
@@ -377,10 +355,11 @@ export function PresenterDock({
           {/* 当前画笔颜色圆点：点击向上弹出 3 色，选完即自动收起 */}
           <div className="dock-anchor">
             {visibleMenu === "color" && (
-              <div
-                className="dock-color-popover animate-fade-in"
-                role="radiogroup"
-                aria-label="画笔颜色"
+              <DockMenu
+                label="画笔颜色"
+                palette
+                triggerRef={colorTriggerRef}
+                onClose={() => setOpenMenu(null)}
               >
                 {PRESENT_PEN_COLORS.map((c) => {
                   const selected = penColor === c.value;
@@ -388,15 +367,15 @@ export function PresenterDock({
                     <button
                       key={c.id}
                       type="button"
-                      role="radio"
+                      role="menuitemradio"
+                      tabIndex={-1}
                       aria-checked={selected}
                       aria-label={c.label}
                       className="dock-color-swatch"
                       onClick={() => {
                         onPenColorChange(c.value);
-                        setLastPenKind("pen");
-                        onToolChange("pen");
-                        setOpenMenu(null);
+                        pickPenTool("pen");
+                        colorTriggerRef.current?.focus({ preventScroll: true });
                       }}
                     >
                       <span style={{ backgroundColor: c.value }}>
@@ -405,14 +384,14 @@ export function PresenterDock({
                     </button>
                   );
                 })}
-              </div>
+              </DockMenu>
             )}
             <button
               ref={colorTriggerRef}
               type="button"
               className="dock-color-trigger"
               aria-label="画笔颜色"
-              aria-haspopup="true"
+              aria-haspopup="menu"
               aria-expanded={visibleMenu === "color"}
               data-hint={visibleMenu === "color" ? undefined : "画笔颜色"}
               onClick={() => toggleMenu("color")}

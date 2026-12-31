@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { useDockPosition } from "./use-dock-position";
+import { useEffect, useEffectEvent, type ReactNode, type RefObject } from "react";
 
 /**
  * 悬浮工具栏共用上浮折叠菜单（演讲模式与审阅工具栏同源）：
@@ -8,18 +10,23 @@ import { useEffect, useRef, type ReactNode, type RefObject } from "react";
  */
 export function DockMenu({
   label,
+  id,
+  palette = false,
   align = "center",
   triggerRef,
   onClose,
   children,
 }: {
   label: string;
+  id?: string;
+  palette?: boolean;
   align?: "center" | "end";
-  triggerRef?: RefObject<HTMLButtonElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   children: ReactNode;
 }) {
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef = useDockPosition(triggerRef, true, align);
+  const dismiss = useEffectEvent(onClose);
 
   useEffect(() => {
     const node = menuRef.current;
@@ -29,38 +36,44 @@ export function DockMenu({
       node.querySelector<HTMLElement>(
         '[role^="menuitem"]:not(:disabled), button:not(:disabled)',
       );
+    const release = bindScrollBoundary(node);
+    const releaseTrigger = triggerRef.current && bindScrollBoundary(triggerRef.current, node);
     initial?.focus({ preventScroll: true });
 
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node;
       if (node?.contains(target)) return;
-      if (triggerRef?.current?.contains(target)) return;
-      onClose();
+      if (triggerRef.current?.contains(target)) return;
+      dismiss();
     }
     function onBlur() {
-      onClose();
+      dismiss();
     }
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("blur", onBlur);
     return () => {
+      release();
+      releaseTrigger?.();
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [onClose, triggerRef]);
+  }, [menuRef, triggerRef]);
 
   return (
     <div
       ref={menuRef}
+      id={id}
+      aria-orientation={palette ? "horizontal" : "vertical"}
       role="menu"
       aria-label={label}
       data-density="compact"
-      className={`dock-menu option-list animate-fade-in${align === "end" ? " dock-menu-end" : ""}`}
+      className={palette ? "dock-color-popover animate-fade-in" : "dock-menu option-list animate-fade-in"}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape" || event.key === "Tab") {
           event.preventDefault();
           onClose();
-          triggerRef?.current?.focus({ preventScroll: true });
+          triggerRef.current?.focus({ preventScroll: true });
           return;
         }
         const items = Array.from(
@@ -70,23 +83,18 @@ export function DockMenu({
         );
         if (!items.length) return;
         const current = items.indexOf(document.activeElement as HTMLElement);
-        if (event.key === "ArrowDown") {
-          event.preventDefault();
-          items[(current + 1 + items.length) % items.length]?.focus({
-            preventScroll: true,
-          });
-        } else if (event.key === "ArrowUp") {
-          event.preventDefault();
-          items[(current - 1 + items.length) % items.length]?.focus({
-            preventScroll: true,
-          });
-        } else if (event.key === "Home") {
-          event.preventDefault();
-          items[0]?.focus({ preventScroll: true });
-        } else if (event.key === "End") {
-          event.preventDefault();
-          items[items.length - 1]?.focus({ preventScroll: true });
-        }
+        const next = {
+          ArrowRight: palette ? (current + 1) % items.length : undefined,
+          ArrowLeft: palette ? (current - 1 + items.length) % items.length : undefined,
+          ArrowDown: (current + 1) % items.length,
+          ArrowUp: (current - 1 + items.length) % items.length,
+          Home: 0,
+          End: items.length - 1,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        items[next].focus({ preventScroll: true });
+        items[next].scrollIntoView({ block: "nearest" });
       }}
     >
       {children}

@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { checkShareLookupRate } from "@/features/sharing/share-lookup-rate";
 import { cookies, headers } from "next/headers";
 import { serverEnv } from "@/infrastructure/environment/server";
@@ -27,7 +28,8 @@ export async function POST(
     return Response.json({ error: "链接无效或已过期" }, { status: 404 });
   }
 
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
   const attempt = await verifyShareUnlockAttempt({
     token,
     ip,

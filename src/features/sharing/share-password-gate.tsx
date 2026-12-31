@@ -37,10 +37,11 @@ export function SharePasswordGate({
 
   const submit = useCallback(async (providedPassword?: string) => {
     const nextPassword = providedPassword ?? password;
-    if (!nextPassword || inFlight.current) return;
+    if (nextPassword.length !== 4 || inFlight.current) return;
     inFlight.current = true;
     setLoading(true);
     setError("");
+    let navigating = false;
     try {
       const res = await fetch(`/api/${config.endpoint}/${token}/unlock`, {
         method: "POST",
@@ -53,11 +54,14 @@ export function SharePasswordGate({
         return;
       }
       window.location.replace(`${window.location.pathname}${window.location.search}`);
+      navigating = true;
     } catch {
       setError("网络异常，请重试");
     } finally {
-      inFlight.current = false;
-      setLoading(false);
+      if (!navigating) {
+        inFlight.current = false;
+        setLoading(false);
+      }
     }
   }, [config.endpoint, password, token]);
 
@@ -83,13 +87,16 @@ export function SharePasswordGate({
           aria-label="提取码"
           aria-invalid={Boolean(error)}
           value={password}
+          readOnly={loading}
           onChange={(e) => {
             setPassword(
               e.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 4),
             );
             setError("");
           }}
-          onKeyDown={(e) => e.key === "Enter" && submit()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.repeat) void submit();
+          }}
           placeholder="4 位提取码"
           maxLength={4}
           autoCapitalize="characters"
@@ -101,7 +108,7 @@ export function SharePasswordGate({
         <button
           type="button"
           onClick={() => void submit()}
-          disabled={loading || !password}
+          disabled={loading || password.length !== 4}
           className="btn-primary mt-4 w-full"
         >
           {loading ? "验证中…" : config.action}

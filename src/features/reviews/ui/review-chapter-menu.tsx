@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
   ReviewParentCommand,
   ReviewSectionOutline,
@@ -38,6 +38,7 @@ export function ReviewChapterMenu({
   send: (command: ReviewParentCommand) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const total = sections.length;
   const current = total > 0 ? Math.min(total - 1, Math.max(0, index)) : 0;
   const hasPrev = total > 0 && current > 0;
@@ -114,6 +115,7 @@ export function ReviewChapterMenu({
         <ActionMenu
           anchor={anchor}
           compact
+          scrollRef={list}
           align={inToolbar ? "center" : "end"}
           offset={inToolbar ? 12 : 6}
           label="审阅目录"
@@ -123,7 +125,7 @@ export function ReviewChapterMenu({
           <div className="reading-actions">
             <span className="review-chapter-tab type-control-sm">目录</span>
           </div>
-          <div className="reading-list option-list" data-density="compact">
+          <div ref={list} className="reading-list option-list" data-density="compact">
             {sections.map(({ sectionTitle }, i) => (
               <button
                 key={i}

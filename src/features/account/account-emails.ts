@@ -1,3 +1,4 @@
+import { DELETION_COOLING_DAYS } from "@/features/account/deletion-policy";
 import { APP_FULL_NAME, APP_NAME } from "@/shared/brand";
 import { AUTH_EMAIL_FOOTER, OTP_EXPIRY_LABEL } from "@/features/auth/auth-emails";
 import { OTP_CODE_LENGTH } from "@/features/auth/otp-code";
@@ -46,7 +47,7 @@ const ACCOUNT_OTP_CONTENT: Record<AccountOtpEmailPurpose, Omit<OtpEmailContent, 
     title: `${APP_FULL_NAME} · 删除账号验证码`,
     headline: "确认删除账号",
     context: "正在申请删除账号",
-    note: "15 天内可取消，期满后永久清除",
+    note: `${DELETION_COOLING_DAYS} 天内可取消，期满后永久清除`,
   },
 };
 

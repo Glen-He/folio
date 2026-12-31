@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useDockPosition } from "./use-dock-position";
 import { IconClose, IconRefresh } from "@/shared/ui/icons";
 import type { PresentationRect } from "@/features/reports/viewer/report-review-protocol";
 
@@ -19,35 +20,29 @@ type ResizeEdge = "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se" | "move";
  */
 export function ReadingSpotlight({
   mode,
-  picking,
+  docArea,
   interactiveGrips,
   followPoint,
   followRadius,
   scroll,
   probeRect,
-  probeScroll,
-  onLock,
+  onAreaChange,
   onStartPick,
   onExit,
   onProbe,
-  onWheelForward,
 }: {
   mode: SpotlightMode;
-  picking: boolean;
+  docArea: PresentationRect | null;
   interactiveGrips: boolean;
   followPoint: { x: number; y: number } | null;
   followRadius: number;
   scroll: { x: number; y: number };
   probeRect: PresentationRect | null;
-  probeScroll: { x: number; y: number };
-  onLock: () => void;
+  onAreaChange: (area: PresentationRect) => void;
   onStartPick: () => void;
   onExit: () => void;
-  onProbe: (x: number, y: number) => void;
-  onWheelForward: (dx: number, dy: number, shiftKey: boolean) => void;
+  onProbe: (x: number, y: number, commit: boolean) => void;
 }) {
-  // 锁定区域按文档坐标保存，滚动正文时聚焦框与对应图表/表格同步移动不错位。
-  const [docArea, setDocArea] = useState<PresentationRect | null>(null);
   const [draftRect, setDraftRect] = useState<PresentationRect | null>(null);
   const dragRef = useRef<{
     startX: number;
@@ -56,6 +51,8 @@ export function ReadingSpotlight({
     base?: PresentationRect;
   } | null>(null);
   const probeRaf = useRef(0);
+  const frame = useRef<HTMLDivElement>(null);
+  const actions = useDockPosition(frame, mode === "area" && !!docArea, "spotlight");
 
   useEffect(() => {
     return () => cancelAnimationFrame(probeRaf.current);
@@ -77,8 +74,13 @@ export function ReadingSpotlight({
   }
 
   // 区域选区态：单击吸附模块或拖拽自定义矩形
-  if (picking || !docArea) {
-    const preview = draftRect ?? probeRect;
+  if (!docArea) {
+    const preview = probeRect && {
+      left: probeRect.left - scroll.x,
+      top: probeRect.top - scroll.y,
+      right: probeRect.right - scroll.x,
+      bottom: probeRect.bottom - scroll.y,
+    };
 
     function handlePickDown(e: PointerEvent<HTMLDivElement>) {
       if (!e.isPrimary || e.button !== 0) return;
@@ -92,7 +94,7 @@ export function ReadingSpotlight({
       const y = clamp(e.clientY, 0, window.innerHeight);
       if (!drag) {
         cancelAnimationFrame(probeRaf.current);
-        probeRaf.current = requestAnimationFrame(() => onProbe(x, y));
+        probeRaf.current = requestAnimationFrame(() => onProbe(x, y, false));
         return;
       }
       if (
@@ -123,38 +125,25 @@ export function ReadingSpotlight({
         const right = Math.max(x, drag.startX);
         const bottom = Math.max(y, drag.startY);
         setDraftRect(null);
-        setDocArea({
+        onAreaChange({
           left: left + scroll.x,
           top: top + scroll.y,
           right: right + scroll.x,
           bottom: bottom + scroll.y,
         });
-        onLock();
         return;
       }
 
       setDraftRect(null);
-      if (probeRect) {
-        setDocArea({
-          left: probeRect.left + probeScroll.x,
-          top: probeRect.top + probeScroll.y,
-          right: probeRect.right + probeScroll.x,
-          bottom: probeRect.bottom + probeScroll.y,
-        });
-        onLock();
-      } else {
-        onExit();
-      }
+      // 触屏没有悬停，快速点击也可能先于预览返回。以抬手位置实际命中的模块为准。
+      cancelAnimationFrame(probeRaf.current);
+      onProbe(x, y, true);
     }
 
     return (
       <div
         className="reading-spotlight-layer reading-spotlight-picker"
         aria-hidden="true"
-        onWheel={(e) => {
-          e.preventDefault();
-          onWheelForward(e.deltaX, e.deltaY, e.shiftKey);
-        }}
         onPointerDown={handlePickDown}
         onPointerMove={handlePickMove}
         onPointerUp={handlePickUp}
@@ -218,7 +207,7 @@ export function ReadingSpotlight({
     const dy = e.clientY - drag.startY;
     const b = drag.base;
     if (drag.edge === "move") {
-      setDocArea({
+      onAreaChange({
         left: b.left + dx,
         right: b.right + dx,
         top: b.top + dy,
@@ -227,7 +216,7 @@ export function ReadingSpotlight({
       return;
     }
     const edge = drag.edge;
-    setDocArea({
+    onAreaChange({
       left: edge.includes("w") ? Math.min(b.right - 32, b.left + dx) : b.left,
       right: edge.includes("e") ? Math.max(b.left + 32, b.right + dx) : b.right,
       top: edge.includes("n") ? Math.min(b.bottom - 24, b.top + dy) : b.top,
@@ -241,55 +230,51 @@ export function ReadingSpotlight({
     dragRef.current = null;
   }
 
-  const edges: ResizeEdge[] = ["n", "s", "w", "e", "nw", "ne", "sw", "se"];
+  const edges: ResizeEdge[] = ["n", "s", "w", "e", "nw", "ne", "sw", "se", "move"];
 
   return (
-    <div className="reading-spotlight-layer" aria-hidden="true">
-      <div
-        className="reading-spotlight"
-        style={{
-          left: viewLeft,
-          top: viewTop,
-          width: viewWidth,
-          height: viewHeight,
-        }}
-      >
-        {interactiveGrips && (
-          <>
-            {edges.map((edge) => (
-              <div
-                key={edge}
-                className={`spotlight-grip spotlight-grip-${edge}`}
-                onPointerDown={(e) => startEdgeDrag(edge, e)}
-                onPointerMove={moveEdgeDrag}
-                onPointerUp={endEdgeDrag}
-                onPointerCancel={endEdgeDrag}
-              />
-            ))}
-            <div className="spotlight-frame-actions">
-              <button
-                type="button"
-                aria-label="重新框选聚焦区域"
-                data-hint="重选区域"
-                onClick={() => {
-                  setDocArea(null);
-                  onStartPick();
-                }}
-              >
-                <IconRefresh className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label="关闭聚焦"
-                data-hint="关闭聚焦"
-                onClick={onExit}
-              >
-                <IconClose className="size-3.5" />
-              </button>
-            </div>
-          </>
-        )}
+    <>
+      <div className="reading-spotlight-layer" aria-hidden="true">
+        <div
+          ref={frame}
+          className="reading-spotlight"
+          style={{
+            left: viewLeft,
+            top: viewTop,
+            width: viewWidth,
+            height: viewHeight,
+          }}
+        >
+          {interactiveGrips && edges.map((edge) => (
+            <div
+              key={edge}
+              className={`spotlight-grip spotlight-grip-${edge}`}
+              onPointerDown={(e) => startEdgeDrag(edge, e)}
+              onPointerMove={moveEdgeDrag}
+              onPointerUp={endEdgeDrag}
+              onPointerCancel={endEdgeDrag}
+            />
+          ))}
+        </div>
       </div>
-    </div>
+      <div ref={actions} className="spotlight-frame-actions" role="group" aria-label="聚焦操作">
+        <button
+          type="button"
+          aria-label="重新框选聚焦区域"
+          data-hint="重选区域"
+          onClick={onStartPick}
+        >
+          <IconRefresh className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label="关闭聚焦"
+          data-hint="关闭聚焦"
+          onClick={onExit}
+        >
+          <IconClose className="size-3.5" />
+        </button>
+      </div>
+    </>
   );
 }

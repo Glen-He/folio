@@ -322,6 +322,7 @@ function PasswordChangeDialog({
                 placeholder="输入当前密码"
                 aria-label="当前密码"
                 value={currentPassword}
+                readOnly={busy}
                 onChange={(e) => {
                   setCurrentPassword(e.target.value);
                   setPasswordError("");
@@ -413,6 +414,7 @@ function PasswordChangeDialog({
               type={newShow ? "text" : "password"}
               placeholder={PASSWORD_RULE_TEXT}
               value={newPassword}
+              readOnly={busy}
               onChange={(e) => {
                 setNewPassword(e.target.value);
                 setNewPasswordError("");
@@ -456,6 +458,7 @@ function PasswordChangeDialog({
               type={confirmShow ? "text" : "password"}
               placeholder="请再次输入新密码"
               value={confirmPassword}
+              readOnly={busy}
               onChange={(e) => {
                 setConfirmPassword(e.target.value);
                 setNewPasswordError("");

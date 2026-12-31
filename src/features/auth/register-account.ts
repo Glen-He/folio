@@ -89,68 +89,58 @@ export async function registerAccount(input: {
       .find((cookie) => cookie.startsWith(`${sessionName}=`));
     const sessionToken = otpData?.token ?? null;
 
-    const compensate = async () => {
-      if (!userExisted && createdUserId) {
-        await client.query(`DELETE FROM "user" WHERE id = $1`, [createdUserId]);
-      } else if (sessionToken) {
-        await client.query(`DELETE FROM "session" WHERE token = $1`, [sessionToken]);
-      }
-    };
-
-    if (!sessionCookie) {
-      await compensate();
-      throw new RegistrationError("REGISTRATION_FAILED");
-    }
-
-    // OTP 已证明邮箱归属，此时才校验邀请码：未认证请求无法再用
-    // 发码/注册接口区分邀请码是否有效。已有账号不受邀请码策略影响。
-    if (!userExisted) {
-      if (policy.inviteRequired && !input.inviteCode) {
-        await compensate();
-        throw new RegistrationError("INVITE_REQUIRED");
-      }
-      if (
-        input.inviteCode &&
-        !(await validateRegistrationInvite(input.inviteCode, client))
-      ) {
-        await compensate();
-        throw new RegistrationError("INVITE_INVALID");
-      }
-    }
-
     try {
+      if (!sessionCookie) throw new RegistrationError("REGISTRATION_FAILED");
+
+      // 邮箱归属已验证，才允许查邀请码。已有账号不受邀请码策略影响。
+      if (!userExisted) {
+        if (!createdUserId) throw new RegistrationError("REGISTRATION_FAILED");
+        if (policy.inviteRequired && !input.inviteCode) {
+          throw new RegistrationError("INVITE_REQUIRED");
+        }
+        if (input.inviteCode && !(await validateRegistrationInvite(input.inviteCode, client))) {
+          throw new RegistrationError("INVITE_INVALID");
+        }
+      }
+
       const passwordHeaders = internalAuthHeaders(input.headers, sessionCookie);
       passwordHeaders.set(
         AUTH_PROOF_HEADER.setPassword,
         internalAuthProof("set-password", passwordHeaders.get("cookie") ?? ""),
       );
-      await auth.api.setPassword({
-        body: { newPassword: input.password },
-        headers: passwordHeaders,
-      });
-    } catch (error) {
-      const authError = error as { body?: { code?: string }; code?: string };
-      if ((authError.body?.code ?? authError.code) !== "PASSWORD_ALREADY_SET") {
-        await compensate();
-        logger.error("register", "failed to set initial password", error as Error);
-        throw new RegistrationError("REGISTRATION_FAILED");
+      try {
+        await auth.api.setPassword({
+          body: { newPassword: input.password },
+          headers: passwordHeaders,
+        });
+      } catch (error) {
+        const authError = error as { body?: { code?: string }; code?: string };
+        if ((authError.body?.code ?? authError.code) !== "PASSWORD_ALREADY_SET") throw error;
       }
-    }
 
-    if (!userExisted && input.inviteCode) {
-      if (!createdUserId) {
-        await compensate();
-        throw new RegistrationError("REGISTRATION_FAILED");
+      if (!userExisted && createdUserId && input.inviteCode) {
+        const redeemed = await redeemRegistrationInvite({
+          client, code: input.inviteCode, userId: createdUserId,
+        });
+        if (!redeemed) throw new RegistrationError("INVITE_INVALID");
       }
-      const redeemed = await redeemRegistrationInvite({
-        client,
-        code: input.inviteCode,
-        userId: createdUserId,
-      });
-      if (!redeemed) {
-        await compensate();
-        throw new RegistrationError("INVITE_INVALID");
+    } catch (error) {
+      // 只在持锁的原连接上补偿。核销已经提交但回执丢失时，保留账号和归因。
+      // 无法确认数据库状态时不换连接重试删除，未交付的登录会话单独清理。
+      if (!userExisted && createdUserId) {
+        await client.query(
+          `DELETE FROM "user" WHERE id = $1 AND NOT EXISTS (
+             SELECT 1 FROM registration_invite_redemptions WHERE user_id = $1
+           )`,
+          [createdUserId],
+        );
       }
+      if (sessionToken) {
+        await client.query(`DELETE FROM "session" WHERE token = $1`, [sessionToken]);
+      }
+      if (error instanceof RegistrationError) throw error;
+      logger.error("register", "failed to complete registration", error as Error);
+      throw new RegistrationError("REGISTRATION_FAILED");
     }
     return { setCookies };
   });

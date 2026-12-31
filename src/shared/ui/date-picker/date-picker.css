@@ -23,10 +23,7 @@
 }
 
 .date-pop {
-  /* portal 到 body 后用 fixed 视口定位，top/bottom/left/maxHeight 由
-     date-picker.tsx 按触发器位置计算。不能留在 Modal 里：body 的
-     overflow-y: auto 会裁切越出部分，.animate-fade-up 的 fill-mode: both
-     让弹窗常驻 transform、劫持 fixed 坐标。z-index 需盖过 Modal（z-10）。 */
+  /* 浮层挂在 body 下，避免被弹窗的滚动容器裁切。 */
   position: fixed;
   z-index: var(--z-popover);
   --calendar-inset: var(--space-3);

@@ -1,5 +1,6 @@
 "use client";
 
+import { DELETION_COOLING_DAYS } from "@/features/account/deletion-policy";
 import { useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
@@ -91,7 +92,7 @@ function DeleteAccountDialog({
   return (
     <Modal open onClose={onClose} title="删除账号？" busy={loading}>
       <p className="type-body text-[var(--text-secondary)]">
-        提交后账号进入 15 天冷却期，期间仍可正常登录或取消申请；期满后账号、全部汇报及相关数据将永久删除，无法恢复。请先完成邮箱验证。
+        提交后账号进入 {DELETION_COOLING_DAYS} 天冷却期，期间仍可正常登录或取消申请；期满后账号、全部汇报及相关数据将永久删除，无法恢复。请先完成邮箱验证。
       </p>
 
       {/* 单框内嵌发送：输入 6 位验证码后确认提交 */}

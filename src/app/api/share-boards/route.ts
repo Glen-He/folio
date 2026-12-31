@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import { getApiSession } from "@/features/session/api-session";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import {
@@ -25,7 +26,8 @@ export async function POST(req: Request) {
   if (isGuestEmail(session.user.email)) {
     return Response.json({ error: "游客模式不支持分享" }, { status: 403 });
   }
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
   try {
     const board = await createOwnerShareBoard({
       userId: session.user.id,

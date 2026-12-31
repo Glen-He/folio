@@ -1,4 +1,7 @@
 "use client";
+import { platformDate } from "@/shared/platform-time";
+import { useShareClock } from "./use-share-clock";
+import { MAX_BOARD_TITLE_LENGTH, shareChanges } from "./share-settings";
 import { LinkConfirmation } from "./share-link-menu";
 
 import { BoardAddReports } from "./board-add-reports";
@@ -29,20 +32,15 @@ import { ShareManagementEmptyState } from "@/features/sharing/share-management-e
 import { SharePasscodeControl } from "@/features/sharing/share-passcode-control";
 import {
   SHARE_EXPIRY_OPTIONS,
+  accessLabel,
   expiryLabel,
   expiryOptions,
   availability,
   type ExpiryEdit,
-  shareExpiryDate,
 } from "@/features/sharing/share-expiry";
 import type { ShareExpiryDays } from "@/features/sharing/share-expiry";
 import { ToggleSwitch } from "@/shared/ui/toggle-switch";
 import { shareClipboardText } from "@/features/sharing/share-copy";
-
-function formatShareDate(value: string): string {
-  const date = new Date(value);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function BoardActionsMenu({
   board,
@@ -135,6 +133,7 @@ function BoardActionsMenu({
 export function ShareBoardsManager({
   reports,
   initialBoards,
+  initialNow,
   filter,
   onResetFilter,
   onBoardCountChange,
@@ -145,12 +144,14 @@ export function ShareBoardsManager({
   setNewOpen: (value: boolean) => void;
   reports: { slug: string; title: string; date: string; tag: string }[];
   initialBoards: ManagedBoard[];
+  initialNow: number;
   filter: ShareFilterState;
   onResetFilter: () => void;
   onBoardCountChange?: (count: number) => void;
 }) {
   const [adding, setAdding] = useState<ManagedBoard | null>(null);
   const [boards, setBoards] = useState(initialBoards);
+  const now = useShareClock(boards.map((b) => b.expiresAt), initialNow);
   useEffect(() => {
     onBoardCountChange?.(boards.length);
   }, [boards.length, onBoardCountChange]);
@@ -158,7 +159,7 @@ export function ShareBoardsManager({
     boards,
     filter,
     (b) => [b.title, ...b.items.map((item) => item.title)],
-    availability,
+    (b) => availability(b, now),
     (b) => b.expiresAt,
   );
 
@@ -171,17 +172,22 @@ export function ShareBoardsManager({
   const [editing, setEditing] = useState<ManagedBoard | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editPasswordProtected, setEditPasswordProtected] = useState(false);
-  const [regeneratePassword, setRegeneratePassword] = useState(false);
   const [editDisabled, setEditDisabled] = useState(false);
   const [editExpiryDays, setEditExpiryDays] = useState<ExpiryEdit>(0);
-  // 打开设置时的档位快照：只有用户真正改过有效期才提交，避免保存其它字段时重置到期时钟
-  const [editExpiryDaysOnOpen, setEditExpiryDaysOnOpen] =
-    useState<ExpiryEdit>(0);
   const [editError, setEditError] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<ManagedBoard | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  function closeNewBoard() {
+    setNewTitle("");
+    setNewPasswordProtected(false);
+    setNewExpiryDays(0);
+    setNewDisabled(false);
+    setNewError("");
+    setNewOpen(false);
+  }
 
   async function createBoard() {
     if (!newTitle.trim() || creating) return;
@@ -205,11 +211,7 @@ export function ShareBoardsManager({
       }
       setBoards((current) => [{ ...data.board, items: [] }, ...current]);
       onResetFilter();
-      setNewTitle("");
-      setNewPasswordProtected(false);
-      setNewExpiryDays(0);
-      setNewDisabled(false);
-      setNewOpen(false);
+      closeNewBoard();
     } catch {
       setNewError("网络异常，请重试");
     } finally {
@@ -221,60 +223,38 @@ export function ShareBoardsManager({
     setEditing(board);
     setEditTitle(board.title);
     setEditPasswordProtected(board.hasPassword);
-    setRegeneratePassword(false);
     setEditDisabled(board.disabled);
-    const preset = board.expiresAt ? "keep" : 0;
-    setEditExpiryDays(preset);
-    setEditExpiryDaysOnOpen(preset);
+    setEditExpiryDays(board.expiresAt ? "keep" : 0);
     setEditError("");
   }
 
+  const changes = editing
+    ? shareChanges(editing, editExpiryDays, editPasswordProtected, editDisabled)
+    : {};
+  if (editing && editTitle !== editing.title) changes.title = editTitle;
+  const dirty = Object.keys(changes).length > 0;
+  const editBusy = saving || busyId === editing?.id;
+
   async function saveSettings() {
-    if (!editing || saving) return;
+    if (!editing || !dirty || editBusy || !editTitle.trim()) return;
     setSaving(true);
     setEditError("");
-    const body: Record<string, unknown> = {
-      title: editTitle,
-      disabled: editDisabled,
-    };
-    // 仅当用户改动过档位才提交有效期，避免「只改名称」顺带把到期时间重新计时
-    if (editExpiryDays !== editExpiryDaysOnOpen)
-      body.expiresInDays = editExpiryDays;
-    if (!editPasswordProtected) body.password = null;
-    else if (!editing.hasPassword || regeneratePassword)
-      body.regeneratePassword = true;
     try {
       const response = await fetch(`/api/share-boards/${editing.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(changes),
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) {
+      if (!response.ok || data?.ok !== true) {
         setEditError(data?.error ?? "保存失败，请重试");
         return;
       }
-      const expiryChanged =
-        editExpiryDays !== "keep" && editExpiryDays !== editExpiryDaysOnOpen;
-      const nextExpiresAt = expiryChanged
-        ? (shareExpiryDate(editExpiryDays)?.toISOString() ?? null)
-        : undefined;
+      const { title, disabled, hasPassword, passcode, expiresAt } = data;
       setBoards((current) =>
-        current.map((board) =>
-          board.id === editing.id
-            ? {
-                ...board,
-                title: editTitle.trim(),
-                disabled: editDisabled,
-                hasPassword: editPasswordProtected,
-                passcode: !editPasswordProtected
-                  ? null
-                  : (data?.passcode ?? board.passcode),
-                expiresAt:
-                  nextExpiresAt === undefined ? board.expiresAt : nextExpiresAt,
-              }
-            : board,
-        ),
+        current.map((board) => board.id === editing.id
+          ? { ...board, title, disabled, hasPassword, passcode, expiresAt }
+          : board),
       );
       setEditing(null);
     } catch {
@@ -399,7 +379,7 @@ export function ShareBoardsManager({
       ) : (
         <div className="grid grid-cols-1 gap-5">
           {filtered.map((board) => {
-            const status = availability(board);
+            const status = availability(board, now);
             const active = status === "生效中";
             return (
               <article
@@ -436,7 +416,7 @@ export function ShareBoardsManager({
                           : "无需提取码"}
                         {" · "}
                         <span className="whitespace-nowrap">
-                          {expiryLabel(board.expiresAt)}
+                          {expiryLabel(board.expiresAt, false, now)}
                         </span>
                         {" · "}
                         <span className="whitespace-nowrap">
@@ -449,7 +429,7 @@ export function ShareBoardsManager({
                     <button
                       type="button"
                       className="btn-pill btn-pill-fluid max-sm:w-full"
-                      disabled={!active}
+                      disabled={!active || !!busyId}
                       aria-label={"添加汇报到 " + board.title}
                       onClick={() => setAdding(board)}
                     >
@@ -470,7 +450,7 @@ export function ShareBoardsManager({
                     <BoardActionsMenu
                       board={board}
                       active={active}
-                      busy={busyId === board.id}
+                      busy={!!busyId}
                       onSettings={() => openSettings(board)}
                       onDelete={() => {
                         setDeleteError("");
@@ -518,13 +498,13 @@ export function ShareBoardsManager({
                           dateTime={report.sharedAt}
                           className="hidden sm:block shrink-0 type-caption tabular-nums text-[var(--text-secondary)]"
                         >
-                          {formatShareDate(report.sharedAt)}
+                          {platformDate(report.sharedAt)}
                         </time>
                         <button
                           type="button"
                           aria-label={`从面板移出 ${report.title}`}
                           onClick={() => removeItem(board, report.slug)}
-                          disabled={busyId === `${board.id}:${report.slug}`}
+                          disabled={!!busyId}
                           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--icon-muted)] transition-colors enabled:hover:bg-[var(--danger-soft)] enabled:hover:text-[var(--danger-text)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
                         >
                           <IconClose className="h-3.5 w-3.5" />
@@ -541,7 +521,7 @@ export function ShareBoardsManager({
 
       <Modal
         open={newOpen}
-        onClose={() => setNewOpen(false)}
+        onClose={closeNewBoard}
         title="新建分享面板"
         busy={creating}
         dirty={
@@ -564,11 +544,12 @@ export function ShareBoardsManager({
               id="new-board-title"
               {...NO_AUTOFILL_INPUT_PROPS}
               value={newTitle}
+              readOnly={creating}
               onChange={(event) => {
                 setNewTitle(event.target.value);
                 setNewError("");
               }}
-              maxLength={40}
+              maxLength={MAX_BOARD_TITLE_LENGTH}
               placeholder="课题组周会"
               aria-invalid={Boolean(newError)}
               className={`input input-row ${newError ? "input-error" : ""}`}
@@ -603,6 +584,7 @@ export function ShareBoardsManager({
               </span>
               <ToggleSwitch
                 checked={!newDisabled}
+                disabled={creating}
                 label="允许公开访问"
                 onChange={(enabled) => {
                   setNewDisabled(!enabled);
@@ -618,7 +600,7 @@ export function ShareBoardsManager({
         <div className="action-pair mt-4">
           <button
             type="button"
-            onClick={() => setNewOpen(false)}
+            onClick={closeNewBoard}
             disabled={creating}
             className="btn-secondary"
           >
@@ -642,15 +624,8 @@ export function ShareBoardsManager({
         open={!!editing}
         onClose={() => setEditing(null)}
         title="面板设置"
-        busy={saving || !!busyId}
-        dirty={
-          !!editing &&
-          (editTitle !== editing.title ||
-            editPasswordProtected !== editing.hasPassword ||
-            regeneratePassword ||
-            editDisabled !== editing.disabled ||
-            editExpiryDays !== editExpiryDaysOnOpen)
-        }
+        busy={editBusy}
+        dirty={dirty}
       >
         {editing && (
           <>
@@ -669,11 +644,12 @@ export function ShareBoardsManager({
                   id="edit-board-title"
                   {...NO_AUTOFILL_INPUT_PROPS}
                   value={editTitle}
+                  readOnly={editBusy}
                   onChange={(event) => {
                     setEditTitle(event.target.value);
                     setEditError("");
                   }}
-                  maxLength={40}
+                  maxLength={MAX_BOARD_TITLE_LENGTH}
                   aria-invalid={Boolean(editError)}
                   className={`input input-row ${editError ? "input-error" : ""}`}
                 />
@@ -687,27 +663,27 @@ export function ShareBoardsManager({
                     setEditExpiryDays(value);
                     setEditError("");
                   }}
-                  disabled={saving}
-                  options={expiryOptions(editing.expiresAt)}
+                  disabled={editBusy}
+                  options={expiryOptions(editing.expiresAt, now)}
                 />
               </div>
               <SharePasscodeControl
                 enabled={editPasswordProtected}
                 onChange={(enabled) => {
                   setEditPasswordProtected(enabled);
-                  setRegeneratePassword(enabled && !editing.hasPassword);
                   setEditError("");
                 }}
-                disabled={saving}
+                disabled={editBusy}
               />
               <div>
                 <span className="mb-2 block type-label">访问状态</span>
                 <div className="flex h-[var(--field-height-row)] items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
                   <span className="type-input text-[var(--text-primary)]">
-                    {editDisabled ? "已暂停" : "公开访问中"}
+                    {accessLabel(editing.expiresAt, editExpiryDays, editDisabled, now)}
                   </span>
                   <ToggleSwitch
                     checked={!editDisabled}
+                    disabled={editBusy}
                     label="允许公开访问"
                     onChange={(enabled) => setEditDisabled(!enabled)}
                   />
@@ -729,7 +705,7 @@ export function ShareBoardsManager({
                 <button
                   type="button"
                   onClick={() => setConfirmRotation(true)}
-                  disabled={busyId === editing.id}
+                  disabled={editBusy}
                   className="btn-action type-control-sm"
                 >
                   <StableButtonLabel
@@ -746,7 +722,7 @@ export function ShareBoardsManager({
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                disabled={saving || busyId === editing.id}
+                disabled={editBusy}
                 className="btn-secondary"
               >
                 取消
@@ -754,7 +730,7 @@ export function ShareBoardsManager({
               <button
                 type="button"
                 onClick={saveSettings}
-                disabled={!editTitle.trim() || saving}
+                disabled={!dirty || !editTitle.trim() || editBusy}
                 className="btn-primary"
               >
                 <StableButtonLabel

@@ -38,7 +38,6 @@ export function ReadingPointer({
   undoRef,
   clearRef,
   onInkChange,
-  onWheelForward,
 }: {
   tool: PresentTool;
   quickLaser: boolean;
@@ -48,7 +47,6 @@ export function ReadingPointer({
   undoRef: RefObject<(() => boolean) | null>;
   clearRef: RefObject<(() => void) | null>;
   onInkChange: (available: boolean) => void;
-  onWheelForward: (dx: number, dy: number, shiftKey: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({
@@ -57,7 +55,6 @@ export function ReadingPointer({
     penColor,
     scroll,
     onInkChange,
-    onWheelForward,
   });
   useEffect(() => {
     stateRef.current = {
@@ -66,9 +63,8 @@ export function ReadingPointer({
       penColor,
       scroll,
       onInkChange,
-      onWheelForward,
     };
-  }, [tool, quickLaser, penColor, scroll, onInkChange, onWheelForward]);
+  }, [tool, quickLaser, penColor, scroll, onInkChange]);
 
   const invalidateRef = useRef<(() => void) | null>(null);
   const trailRef = useRef<Point[]>([]);
@@ -345,19 +341,12 @@ export function ReadingPointer({
     };
   }, [undoRef, clearRef]);
 
-  const interactive = tool === "laser" || tool === "pen";
-
   return (
     <canvas
       className="reading-pointer"
       ref={canvasRef}
-      data-mode={interactive ? tool : "passive"}
+      data-mode={tool === "browse" ? "passive" : tool}
       aria-hidden="true"
-      onWheel={(e) => {
-        if (!interactive) return;
-        e.preventDefault();
-        stateRef.current.onWheelForward(e.deltaX, e.deltaY, e.shiftKey);
-      }}
     />
   );
 }

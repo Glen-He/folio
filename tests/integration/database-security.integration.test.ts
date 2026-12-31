@@ -41,6 +41,18 @@ describe("PostgreSQL security invariants", () => {
     );
   });
 
+  it("删除冷却期按数据库的截止时间展示，取消后清除", async () => {
+    const { cancelDeletion, getDeletionDeadline } = await import("@/features/account/account-deletion");
+    const { rows } = await database.query(
+      `UPDATE "user" SET deletion_requested_at = NOW() WHERE id = $1
+       RETURNING deletion_requested_at + INTERVAL '15 days' AS deadline`,
+      [userId],
+    );
+    expect(await getDeletionDeadline(userId)).toEqual(rows[0].deadline);
+    expect(await cancelDeletion(userId)).toBe(true);
+    expect(await getDeletionDeadline(userId)).toBeNull();
+  });
+
   it("迁移后关键安全列和约束存在", async () => {
     const { rows } = await database.query<{
       table_name: string;

@@ -34,3 +34,9 @@ export function toChineseError(
   }
   return fallback;
 }
+
+export const RECOVERY_FAILURE = {
+  request: "发送失败，请稍后重试",
+  reset: "重置失败，链接可能已过期",
+  network: "网络异常，请重试",
+} as const;

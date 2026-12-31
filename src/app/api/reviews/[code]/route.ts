@@ -1,3 +1,4 @@
+import { readJsonObject } from "@/app/api/json-object";
 import {
   deleteReview,
   getReviewDetail,
@@ -26,7 +27,8 @@ export async function PATCH(
 ) {
   return withReviewRoute(req, { write: true }, async ({ ctx, getCookie }) => {
     const { code } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = await readJsonObject(req);
+    if (body instanceof Response) return body;
     const updated = await updateReview(
       ctx,
       code,

@@ -1,3 +1,4 @@
+import { DELETION_COOLING_DAYS } from "./deletion-policy";
 import { withTransaction } from "@/infrastructure/database/transaction";
 import { serverEnv } from "@/infrastructure/environment/server";
 import { db, withStorageLocks } from "@/infrastructure/database/client";
@@ -12,16 +13,16 @@ import {
 // - 到期后 purgeExpiredDeletions() 物理删除 user 行，
 //   reports / account_changes / session / account 均 ON DELETE CASCADE 连带清除；
 //   邮箱 OTP、验证记录和含邮箱/IP 的安全日志在同一事务内主动清除。
-const DELETION_COOLING_DAYS = 15;
 
-export async function getDeletionRequestedAt(
+export async function getDeletionDeadline(
   userId: string,
 ): Promise<Date | null> {
-  const r = await db.query<{ deletion_requested_at: Date | null }>(
-    `SELECT deletion_requested_at FROM "user" WHERE id = $1`,
-    [userId],
+  const r = await db.query<{ deadline: Date | null }>(
+    `SELECT deletion_requested_at + ($2::integer * INTERVAL '1 day') AS deadline
+       FROM "user" WHERE id = $1`,
+    [userId, DELETION_COOLING_DAYS],
   );
-  return r.rows[0]?.deletion_requested_at ?? null;
+  return r.rows[0]?.deadline ?? null;
 }
 
 export async function scheduleDeletion(userId: string): Promise<boolean> {

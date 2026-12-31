@@ -919,6 +919,8 @@ button[data-copy-variant="icon"][data-copy-state="failed"] {
 
 /* 独立聚焦单卡（找回/重置密码、密码门、失效/限流/404/错误页统一载体） */
 .status-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   width: 100%;
   max-width: 420px;
   border-radius: var(--radius-card);
@@ -1278,7 +1280,8 @@ button[data-copy-variant="icon"][data-copy-state="failed"] {
 
   .animate-fade-up,
   .animate-fade-in,
-  .animate-step {
+  .animate-step,
+  .date-pop {
     animation: none;
   }
 }
