@@ -1,27 +1,23 @@
 "use client";
 
+import { Tabs } from "@base-ui/react/tabs";
+import { Choice, ChoiceGroup } from "./choice-group";
 import type { CSSProperties, ReactNode } from "react";
 
 type SegmentedControlOption<T extends string> = {
   value: T;
   label: ReactNode;
-  id?: string;
-  controls?: string;
   disabled?: boolean;
   className?: string;
 };
 
-/**
- * 平台统一的轨道分段切换器（固定等宽单行，白色浮起滑块平滑滑动，悬停仅加深字色）。
- * 支持 group（aria-pressed）与 tablist（aria-selected）两种无障碍角色，
- * 以及 standard（36px）与 compact（32px）两档密度。
- */
+/** 等宽轨道只按选中序号移动，切换时复用滑块以保留动画进度。 */
 export function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
   ariaLabel,
-  role = "group",
+  tabs,
   size = "default",
   surface = "surface",
   disabled = false,
@@ -33,7 +29,11 @@ export function SegmentedControl<T extends string>({
   options: ReadonlyArray<SegmentedControlOption<T>>;
   onChange: (value: T) => void;
   ariaLabel?: string;
-  role?: "group" | "tablist";
+  tabs?: {
+    panels: Record<T, ReactNode>;
+    renderBar?: (list: ReactNode) => ReactNode;
+    keepMounted?: boolean;
+  };
   size?: "default" | "compact";
   surface?: "surface" | "canvas";
   disabled?: boolean;
@@ -49,61 +49,70 @@ export function SegmentedControl<T extends string>({
     "--seg-count": options.length,
   } as CSSProperties;
 
-  return (
-    <div
-      role={role}
-      aria-label={ariaLabel}
-      data-size={size === "compact" ? "compact" : undefined}
-      data-surface={surface === "canvas" ? "canvas" : undefined}
-      className={`segmented-control ${size === "default" ? "type-control" : ""} ${className}`.trim()}
-      style={trackStyle}
-      onKeyDown={role === "tablist" ? (event) => {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
-          ':scope > [role="tab"]:enabled',
-        ));
-        const index = tabs.indexOf(event.target as HTMLButtonElement);
-        if (index < 0) return;
-        const next = {
-          ArrowRight: (index + 1) % tabs.length,
-          ArrowLeft: (index - 1 + tabs.length) % tabs.length,
-          Home: 0,
-          End: tabs.length - 1,
-        }[event.key];
-        if (next === undefined) return;
-        event.preventDefault();
-        tabs[next].focus();
-        tabs[next].click();
-      } : undefined}
-    >
-      <span
-        aria-hidden="true"
-        data-testid={indicatorTestId}
-        className="segmented-thumb"
-        style={{ transform: `translateX(${activeIndex * 100}%)` }}
-      />
-      {options.map((option) => {
-        const selected = option.value === value;
-        const isDisabled = disabled || option.disabled;
-        const stateProps =
-          role === "tablist"
-            ? { role: "tab" as const, "aria-selected": selected, tabIndex: selected ? 0 : -1 }
-            : { "aria-pressed": selected };
-        return (
-          <button
+  const track = {
+    className:
+      `segmented-control ${size === "default" ? "type-control" : ""} ${className}`.trim(),
+    "data-size": size,
+    "data-surface": surface,
+    "aria-label": ariaLabel,
+    style: trackStyle,
+  };
+  const thumb = (
+    <span
+      aria-hidden="true"
+      data-testid={indicatorTestId}
+      className="segmented-thumb"
+      style={{ transform: `translateX(${activeIndex * 100}%)` }}
+    />
+  );
+  const propsFor = (option: SegmentedControlOption<T>) => ({
+    value: option.value,
+    disabled: disabled || option.disabled,
+    className:
+      `segmented-option ${optionClassName} ${option.className ?? ""}`.trim(),
+    children: option.label,
+  });
+
+  if (tabs) {
+    const list = (
+      <Tabs.List {...track} activateOnFocus>
+        {thumb}
+        {options.map((option) => (
+          <Tabs.Tab key={option.value} {...propsFor(option)} />
+        ))}
+      </Tabs.List>
+    );
+    return (
+      <Tabs.Root
+        className="contents"
+        value={value}
+        onValueChange={(next) => {
+          const option = options.find((o) => o.value === next);
+          if (option) onChange(option.value);
+        }}
+      >
+        {tabs.renderBar ? tabs.renderBar(list) : list}
+        {options.map((option) => (
+          <Tabs.Panel
             key={option.value}
-            type="button"
-            id={option.id}
-            aria-controls={option.controls}
-            disabled={isDisabled}
-            onClick={() => onChange(option.value)}
-            className={`segmented-option ${optionClassName} ${option.className ?? ""}`.trim()}
-            {...stateProps}
+            value={option.value}
+            keepMounted={tabs.keepMounted}
+            tabIndex={-1}
+            className="inert:hidden"
           >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+            {tabs.panels[option.value]}
+          </Tabs.Panel>
+        ))}
+      </Tabs.Root>
+    );
+  }
+
+  return (
+    <ChoiceGroup<T> {...track} value={value} onChange={onChange}>
+      {thumb}
+      {options.map((option) => (
+        <Choice key={option.value} {...propsFor(option)} />
+      ))}
+    </ChoiceGroup>
   );
 }

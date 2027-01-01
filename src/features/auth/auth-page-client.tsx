@@ -27,7 +27,7 @@ import {
 } from "@/shared/ui/icons";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { useOtpCooldown } from "@/features/auth/use-otp-cooldown";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 import {
   GUEST_WELCOME_KEY,
   rememberGuestExpiry,

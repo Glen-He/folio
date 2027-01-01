@@ -44,6 +44,7 @@ export function ReviewListPanel({
   onQueue,
   onReload,
   onSelectReview,
+  onOpenCreate,
   onStartNewReview,
   onClose,
 }: {
@@ -56,6 +57,7 @@ export function ReviewListPanel({
   onQueue: () => void;
   onReload: () => void;
   onSelectReview: (review: ReviewSummaryView) => void;
+  onOpenCreate: () => void;
   onStartNewReview: (config: PendingReviewDraftConfig) => void;
   onClose: () => void;
 }) {
@@ -66,6 +68,7 @@ export function ReviewListPanel({
   const [formError, setFormError] = useState("");
 
   function openCreateModal() {
+    onOpenCreate();
     setTitle(defaultReviewerName);
     setPasscode(null);
     setOwnerOnly(false);

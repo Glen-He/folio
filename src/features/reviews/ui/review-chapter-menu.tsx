@@ -1,5 +1,7 @@
 "use client";
 
+import { ToolButton } from "@/shared/ui/tool-bar";
+import { HintButton } from "@/shared/ui/hint-button";
 import { useRef, useState } from "react";
 import type {
   ReviewParentCommand,
@@ -11,7 +13,7 @@ import {
   IconContents,
   IconUndo,
 } from "@/shared/ui/icons";
-import { ActionMenu } from "@/shared/ui/action-menu";
+import { ActionItem, ActionMenu } from "@/shared/ui/action-menu";
 
 function padSectionNumber(n: number): string {
   return String(n).padStart(2, "0");
@@ -37,7 +39,7 @@ export function ReviewChapterMenu({
   canReturn: boolean;
   send: (command: ReviewParentCommand) => void;
 }) {
-  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const total = sections.length;
   const current = total > 0 ? Math.min(total - 1, Math.max(0, index)) : 0;
@@ -45,7 +47,7 @@ export function ReviewChapterMenu({
   const hasNext = total > 0 && current < total - 1;
 
   function navigate(command: ReviewParentCommand) {
-    setAnchor(null);
+    setOpen(false);
     send(command);
   }
 
@@ -60,122 +62,117 @@ export function ReviewChapterMenu({
     });
   }
 
-  return (
-    <>
-      {inToolbar ? (
-        <div className="dock-group">
-          <button
-            type="button"
-            className="review-tool-icon-btn"
-            aria-label="上一章节"
-            data-hint={hasPrev ? "上一章" : undefined}
-            disabled={!hasPrev}
-            onClick={() => stepSection(-1)}
-          >
-            <IconChevronLeft className="size-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="审阅目录"
-            data-hint={!anchor ? "目录" : undefined}
-            aria-haspopup="menu"
-            aria-expanded={!!anchor}
-            className="dock-counter type-control-sm tabular-nums"
-            onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
-          >
-            {total > 0
-              ? `${padSectionNumber(current + 1)} / ${padSectionNumber(total)}`
-              : "—"}
-          </button>
-          <button
-            type="button"
-            className="review-tool-icon-btn"
-            aria-label="下一章节"
-            data-hint={hasNext ? "下一章" : undefined}
-            disabled={!hasNext}
-            onClick={() => stepSection(1)}
-          >
-            <IconChevronRight className="size-4" />
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
+  const Trigger = inToolbar ? ToolButton : HintButton;
+  const menu = (
+    <ActionMenu
+      open={open}
+      onOpenChange={setOpen}
+      compact
+      scrollRef={list}
+      align={inToolbar ? "center" : "end"}
+      offset={inToolbar ? 12 : 6}
+      label="审阅目录"
+      className="action-menu option-list review-chapter-pop"
+      trigger={
+        <Trigger
           aria-label="审阅目录"
-          aria-haspopup="menu"
-          aria-expanded={!!anchor}
-          className="review-icon-btn"
-          data-active={!!anchor}
-          onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+          hint={inToolbar && !open ? "目录" : undefined}
+          className={
+            inToolbar
+              ? "dock-counter type-control-sm tabular-nums"
+              : "review-icon-btn"
+          }
+          data-active={open}
         >
-          <IconContents className="size-4" />
-        </button>
-      )}
-      {anchor && (
-        <ActionMenu
-          anchor={anchor}
-          compact
-          scrollRef={list}
-          align={inToolbar ? "center" : "end"}
-          offset={inToolbar ? 12 : 6}
-          label="审阅目录"
-          className="review-chapter-pop"
-          close={() => setAnchor(null)}
-        >
-          <div className="reading-actions">
-            <span className="review-chapter-tab type-control-sm">目录</span>
-          </div>
-          <div ref={list} className="reading-list option-list" data-density="compact">
-            {sections.map(({ sectionTitle }, i) => (
-              <button
-                key={i}
-                type="button"
-                role="menuitem"
-                aria-current={index === i}
-                className="type-control-sm"
-                onClick={() =>
-                  navigate({
-                    type: "scroll-section",
-                    sectionIndex: i,
-                    sectionTitle,
-                  })
-                }
+          {inToolbar ? (
+            total > 0 ? (
+              `${padSectionNumber(current + 1)} / ${padSectionNumber(total)}`
+            ) : (
+              "—"
+            )
+          ) : (
+            <IconContents className="size-4" />
+          )}
+        </Trigger>
+      }
+    >
+      <div className="reading-actions">
+        <span className="review-chapter-tab type-control-sm">目录</span>
+      </div>
+      <div
+        ref={list}
+        className="reading-list option-list"
+        data-density="compact"
+      >
+        {sections.map(({ sectionTitle }, i) => (
+          <ActionItem
+            key={i}
+            aria-current={index === i}
+            className="type-control-sm"
+            onClick={() =>
+              navigate({
+                type: "scroll-section",
+                sectionIndex: i,
+                sectionTitle,
+              })
+            }
+          >
+            <span className="tabular-nums">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            {sectionTitle}
+            {!!counts[i] && (
+              <span
+                className="ml-auto shrink-0 type-badge tabular-nums"
+                aria-label={`待处理 ${counts[i]} 条`}
               >
-                <span className="tabular-nums">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                {sectionTitle}
-                {!!counts[i] && (
-                  <span
-                    className="ml-auto shrink-0 type-badge tabular-nums"
-                    aria-label={`待处理 ${counts[i]} 条`}
-                  >
-                    {counts[i]}
-                  </span>
-                )}
-              </button>
-            ))}
-            {!sections.length && (
-              <span className="px-2.5 py-1 type-caption text-[var(--text-secondary)]">
-                本篇没有章节标题
+                {counts[i]}
               </span>
             )}
-          </div>
-          {canReturn && (
-            <div className="reading-actions">
-              <button
-                type="button"
-                role="menuitem"
-                className="type-control-sm"
-                onClick={() => navigate({ type: "return-position" })}
-              >
-                <IconUndo className="size-4" />
-                返回刚才的位置
-              </button>
-            </div>
-          )}
-        </ActionMenu>
+          </ActionItem>
+        ))}
+        {!sections.length && (
+          <span className="px-2.5 py-1 type-caption text-[var(--text-secondary)]">
+            本篇没有章节标题
+          </span>
+        )}
+      </div>
+      {canReturn && (
+        <div className="reading-actions">
+          <ActionItem
+            className="type-control-sm"
+            onClick={() => navigate({ type: "return-position" })}
+          >
+            <IconUndo className="size-4" />
+            返回刚才的位置
+          </ActionItem>
+        </div>
       )}
-    </>
+    </ActionMenu>
+  );
+
+  if (!inToolbar) return menu;
+  return (
+    <div className="dock-group">
+      <ToolButton
+        className="review-tool-icon-btn"
+        aria-label="上一章节"
+        hint={hasPrev ? "上一章" : undefined}
+        disabled={!hasPrev}
+        onClick={() => stepSection(-1)}
+      >
+        <IconChevronLeft className="size-4" />
+      </ToolButton>
+      {menu}
+      <ToolButton
+        className="review-tool-icon-btn"
+        aria-label="下一章节"
+        hint={hasNext ? "下一章" : undefined}
+        disabled={!hasNext}
+        onClick={() => stepSection(1)}
+      >
+        <IconChevronRight className="size-4" />
+      </ToolButton>
+    </div>
   );
 }

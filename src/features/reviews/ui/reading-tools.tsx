@@ -1,5 +1,7 @@
 "use client";
 
+import { Choice, ChoiceGroup } from "@/shared/ui/choice-group";
+import { HintButton } from "@/shared/ui/hint-button";
 import {
   COPY_FEEDBACK_MS,
   writeClipboardText,
@@ -471,7 +473,10 @@ export function ReadingTools({
       }
       if (open) {
         if (editingMarks && bookmarks) editMarks(false);
-        else setOpen(false);
+        else {
+          setOpen(false);
+          trigger.current?.focus({ preventScroll: true });
+        }
         return true;
       }
       if (spotlightPicking) {
@@ -556,8 +561,9 @@ export function ReadingTools({
   useLayoutEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (
+        // 关闭时可能还在播放动画，下一次按键已归阅读器处理。
         document.querySelector(
-          '[role="dialog"],[role="listbox"],[role="menu"]',
+          ':is([role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]):not([data-closed])',
         ) ||
         e.isComposing ||
         e.defaultPrevented
@@ -605,12 +611,7 @@ export function ReadingTools({
         e.preventDefault();
         return;
       }
-      if (
-        finding &&
-        e.key === "Escape" &&
-        !e.defaultPrevented &&
-        !document.querySelector('[role="menu"], [role="listbox"]')
-      ) {
+      if (finding && e.key === "Escape") {
         e.preventDefault();
         setFinding(false);
         trigger.current?.focus();
@@ -1039,7 +1040,7 @@ export function ReadingTools({
             />
           )}
           {navMode && (
-            <button
+            <HintButton
               ref={shortcutButton}
               onPointerEnter={(event) => {
                 if (navMode === "back") {
@@ -1050,10 +1051,9 @@ export function ReadingTools({
               onPointerLeave={() => {
                 hoveredButton.current = null;
               }}
-              type="button"
               className="reading-pill"
               aria-label={navMode === "back" ? "返回刚才的位置" : "回到顶部"}
-              data-hint={navMode === "back" ? "返回刚才的位置" : "回到顶部"}
+              hint={navMode === "back" ? "返回刚才的位置" : "回到顶部"}
               onClick={navMode === "back" ? returnToPrevious : scrollToTop}
             >
               {navMode === "back" ? (
@@ -1061,7 +1061,7 @@ export function ReadingTools({
               ) : (
                 <IconArrowUpToLine className="size-4" />
               )}
-            </button>
+            </HintButton>
           )}
           {presenting ? (
             <PresenterDock
@@ -1091,6 +1091,7 @@ export function ReadingTools({
               pageTotal={useMarksPaging ? marks.length : cards.total}
               pageKind={useMarksPaging ? "marks" : "cards"}
               onStep={stepPresentation}
+              contentsTrigger={trigger}
               contentsOpen={open}
               onToggleContents={() => {
                 setFinding(false);
@@ -1108,20 +1109,18 @@ export function ReadingTools({
             />
           ) : (
             <div className="reading-dock" role="group" aria-label="阅读与讲解">
-              <button
-                type="button"
+              <HintButton
                 aria-label="演讲模式"
-                data-hint="演讲模式"
+                hint="演讲模式"
                 className="review-tool-icon-btn"
                 onClick={enterPresentation}
               >
                 <IconPresentation className="size-4" />
-              </button>
+              </HintButton>
               {onToggleReview && (
-                <button
-                  type="button"
+                <HintButton
                   aria-label="审阅"
-                  data-hint="审阅"
+                  hint="审阅"
                   aria-pressed={reviewOpen}
                   className="review-tool-icon-btn"
                   onClick={() => {
@@ -1131,12 +1130,11 @@ export function ReadingTools({
                   }}
                 >
                   <IconMessageSquare className="size-4" />
-                </button>
+                </HintButton>
               )}
-              <button
-                type="button"
+              <HintButton
                 className="review-tool-icon-btn"
-                data-hint={open ? undefined : "目录"}
+                hint={open ? undefined : "目录"}
                 ref={trigger}
                 aria-expanded={open}
                 aria-label="阅读目录"
@@ -1147,35 +1145,22 @@ export function ReadingTools({
                 }}
               >
                 <IconContents className="size-4" />
-              </button>
+              </HintButton>
             </div>
           )}
           {open && (
             <div className="reading-pop" role="region" aria-label="阅读导航">
               <div className="reading-actions">
-                <button
-                  aria-pressed={tab === "contents"}
-                  onClick={() => setTab("contents")}
+                <ChoiceGroup
+                  className="reading-actions"
+                  aria-label="导航内容"
+                  value={tab}
+                  onChange={setTab}
                 >
-                  目录
-                </button>
-                {hasProject && (
-                  <button
-                    aria-pressed={project}
-                    onClick={() => setTab("project")}
-                  >
-                    同标签
-                  </button>
-                )}
-                {owner && (
-                  <button
-                    aria-pressed={bookmarks}
-                    onClick={() => setTab("marks")}
-                  >
-                    标记
-                  </button>
-                )}
-
+                  <Choice value="contents">目录</Choice>
+                  {hasProject && <Choice value="project">同标签</Choice>}
+                  {owner && <Choice value="marks">标记</Choice>}
+                </ChoiceGroup>
                 <button
                   className="reading-location"
                   aria-label={copied ? "已复制" : "分享当前位置"}

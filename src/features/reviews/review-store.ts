@@ -5,7 +5,6 @@ import { db } from "@/infrastructure/database/client";
 import {
   sanitizeReviewAnchor,
   sanitizeReviewColor,
-  type ProposedReviewAnchor,
   type ReviewAnchorPayload,
   type ReviewAnchorType,
 } from "@/features/reports/viewer/report-review-protocol";
@@ -183,7 +182,7 @@ function toReplyView(row: ReplyDbRow): ReviewReplyView {
 function toItemView(
   row: ItemDbRow,
   repliesByItem: Map<string, ReviewReplyView[]>,
-  fallbackName?: string,
+  fallbackName: string,
 ): ReviewItemView {
   const { thumbnail, thumbnailVersion, ...anchorPayload } = row.anchor_payload;
   delete anchorPayload.previousAnchor;
@@ -435,24 +434,60 @@ async function loadDetail(client: PoolClient, ctx: AuthorizedReviewContext, row:
   return toDetail(ctx, row, items.rows.map((item) => toItemView(item, replies, row.title)));
 }
 
+type ItemInput = {
+  anchorType: unknown;
+  anchorPayload: unknown;
+  category?: unknown;
+  body?: unknown;
+};
+
+function parseItem(input: ItemInput) {
+  const anchor = sanitizeReviewAnchor(input.anchorType, input.anchorPayload);
+  if (!anchor) throw new ReviewError("INVALID_ANCHOR");
+  return {
+    anchor,
+    category: validateCategory(input.category),
+    body: validateBodyForAnchor(anchor.anchorType, input.body),
+  };
+}
+
+/** 首条与追加批注共用相同的校验和写入契约，编号由持锁的调用方分配。 */
+async function insertItem(
+  client: PoolClient,
+  ctx: AuthorizedReviewContext,
+  review: ReviewDbRow,
+  pin: number,
+  { anchor, category, body }: ReturnType<typeof parseItem>,
+) {
+  const { rows } = await client.query<ItemDbRow>(
+    `INSERT INTO report_review_items (
+       id, review_id, pin_number, anchor_type, anchor_payload,
+       category, body, resolution, version_number, snapshot_id,
+       created_by_role, created_by_name
+     ) VALUES (
+       $1, $2, $3, $4, $5::jsonb,
+       $6, $7, 'open', $8, $9,
+       $10, $11
+     ) RETURNING *`,
+    [
+      newId(), review.id, pin, anchor.anchorType, JSON.stringify(anchor.anchorPayload),
+      category, body, ctx.versionNumber, ctx.snapshotId,
+      ctx.isOwner ? "owner" : "reviewer", review.title,
+    ],
+  );
+  return toItemView(rows[0], new Map(), review.title);
+}
+
 type CreateReviewInput = {
   title?: unknown;
   passcode?: unknown;
   ownerOnly?: unknown;
   summary?: unknown;
   verdict?: unknown;
-  initialItem?: {
-    anchorType: unknown;
-    anchorPayload: unknown;
-    category?: unknown;
-    body?: unknown;
-  };
+  initialItem?: ItemInput;
 };
 
-/**
- * 创建新审阅记录（支持与首条批注原子同事务创建，避免产生空壳记录）。
- * 若设置了 4 位密码，一并返回 accessEpoch 供调用方立即签发解锁 Cookie。
- */
+/** 在同一事务内创建审阅与首条批注，返回签发解锁凭据所需的授权版本。 */
 export async function createReview(
   ctx: AuthorizedReviewContext,
   input: CreateReviewInput,
@@ -495,25 +530,7 @@ export async function createReview(
             throw new ReviewError("INVALID_VERDICT");
           })();
 
-  let parsedInitial: {
-    anchor: ProposedReviewAnchor;
-    category: ReviewCategory;
-    body: string;
-  } | null = null;
-
-  if (input.initialItem) {
-    const anchor = sanitizeReviewAnchor(
-      input.initialItem.anchorType,
-      input.initialItem.anchorPayload,
-    );
-    if (!anchor) throw new ReviewError("INVALID_ANCHOR");
-    const category = validateCategory(input.initialItem.category);
-    const body = validateBodyForAnchor(
-      anchor.anchorType,
-      input.initialItem.body,
-    );
-    parsedInitial = { anchor, category, body };
-  }
+  const parsedInitial = input.initialItem ? parseItem(input.initialItem) : null;
 
   return withTransaction(async (client) => {
     await lockReport(client, ctx, true);
@@ -574,38 +591,8 @@ export async function createReview(
     }
     if (!reviewRow) throw new Error("review code generation exhausted");
 
-    const items: ReviewItemView[] = [];
-    if (parsedInitial) {
-      const itemId = newId();
-      const itemIns = await client.query<ItemDbRow>(
-        `INSERT INTO report_review_items (
-           id, review_id, pin_number, anchor_type, anchor_payload,
-           category, body, resolution, version_number, snapshot_id,
-           created_by_role, created_by_name
-         ) VALUES (
-           $1, $2, 1, $3, $4::jsonb,
-           $5, $6, 'open', $7, $8,
-           $9, $10
-         )
-         RETURNING *`,
-        [
-          itemId,
-          reviewRow.id,
-          parsedInitial.anchor.anchorType,
-          JSON.stringify(parsedInitial.anchor.anchorPayload),
-          parsedInitial.category,
-          parsedInitial.body,
-          ctx.versionNumber,
-          ctx.snapshotId,
-          ctx.isOwner ? "owner" : "reviewer",
-          reviewRow.title,
-        ],
-      );
-      items.push(toItemView(itemIns.rows[0]!, new Map()));
-    }
-
-
     const row = reviewRow;
+    const items = parsedInitial ? [await insertItem(client, ctx, row, 1, parsedInitial)] : [];
     return {
       review: toDetail(ctx, row, items),
       accessEpoch: row.access_epoch,
@@ -723,19 +710,10 @@ export async function deleteReview(
 export async function createReviewItem(
   ctx: AuthorizedReviewContext,
   code: string,
-  input: {
-    anchorType: unknown;
-    anchorPayload: unknown;
-    category?: unknown;
-    body?: unknown;
-  },
+  input: ItemInput,
   getCookie: CookieLookup,
 ): Promise<ReviewItemView> {
-  const anchor = sanitizeReviewAnchor(input.anchorType, input.anchorPayload);
-  if (!anchor) throw new ReviewError("INVALID_ANCHOR");
-  const category = validateCategory(input.category);
-  const body = validateBodyForAnchor(anchor.anchorType, input.body);
-
+  const item = parseItem(input);
   return withReviewWrite(ctx, code, getCookie, async (client, review) => {
     if (review.locked_at) throw new ReviewError("REVIEW_LOCKED");
 
@@ -750,33 +728,7 @@ export async function createReviewItem(
     }
 
     const pinNumber = review.next_pin_number;
-    const itemId = newId();
-    const ins = await client.query<ItemDbRow>(
-      `INSERT INTO report_review_items (
-         id, review_id, pin_number, anchor_type, anchor_payload,
-         category, body, resolution, version_number, snapshot_id,
-         created_by_role, created_by_name
-       ) VALUES (
-         $1, $2, $3, $4, $5::jsonb,
-         $6, $7, 'open', $8, $9,
-         $10, $11
-       )
-       RETURNING *`,
-      [
-        itemId,
-        review.id,
-        pinNumber,
-        anchor.anchorType,
-        JSON.stringify(anchor.anchorPayload),
-        category,
-        body,
-        ctx.versionNumber,
-        ctx.snapshotId,
-        ctx.isOwner ? "owner" : "reviewer",
-        review.title,
-      ],
-    );
-
+    const inserted = await insertItem(client, ctx, review, pinNumber, item);
     await client.query(
       `UPDATE report_reviews
           SET next_pin_number = $2, updated_at = clock_timestamp()
@@ -784,7 +736,7 @@ export async function createReviewItem(
       [review.id, pinNumber + 1],
     );
 
-    return toItemView(ins.rows[0]!, new Map());
+    return inserted;
   });
 }
 
@@ -839,13 +791,7 @@ export async function updateReviewItem(
       sets.push(`${col} = $${params.length}`);
     };
 
-    if (input.body !== undefined) {
-      const body = validateBodyForAnchor(existing.anchor_type, input.body);
-      if (body !== existing.body) {
-        add("body", body);
-        actions.push("edit");
-      }
-    }
+    let finalType = existing.anchor_type;
     if (input.category !== undefined) {
       const category = validateCategory(input.category);
       if (category !== existing.category) {
@@ -867,7 +813,8 @@ export async function updateReviewItem(
       if (!previous || !input.expectedUpdate || previous.expires < Date.now())
         throw new ReviewError("ITEM_CHANGED");
       actions.push("undo");
-      add("anchor_type", previous.type);
+      finalType = previous.type;
+      add("anchor_type", finalType);
       add(
         "anchor_payload",
         JSON.stringify({ ...previous.payload, ...attachment }),
@@ -879,7 +826,8 @@ export async function updateReviewItem(
         input.anchorType !== undefined ? input.anchorType : existing.anchor_type;
       const cleanAnchor = sanitizeReviewAnchor(nextType, input.anchorPayload);
       if (!cleanAnchor) throw new ReviewError("INVALID_ANCHOR");
-      if (cleanAnchor.anchorType !== existing.anchor_type) {
+      finalType = cleanAnchor.anchorType;
+      if (finalType !== existing.anchor_type) {
         add("anchor_type", cleanAnchor.anchorType);
       }
       const stored: Record<string, unknown> = { ...cleanAnchor.anchorPayload };
@@ -904,6 +852,16 @@ export async function updateReviewItem(
       if (input.reanchor === true) {
         add("version_number", ctx.versionNumber);
         add("snapshot_id", ctx.snapshotId);
+      }
+    }
+    // 纯图形允许空正文。重标或撤销时即使未传正文，也须校验最终组合。
+    if (input.body !== undefined || finalType !== existing.anchor_type) {
+      const body = validateBodyForAnchor(
+        finalType, input.body === undefined ? existing.body : input.body,
+      );
+      if (body !== existing.body) {
+        add("body", body);
+        actions.push("edit");
       }
     }
     if (input.resolution !== undefined) {
@@ -939,12 +897,9 @@ export async function updateReviewItem(
         "UPDATE report_reviews SET updated_at = clock_timestamp() WHERE id = $1",
         [review.id],
       );
-      const replies = await loadRepliesForItems(client, [existing.id]);
-      return toItemView(updated.rows[0]!, replies);
+      return toItemView(updated.rows[0], await loadRepliesForItems(client, [existing.id]), review.title);
     }
-
-    const replies = await loadRepliesForItems(client, [existing.id]);
-    return toItemView(existing, replies);
+    return toItemView(existing, await loadRepliesForItems(client, [existing.id]), review.title);
   });
 }
 

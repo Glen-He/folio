@@ -11,7 +11,7 @@ import {
   isOtpCode,
   normalizeOtpCode,
   OTP_CODE_LENGTH,
-} from "@/features/auth/otp-code";
+} from "@/shared/otp-code";
 
 type OtpCodeInputProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,

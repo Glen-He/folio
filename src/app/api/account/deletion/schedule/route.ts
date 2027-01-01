@@ -6,7 +6,7 @@ import { destroyGuestUser } from "@/features/guest/guest-sandbox";
 import { logger } from "@/infrastructure/logging/logger";
 import { logSecurity } from "@/features/security-audit/security-log";
 import { verifyStoredOtp } from "@/features/account/otp";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
 // 申请删除账号：必须先通过邮箱验证码，成功后进入 15 天冷却期（期内可取消）

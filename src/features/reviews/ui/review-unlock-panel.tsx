@@ -8,6 +8,7 @@ import type {
   ReviewDetailView,
   ReviewSummaryView,
 } from "@/features/reviews/review-types";
+import { useLatestRequest } from "@/shared/use-latest-request";
 import { normalizePasscodeInput } from "./review-passcode";
 
 /** 加密审阅记录的 4 位密码解锁面板（样式与全站分享密码门保持一致）。 */
@@ -28,11 +29,15 @@ export function ReviewUnlockPanel({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const { start } = useLatestRequest();
+
   async function handleSubmit() {
     if (loading || passcode.length !== 4) return;
     setLoading(true);
     setError("");
-    const res = await postUnlockReview(accessToken, review.code, passcode);
+    const signal = start();
+    const res = await postUnlockReview(accessToken, review.code, passcode, signal);
+    if (signal.aborted) return;
     setLoading(false);
     if (!res.ok) {
       setError(res.error);

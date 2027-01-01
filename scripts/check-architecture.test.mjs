@@ -56,3 +56,11 @@ test("源码存在语法错误时检查器必须报错而非静默放行", () =>
   assert.equal(result.status, 1);
   assert.match(result.stderr, /failed to parse/);
 });
+
+test("通用交互依赖只在共享界面层接入，覆盖根包与子路径", () => {
+  for (const specifier of ["@base-ui/react", "@base-ui/react/menu", "@daypicker/react", "@daypicker/react/locale/zh-CN"]) {
+    const source = `import "${specifier}";`;
+    assert.equal(check({ "shared/ui/example.tsx": source }).status, 0);
+    assert.match(check({ "features/auth/example.tsx": source }).stderr, /UI primitives/);
+  }
+});

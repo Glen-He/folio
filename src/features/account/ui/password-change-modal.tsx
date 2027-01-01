@@ -1,5 +1,7 @@
 "use client";
 
+import { accountNetworkError, verifyAccount } from "../account-client";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -21,7 +23,7 @@ import {
   useOtpCooldown,
 } from "@/features/auth/use-otp-cooldown";
 import { OtpSendField } from "@/features/auth/otp-send-field";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 
 // 状态机：验证（密码 / 邮箱验证码）→ 设置新密码 → 完成
 type Mode = "password" | "otp" | "new-password" | "success";
@@ -147,12 +149,9 @@ function PasswordChangeDialog({
     setMsg(null);
     setOtpSending(true);
     try {
-      const res = await fetch("/api/account/password/send-otp", {
-        method: "POST",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setMsg({ ok: false, text: data.error ?? "发送失败" });
+      const { data, ok, error } = await verifyAccount("password/send-otp");
+      if (!ok) {
+        setMsg({ ok: false, text: error ?? "发送失败" });
         applyOtpRetry(data, setDailyLimit, setCooldown);
         return;
       }
@@ -162,7 +161,7 @@ function PasswordChangeDialog({
       showGuestOtpFromResponse(data);
       otpRef.current?.focus({ preventScroll: true });
     } catch {
-      setMsg({ ok: false, text: "网络异常，请重试" });
+      setMsg({ ok: false, text: accountNetworkError });
     } finally {
       setOtpSending(false);
     }
@@ -188,19 +187,14 @@ function PasswordChangeDialog({
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/account/password/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method: "password", password: currentPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setPasswordError(data.error ?? "当前密码错误");
+      const { data, ok, error } = await verifyAccount("password/verify", { method: "password", password: currentPassword });
+      if (!ok || typeof data.passwordChangeToken !== "string" || !data.passwordChangeToken) {
+        setPasswordError(error ?? "当前密码错误");
         return;
       }
       onVerified(data.passwordChangeToken);
     } catch {
-      setPasswordError("网络异常，请重试");
+      setPasswordError(accountNetworkError);
     } finally {
       setLoading(false);
     }
@@ -213,21 +207,16 @@ function PasswordChangeDialog({
     setLoading(true);
     setMsg(null);
     try {
-      const res = await fetch("/api/account/password/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method: "otp", otp: otpValue }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const { data, ok, error } = await verifyAccount("password/verify", { method: "otp", otp: otpValue });
+      if (!ok || typeof data.passwordChangeToken !== "string" || !data.passwordChangeToken) {
         setOtp("");
-        setMsg({ ok: false, text: data.error ?? "验证失败" });
+        setMsg({ ok: false, text: error ?? "验证失败" });
         return;
       }
       onVerified(data.passwordChangeToken);
     } catch {
       setOtp("");
-      setMsg({ ok: false, text: "网络异常，请重试" });
+      setMsg({ ok: false, text: accountNetworkError });
     } finally {
       otpVerificationPendingRef.current = false;
       setLoading(false);
@@ -250,14 +239,9 @@ function PasswordChangeDialog({
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/account/password/change", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passwordChangeToken, newPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setNewPasswordError(data.error ?? "修改失败");
+      const { ok, error } = await verifyAccount("password/change", { passwordChangeToken, newPassword });
+      if (!ok) {
+        setNewPasswordError(error ?? "修改失败");
         return;
       }
       setMode("success");
@@ -266,7 +250,7 @@ function PasswordChangeDialog({
         window.location.reload();
       }, 1600);
     } catch {
-      setNewPasswordError("网络异常，请重试");
+      setNewPasswordError(accountNetworkError);
     } finally {
       setLoading(false);
     }

@@ -70,7 +70,7 @@ export function ShareFilterBar({
       />
       <div className="min-w-[116px] flex-1 sm:flex-none">
         <SelectMenu
-          id={`${scope}-status`}
+          ariaLabel="分享状态"
           variant="toolbar"
           active={value.status !== DEFAULT_SHARE_FILTER.status}
           value={value.status}
@@ -80,7 +80,7 @@ export function ShareFilterBar({
       </div>
       <div className="min-w-[116px] flex-1 sm:flex-none">
         <SelectMenu
-          id={`${scope}-order`}
+          ariaLabel="分享排序"
           variant="toolbar"
           active={value.order !== DEFAULT_SHARE_FILTER.order}
           value={value.order}

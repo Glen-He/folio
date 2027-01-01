@@ -17,7 +17,6 @@ import {
 } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useSyncExternalStore,
@@ -26,18 +25,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { toast } from "sonner";
 import { EmptyState } from "@/features/report-management/board/empty-state";
 import {
   moveReportToDateIndex,
   reportDate,
-  reportOrderItems,
   sameReportOrder,
 } from "@/features/report-management/board/report-drag-layout";
 import { ReportTouchSensor } from "@/features/report-management/board/report-touch-sensor";
 import type { ReportCardView as Report } from "@/features/reports/data/report-cards";
 
-const REPORT_REORDER_ERROR_KEY = "workspace:v1:report-reorder-error";
 const REPORT_MOTION_DURATION_MS = 260;
 const REPORT_MOTION_EASING = "cubic-bezier(0.25, 1, 0.5, 1)";
 
@@ -220,40 +216,26 @@ export function SortableReportList({
   filtered,
   loading,
   renderCard,
+  onReorder,
 }: {
   reports: Report[];
   filtered: boolean;
   loading: boolean;
   renderCard: RenderCard;
+  onReorder: (next: Report[]) => void;
 }): ReactNode {
-  const [committedItems, setCommittedItems] = useState(reports);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
   const [suppressedHover, setSuppressedHover] = useState<SuppressedHover>(null);
-  const committedRef = useRef(reports);
-  const serverItemsRef = useRef(reports);
-  const [pendingDrop, setPendingDrop] = useState<Report[] | null>(null);
-  const pendingSaveRef = useRef<Report[] | null>(null);
-  const savingRef = useRef(false);
   const draggedRef = useRef(false);
+  const [pendingDrop, setPendingDrop] = useState<Report[] | null>(null);
   const reducedMotion = useSyncExternalStore(
     subscribeMotion,
     () => window.matchMedia(MOTION_QUERY).matches,
     () => false,
   );
 
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem(REPORT_REORDER_ERROR_KEY) !== "1") return;
-      sessionStorage.removeItem(REPORT_REORDER_ERROR_KEY);
-      toast.error("排序保存失败，已重新同步汇报顺序");
-    } catch {
-      // sessionStorage 不可用时不影响项目列表渲染。
-    }
-  }, []);
-
   const canDrag = !filtered;
-  const list = committedItems;
-  const groups = useMemo(() => groupReports(list), [list]);
+  const groups = useMemo(() => groupReports(reports), [reports]);
 
   const sensors = useMemo(
     () => [
@@ -286,7 +268,7 @@ export function SortableReportList({
     () => ({
       dragstart({ operation: { source } }: DragStartEvent) {
         if (!source) return undefined;
-        const report = committedRef.current.find(
+        const report = reports.find(
           (item) => item.slug === String(source.id),
         );
         return report
@@ -295,7 +277,7 @@ export function SortableReportList({
       },
       dragover({ operation: { source } }: DragStartEvent) {
         if (!source || !isSortable(source)) return undefined;
-        const report = committedRef.current.find(
+        const report = reports.find(
           (item) => item.slug === String(source.id),
         );
         return report
@@ -307,50 +289,8 @@ export function SortableReportList({
         return source ? "汇报顺序已更新。" : undefined;
       },
     }),
-    [],
+    [reports],
   );
-
-  async function flushSaves() {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    try {
-      while (pendingSaveRef.current) {
-        const target = pendingSaveRef.current;
-        pendingSaveRef.current = null;
-        const base = serverItemsRef.current;
-        try {
-          const response = await fetch("/api/reports/reorder", {
-            method: "POST",
-            signal: AbortSignal.timeout(30_000),
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              baseItems: reportOrderItems(base),
-              items: reportOrderItems(target),
-            }),
-          });
-          const data = await response.json().catch(() => null);
-          if (!response.ok || data?.ok !== true) throw new Error("reorder request rejected");
-          serverItemsRef.current = target;
-        } catch {
-          pendingSaveRef.current = null;
-          try {
-            sessionStorage.setItem(REPORT_REORDER_ERROR_KEY, "1");
-          } catch {
-            // 无痕模式拒绝 sessionStorage 时仍继续刷新并恢复服务器顺序。
-          }
-          window.location.reload();
-          return;
-        }
-      }
-    } finally {
-      savingRef.current = false;
-    }
-  }
-
-  function queueSave(next: Report[]) {
-    pendingSaveRef.current = next;
-    void flushSaves();
-  }
 
   function handleDragStart(event: DragStartEvent) {
     const source = event.operation.source;
@@ -362,7 +302,7 @@ export function SortableReportList({
 
   function handleDragEnd(event: DragEndEvent) {
     const source = event.operation.source;
-    const snapshot = committedRef.current;
+    const snapshot = reports;
     const releasePoint =
       !event.canceled && source ? mouseReleasePoint(event) : null;
     setSuppressedHover(
@@ -378,10 +318,7 @@ export function SortableReportList({
   function completeDrop() {
     setPendingDrop(null);
     setActiveSlug(null);
-    if (!pendingDrop || sameReportOrder(committedRef.current, pendingDrop)) return;
-    committedRef.current = pendingDrop;
-    setCommittedItems(pendingDrop);
-    queueSave(pendingDrop);
+    if (pendingDrop && !sameReportOrder(reports, pendingDrop)) onReorder(pendingDrop);
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -395,7 +332,7 @@ export function SortableReportList({
 
   return (
     <div className="mt-16">
-      {list.length === 0 ? (
+      {reports.length === 0 ? (
         <EmptyState
           icon="search"
           title={loading ? "搜索中…" : "没有找到匹配的汇报"}

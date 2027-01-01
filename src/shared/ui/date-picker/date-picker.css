@@ -8,7 +8,11 @@
   cursor: pointer;
 }
 
-.date-trigger:hover:not(:disabled, :focus-visible, .project-input-error) {
+.date-trigger[data-popup-open]:not(.project-input-error) {
+  border-color: var(--accent);
+}
+
+.date-trigger:hover:not(:disabled, :focus-visible, .project-input-error, [data-popup-open]) {
   border-color: var(--border-hover);
 }
 
@@ -23,9 +27,6 @@
 }
 
 .date-pop {
-  /* 浮层挂在 body 下，避免被弹窗的滚动容器裁切。 */
-  position: fixed;
-  z-index: var(--z-popover);
   --calendar-inset: var(--space-3);
   --calendar-grid: calc(7 * var(--option-height) + 6 * var(--option-gap));
   width: min(100vw - var(--space-4), var(--calendar-grid) + 2 * var(--calendar-inset) + 2px);
@@ -96,27 +97,34 @@
   color: var(--text-primary);
 }
 
+.date-month,
+.date-month thead {
+  display: block;
+}
+
+.date-grid {
+  display: grid;
+  gap: var(--option-gap);
+}
+
+.date-row,
 .date-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, var(--option-height)));
   justify-content: center;
   gap: var(--option-gap);
+}
+
+.date-week {
   margin-bottom: var(--space-1);
 }
 
-.date-week span {
+.date-week th {
   text-align: center;
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
   font-weight: var(--font-weight-regular);
   color: var(--text-secondary);
-}
-
-.date-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, var(--option-height)));
-  justify-content: center;
-  gap: var(--option-gap);
 }
 
 .date-day {
@@ -140,13 +148,13 @@
   background: var(--control-hover);
 }
 
-.date-day-today {
+.date-day-today .date-day {
   color: var(--accent-text);
   font-weight: var(--font-weight-semibold);
 }
 
-.date-day-sel,
-.date-day-sel:hover {
+.date-day-sel .date-day,
+.date-day-sel .date-day:hover {
   background: var(--accent);
   color: var(--text-on-fill);
   font-weight: var(--font-weight-semibold);

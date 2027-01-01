@@ -1,4 +1,5 @@
 "use client";
+import { submitJson } from "@/shared/json-mutation";
 
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,12 +32,9 @@ export function ShareRowActions({
     if (busy) return;
     setRevoking(true);
     try {
-      const response = await fetch(`/api/shares/${shareId}`, {
-        method: "DELETE",
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        toast.error(data?.error ?? "操作失败，请重试");
+      const result = await submitJson("/api/shares/" + shareId, "DELETE");
+      if (!result.ok) {
+        toast.error(result.error ?? "操作失败，请重试");
         return;
       }
       onRevoked();

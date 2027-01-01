@@ -1,5 +1,6 @@
 import { APP_FULL_NAME, APP_NAME } from "@/shared/brand";
-import { OTP_CODE_LENGTH, OTP_TTL_SECONDS } from "./otp-code";
+import { OTP_CODE_LENGTH } from "@/shared/otp-code";
+import { OTP_TTL_SECONDS } from "@/features/auth/otp-policy";
 import {
   renderOtpEmail,
   renderResetPasswordEmail,

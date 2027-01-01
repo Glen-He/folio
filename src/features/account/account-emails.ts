@@ -1,7 +1,7 @@
 import { DELETION_COOLING_DAYS } from "@/features/account/deletion-policy";
 import { APP_FULL_NAME, APP_NAME } from "@/shared/brand";
 import { AUTH_EMAIL_FOOTER, OTP_EXPIRY_LABEL } from "@/features/auth/auth-emails";
-import { OTP_CODE_LENGTH } from "@/features/auth/otp-code";
+import { OTP_CODE_LENGTH } from "@/shared/otp-code";
 import {
   renderOtpEmail,
   type EmailRenderResult,

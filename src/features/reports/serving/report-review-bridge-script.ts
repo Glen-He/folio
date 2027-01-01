@@ -2441,6 +2441,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
       }
       restoreReading(cmd.position);
     }else if(cmd.type==="scroll-section"){
+      releaseCardTarget();
       var el=resolveSectionAnchor({sectionIndex:cmd.sectionIndex,sectionTitle:cmd.sectionTitle});
       if(el){
         var r=docRectOf(el);
@@ -2451,6 +2452,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
     }else if(cmd.type==="set-presentation"){
       setPresentation(cmd.active,cmd.trackPointer,cmd.trackScroll);
     }else if(cmd.type==="scroll-by"){
+      releaseCardTarget();
       if(Number.isFinite(cmd.dx)&&Number.isFinite(cmd.dy))window.scrollBy({left:cmd.dx,top:cmd.dy,behavior:"instant"});
     }else if(cmd.type==="probe-focus-target"){
       if(Number.isFinite(cmd.x)&&Number.isFinite(cmd.y)&&typeof cmd.commit==="boolean")probeFocusTarget(cmd.x,cmd.y,cmd.commit);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ActionMenu } from "@/shared/ui/action-menu";
+import { ActionItem, ActionLink, ActionMenu } from "@/shared/ui/action-menu";
 import {
   IconExternalLink,
   IconLink,
@@ -24,7 +24,12 @@ export function LinkConfirmation({
 }) {
   const rotate = action === "rotate";
   return (
-    <Modal open onClose={onCancel} title={rotate ? "更换链接？" : "撤销链接？"}>
+    <Modal
+      alert
+      open
+      onClose={onCancel}
+      title={rotate ? "更换链接？" : "撤销链接？"}
+    >
       <p className="type-body text-[var(--text-body)]">
         {rotate
           ? "旧链接将立即失效，分享设置保持不变。"
@@ -55,90 +60,62 @@ export function ShareLinkMenu({
   onRotate?: () => void;
   onSettings?: () => void;
 }) {
-  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [action, setAction] = useState<Change | null>(null);
-  function choose(next: Change | "settings") {
-    setAnchor(null);
-    anchor?.focus({ preventScroll: true });
-    if (next === "settings") onSettings?.();
-    else setAction(next);
-  }
   return (
     <>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-label="更多链接操作"
-        aria-expanded={!!anchor}
+      <ActionMenu
+        label="链接操作"
         disabled={busy}
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className="grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
-      >
-        <IconMoreHorizontal className="size-4" />
-      </button>
-      {anchor && (
-        <ActionMenu
-          anchor={anchor}
-          label="链接操作"
-          close={() => setAnchor(null)}
-        >
-          {previewHref ? (
-            <a
-              href={previewHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              role="menuitem"
-              className="action-menu-item"
-              onClick={() => setAnchor(null)}
-            >
-              <IconExternalLink />
-              访客预览
-            </a>
-          ) : (
-            <button
-              type="button"
-              role="menuitem"
-              disabled
-              className="action-menu-item"
-            >
-              <IconExternalLink />
-              访客预览
-            </button>
-          )}
-          {onSettings ? (
-            <button
-              type="button"
-              role="menuitem"
-              className="action-menu-item"
-              onClick={() => choose("settings")}
-            >
-              <IconSliders />
-              分享设置
-            </button>
-          ) : (
-            <button
-              type="button"
-              role="menuitem"
-              className="action-menu-item"
-              disabled={!onRotate}
-              onClick={() => choose("rotate")}
-            >
-              <IconLink />
-              更换链接
-            </button>
-          )}
+        trigger={
           <button
             type="button"
-            role="menuitem"
-            data-tone="danger"
-            className="action-menu-item"
-            onClick={() => choose("revoke")}
+            aria-label="更多链接操作"
+            className="grid size-[var(--control-height-compact)] shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
           >
-            <IconTrash />
-            撤销链接
+            <IconMoreHorizontal className="size-4" />
           </button>
-        </ActionMenu>
-      )}
+        }
+      >
+        {previewHref ? (
+          <ActionLink
+            href={previewHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="action-menu-item"
+          >
+            <IconExternalLink />
+            访客预览
+          </ActionLink>
+        ) : (
+          <ActionItem disabled className="action-menu-item">
+            <IconExternalLink />
+            访客预览
+          </ActionItem>
+        )}
+        {onSettings ? (
+          <ActionItem className="action-menu-item" onClick={onSettings}>
+            <IconSliders />
+            分享设置
+          </ActionItem>
+        ) : (
+          <ActionItem
+            className="action-menu-item"
+            disabled={!onRotate}
+            onClick={() => setAction("rotate")}
+          >
+            <IconLink />
+            更换链接
+          </ActionItem>
+        )}
+        <ActionItem
+          data-tone="danger"
+          className="action-menu-item"
+          onClick={() => setAction("revoke")}
+        >
+          <IconTrash />
+          撤销链接
+        </ActionItem>
+      </ActionMenu>
       {action && (
         <LinkConfirmation
           action={action}

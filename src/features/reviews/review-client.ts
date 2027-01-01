@@ -17,15 +17,17 @@ import type {
 
 type ClientResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string; code?: string; status?: number };
+  | { ok: false; error: string; code?: string };
 
 async function requestJson<T>(
   accessToken: string,
   url: string,
   init: RequestInit,
   fallbackError: string,
+  accepted: (data: T) => boolean,
 ): Promise<ClientResult<T>> {
   try {
+    const timeout = AbortSignal.timeout(30_000);
     const res = await fetch(url, {
       ...init,
       headers: {
@@ -34,16 +36,15 @@ async function requestJson<T>(
         ...(init.headers ?? {}),
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
     const data = (await res.json().catch(() => null)) as
       (T & { error?: string; code?: string }) | null;
-    if (!res.ok || !data) {
+    if (!res.ok || !data || !accepted(data)) {
       return {
         ok: false,
-        error: data?.error ?? fallbackError,
-        code: data?.code,
-        status: res.status,
+        error: typeof data?.error === "string" ? data.error : fallbackError,
+        code: typeof data?.code === "string" ? data.code : undefined,
       };
     }
     return { ok: true, data };
@@ -52,20 +53,31 @@ async function requestJson<T>(
   }
 }
 
+function hasDetail(data: { review: ReviewDetailView }) {
+  return !!data.review?.code && Array.isArray(data.review.items);
+}
+
+function hasItem(data: { item: ReviewItemView }) {
+  return !!data.item?.id && typeof data.item.updatedAt === "string" && Array.isArray(data.item.replies);
+}
+
 export async function fetchReviewList(
   accessToken: string,
+  signal: AbortSignal,
 ): Promise<ClientResult<{ reviews: ReviewSummaryView[] }>> {
   return requestJson(
     accessToken,
     "/api/reviews",
-    { method: "GET" },
+    { method: "GET", signal },
     REVIEW_CLIENT_FALLBACK_COPY.loadFailed,
+    (data) => Array.isArray(data.reviews),
   );
 }
 
 export async function fetchReviewDetail(
   accessToken: string,
   code: string,
+  signal: AbortSignal,
 ): Promise<
   ClientResult<
     | { status: "ok"; review: ReviewDetailView }
@@ -75,8 +87,9 @@ export async function fetchReviewDetail(
   return requestJson(
     accessToken,
     `/api/reviews/${encodeURIComponent(code)}`,
-    { method: "GET" },
+    { method: "GET", signal },
     REVIEW_CLIENT_FALLBACK_COPY.loadFailed,
+    (data) => data.status === "ok" ? hasDetail(data) : data.status === "locked" && !!data.review?.code,
   );
 }
 
@@ -117,6 +130,7 @@ export async function postCreateReview(
       }),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
+    hasDetail,
   );
 }
 
@@ -140,6 +154,7 @@ export async function patchReviewMeta(
       body: JSON.stringify(payload),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
+    hasDetail,
   );
 }
 
@@ -152,6 +167,7 @@ export async function requestDeleteReview(
     `/api/reviews/${encodeURIComponent(code)}`,
     { method: "DELETE" },
     REVIEW_CLIENT_FALLBACK_COPY.deleteFailed,
+    (data) => data.ok === true,
   );
 }
 
@@ -159,15 +175,18 @@ export async function postUnlockReview(
   accessToken: string,
   code: string,
   passcode: string,
+  signal: AbortSignal,
 ): Promise<ClientResult<{ review: ReviewDetailView }>> {
   return requestJson(
     accessToken,
     `/api/reviews/${encodeURIComponent(code)}/unlock`,
     {
       method: "POST",
+      signal,
       body: JSON.stringify({ passcode }),
     },
     REVIEW_CLIENT_FALLBACK_COPY.unlockFailed,
+    hasDetail,
   );
 }
 
@@ -193,6 +212,7 @@ export async function postCreateReviewItem(
       }),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
+    hasItem,
   );
 }
 
@@ -219,6 +239,7 @@ export async function patchReviewItem(
       body: JSON.stringify(payload),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
+    hasItem,
   );
 }
 
@@ -232,6 +253,7 @@ export async function requestDeleteReviewItem(
     `/api/reviews/${encodeURIComponent(code)}/items/${encodeURIComponent(itemId)}`,
     { method: "DELETE", keepalive: true },
     REVIEW_CLIENT_FALLBACK_COPY.deleteFailed,
+    (data) => data.ok === true,
   );
 }
 
@@ -239,7 +261,7 @@ export async function postCreateReviewReply(
   accessToken: string,
   code: string,
   itemId: string,
-  payload: { body: string; authorName?: string },
+  payload: { body: string },
 ): Promise<ClientResult<{ reply: ReviewReplyView }>> {
   return requestJson(
     accessToken,
@@ -249,6 +271,7 @@ export async function postCreateReviewReply(
       body: JSON.stringify(payload),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
+    (data) => !!data.reply?.id,
   );
 }
 
@@ -263,5 +286,6 @@ export async function requestDeleteReviewReply(
     `/api/reviews/${encodeURIComponent(code)}/items/${encodeURIComponent(itemId)}/replies/${encodeURIComponent(replyId)}`,
     { method: "DELETE" },
     REVIEW_CLIENT_FALLBACK_COPY.deleteFailed,
+    (data) => data.ok === true,
   );
 }

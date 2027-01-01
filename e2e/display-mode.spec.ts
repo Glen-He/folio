@@ -241,7 +241,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   }
 });
 
-test("新建页日期、色板和模式菜单只响应本层滚轮", async ({ page }) => {
+test("新建页日期、色板和模式菜单隔离滚轮并支持键盘选择", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("邮箱", { exact: true }).fill(fixture.email);
   await page.getByLabel("密码", { exact: true }).fill(fixture.password);
@@ -286,6 +286,39 @@ test("新建页日期、色板和模式菜单只响应本层滚轮", async ({ pa
     await expect(pop).toBeHidden();
     expect(await pos()).toBe(before);
   }
+  const palette = page.getByRole("button", { name: "选择标签颜色" });
+  await palette.press("Enter");
+  const colors = page.getByRole("group", { name: "标签颜色" });
+  const selected = colors.getByRole("button", { pressed: true });
+  const currentColor = await selected.getAttribute("aria-label");
+  await selected.press("ArrowRight");
+  const nextColor = await colors.locator("button:focus").getAttribute("aria-label");
+  expect(nextColor).not.toBe(currentColor);
+  await page.keyboard.press("Space");
+  await expect(palette).toBeFocused();
+  await palette.press("Enter");
+  await expect(selected).toHaveAttribute("aria-label", nextColor!);
+  await selected.press("Enter");
+  await expect(colors).toBeHidden();
+  const date = page.getByRole("button", { name: "日期", exact: true });
+  await date.press("Enter");
+  const grid = page.getByRole("grid");
+  const current = grid.locator('button[tabindex="0"]');
+  await expect(current).toHaveCount(1);
+  await expect(current).toBeFocused();
+  await page.getByRole("button", { name: "选择年份" }).press("Enter");
+  const year = page.locator(".date-year-sel");
+  await year.press("Enter");
+  await expect(current).toBeFocused();
+  const original = (await date.innerText()).trim();
+  const tomorrow = new Date(original + "T00:00:00Z");
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  await page.keyboard.press("ArrowRight");
+  await expect(current).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(grid).toBeHidden();
+  await expect(date).toHaveText(tomorrow.toISOString().slice(0, 10));
+  await expect(date).toBeFocused();
   const top = await pos();
   await page.mouse.move(20, 210);
   await page.mouse.wheel(0, 220);

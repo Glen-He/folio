@@ -110,6 +110,7 @@ textarea.project-input {
 /* 上传区：顶部与项目说明 textarea 顶对齐（上方留出标签行和间距），
    高度同为 133px，底边与日期框和关键词框对齐 */
 .upload-zone {
+  width: 100%;
   margin-top: calc(var(--line-height-body) + 15px);
   height: 133px;
   padding: 12px 16px;

@@ -1,4 +1,5 @@
 "use client";
+import { submitJson } from "@/shared/json-mutation";
 
 import { useCallback, useRef, useState } from "react";
 import { APP_FULL_NAME } from "@/shared/brand";
@@ -43,14 +44,11 @@ export function SharePasswordGate({
     setError("");
     let navigating = false;
     try {
-      const res = await fetch(`/api/${config.endpoint}/${token}/unlock`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: nextPassword }),
+      const result = await submitJson("/api/" + config.endpoint + "/" + token + "/unlock", "POST", {
+        password: nextPassword,
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.error ?? "提取码不正确");
+      if (!result.ok) {
+        setError(result.error ?? "验证失败，请重试");
         return;
       }
       window.location.replace(`${window.location.pathname}${window.location.search}`);

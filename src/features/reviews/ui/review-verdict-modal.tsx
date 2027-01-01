@@ -1,5 +1,6 @@
 "use client";
 
+import { Choice, ChoiceGroup } from "@/shared/ui/choice-group";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import { useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -61,29 +62,25 @@ export function ReviewVerdictModal({
       dirty={verdict !== review.verdict || summary !== review.summary}
     >
       <div className="review-verdict-form flex flex-col gap-4">
-        <div
+        <ChoiceGroup<ReviewVerdict>
           className="review-verdict-group"
-          role="group"
           aria-label="选择审阅结论"
+          disabled={saving}
+          value={verdict === "none" ? null : verdict}
+          onChange={setVerdict}
+          onReselect={() => setVerdict("none")}
         >
-          {VERDICT_CHOICES.map((choice) => {
-            const meta = REVIEW_VERDICT_META[choice];
-            const active = verdict === choice;
-            return (
-              <button
-                key={choice}
-                type="button"
-                disabled={saving}
-                aria-pressed={active}
-                data-tone={meta.tone}
-                onClick={() => setVerdict(active ? "none" : choice)}
-                className="review-verdict-pill"
-              >
-                {meta.label}
-              </button>
-            );
-          })}
-        </div>
+          {VERDICT_CHOICES.map((choice) => (
+            <Choice
+              key={choice}
+              value={choice}
+              data-tone={REVIEW_VERDICT_META[choice].tone}
+              className="review-verdict-pill"
+            >
+              {REVIEW_VERDICT_META[choice].label}
+            </Choice>
+          ))}
+        </ChoiceGroup>
 
         <div>
           <label

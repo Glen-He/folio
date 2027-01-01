@@ -1,4 +1,6 @@
 "use client";
+import { submitJson } from "@/shared/json-mutation";
+import { createShareBoard, hasBoardSettings, rotateShareToken } from "./share-client";
 import { platformDate } from "@/shared/platform-time";
 import { useShareClock } from "./use-share-clock";
 import { MAX_BOARD_TITLE_LENGTH, shareChanges } from "./share-settings";
@@ -14,7 +16,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { ManagedBoard } from "./managed-board";
-import { ActionMenu } from "@/shared/ui/action-menu";
+import { ActionItem, ActionLink, ActionMenu } from "@/shared/ui/action-menu";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
@@ -55,78 +57,49 @@ function BoardActionsMenu({
   onSettings: () => void;
   onDelete: () => void;
 }) {
-  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-
   return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-label={`更多面板操作（${board.title}）`}
-        aria-expanded={!!anchor}
-        disabled={busy}
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className="grid size-[var(--control-height-row)] shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
-      >
-        <IconMoreHorizontal className="size-4" />
-      </button>
-      {anchor && (
-        <ActionMenu
-          anchor={anchor}
-          label="面板操作"
-          close={() => setAnchor(null)}
+    <ActionMenu
+      label="面板操作"
+      disabled={busy}
+      trigger={
+        <button
+          type="button"
+          aria-label={`更多面板操作（${board.title}）`}
+          className="grid size-[var(--control-height-row)] shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors enabled:hover:bg-[var(--control-hover)] enabled:hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-[var(--disabled-opacity)]"
         >
-          {active ? (
-            <a
-              href={`/board/${board.token}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              role="menuitem"
-              className="action-menu-item"
-              onClick={() => setAnchor(null)}
-            >
-              <IconExternalLink />
-              打开面板
-            </a>
-          ) : (
-            <button
-              type="button"
-              role="menuitem"
-              disabled
-              className="action-menu-item"
-            >
-              <IconExternalLink />
-              打开面板
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            className="action-menu-item"
-            onClick={() => {
-              setAnchor(null);
-              onSettings();
-            }}
-          >
-            <IconSliders />
-            面板设置
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-tone="danger"
-            className="action-menu-item"
-            onClick={() => {
-              setAnchor(null);
-              onDelete();
-            }}
-          >
-            <IconTrash />
-            删除面板
-          </button>
-        </ActionMenu>
+          <IconMoreHorizontal className="size-4" />
+        </button>
+      }
+    >
+      {active ? (
+        <ActionLink
+          href={`/board/${board.token}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="action-menu-item"
+        >
+          <IconExternalLink />
+          打开面板
+        </ActionLink>
+      ) : (
+        <ActionItem disabled className="action-menu-item">
+          <IconExternalLink />
+          打开面板
+        </ActionItem>
       )}
-    </>
+      <ActionItem className="action-menu-item" onClick={onSettings}>
+        <IconSliders />
+        面板设置
+      </ActionItem>
+      <ActionItem
+        data-tone="danger"
+        className="action-menu-item"
+        onClick={onDelete}
+      >
+        <IconTrash />
+        删除面板
+      </ActionItem>
+    </ActionMenu>
   );
 }
 
@@ -151,7 +124,10 @@ export function ShareBoardsManager({
 }) {
   const [adding, setAdding] = useState<ManagedBoard | null>(null);
   const [boards, setBoards] = useState(initialBoards);
-  const now = useShareClock(boards.map((b) => b.expiresAt), initialNow);
+  const now = useShareClock(
+    boards.map((b) => b.expiresAt),
+    initialNow,
+  );
   useEffect(() => {
     onBoardCountChange?.(boards.length);
   }, [boards.length, onBoardCountChange]);
@@ -194,22 +170,17 @@ export function ShareBoardsManager({
     setCreating(true);
     setNewError("");
     try {
-      const response = await fetch("/api/share-boards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: newTitle,
-          passwordProtected: newPasswordProtected,
-          expiresInDays: newExpiryDays,
-          disabled: newDisabled,
-        }),
+      const result = await createShareBoard({
+        title: newTitle,
+        passwordProtected: newPasswordProtected,
+        expiresInDays: newExpiryDays,
+        disabled: newDisabled,
       });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setNewError(data?.error ?? "创建失败，请重试");
+      if (!result.board) {
+        setNewError(result.error);
         return;
       }
-      setBoards((current) => [{ ...data.board, items: [] }, ...current]);
+      setBoards((current) => [{ ...result.board, items: [] }, ...current]);
       onResetFilter();
       closeNewBoard();
     } catch {
@@ -240,21 +211,18 @@ export function ShareBoardsManager({
     setSaving(true);
     setEditError("");
     try {
-      const response = await fetch(`/api/share-boards/${editing.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changes),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || data?.ok !== true) {
-        setEditError(data?.error ?? "保存失败，请重试");
+      const { ok, data, error } = await submitJson("/api/share-boards/" + editing.id, "PATCH", changes);
+      if (!ok || !hasBoardSettings(data)) {
+        setEditError(error ?? "保存失败，请重试");
         return;
       }
       const { title, disabled, hasPassword, passcode, expiresAt } = data;
       setBoards((current) =>
-        current.map((board) => board.id === editing.id
-          ? { ...board, title, disabled, hasPassword, passcode, expiresAt }
-          : board),
+        current.map((board) =>
+          board.id === editing.id
+            ? { ...board, title, disabled, hasPassword, passcode, expiresAt }
+            : board,
+        ),
       );
       setEditing(null);
     } catch {
@@ -270,22 +238,18 @@ export function ShareBoardsManager({
     if (busyId) return;
     setBusyId(board.id);
     try {
-      const response = await fetch(
-        `/api/share-boards/${board.id}/rotate-token`,
-        { method: "POST" },
-      );
-      const data = await response.json().catch(() => null);
-      if (response.ok && data?.token) {
+      const { token, error } = await rotateShareToken("share-boards", board.id);
+      if (token !== undefined) {
         setBoards((current) =>
           current.map((item) =>
-            item.id === board.id ? { ...item, token: data.token } : item,
+            item.id === board.id ? { ...item, token } : item,
           ),
         );
         if (editing?.id === board.id)
-          setEditing({ ...editing, token: data.token });
+          setEditing({ ...editing, token });
         toast.success("链接已更换");
       } else {
-        setEditError(data?.error ?? "更换链接失败，请重试");
+        setEditError(error);
       }
     } catch {
       setEditError("网络异常，请重试");
@@ -298,9 +262,7 @@ export function ShareBoardsManager({
     if (busyId) return;
     setBusyId(`${board.id}:${slug}`);
     try {
-      const response = await fetch(`/api/reports/${slug}/boards/${board.id}`, {
-        method: "DELETE",
-      });
+      const response = await submitJson("/api/reports/" + slug + "/boards/" + board.id, "DELETE");
       if (response.ok) {
         setBoards((current) =>
           current.map((item) =>
@@ -314,8 +276,7 @@ export function ShareBoardsManager({
           ),
         );
       } else {
-        const data = await response.json().catch(() => null);
-        toast.error(data?.error ?? "移除失败，请重试");
+        toast.error(response.error ?? "移除失败，请重试");
       }
     } catch {
       toast.error("网络异常，请重试");
@@ -329,17 +290,14 @@ export function ShareBoardsManager({
     setBusyId(deleting.id);
     setDeleteError("");
     try {
-      const response = await fetch(`/api/share-boards/${deleting.id}`, {
-        method: "DELETE",
-      });
+      const response = await submitJson("/api/share-boards/" + deleting.id, "DELETE");
       if (response.ok) {
         setBoards((current) =>
           current.filter((board) => board.id !== deleting.id),
         );
         setDeleting(null);
       } else {
-        const data = await response.json().catch(() => null);
-        setDeleteError(data?.error ?? "删除失败，请重试");
+        setDeleteError(response.error ?? "删除失败，请重试");
       }
     } catch {
       setDeleteError("网络异常，请重试");
@@ -556,7 +514,7 @@ export function ShareBoardsManager({
             />
           </div>
           <div>
-            <span className="mb-2 block type-label">有效期</span>
+            <label className="mb-2 block type-label" htmlFor="new-board-expiry">有效期</label>
             <SelectMenu
               id="new-board-expiry"
               value={newExpiryDays}
@@ -655,7 +613,7 @@ export function ShareBoardsManager({
                 />
               </div>
               <div>
-                <span className="mb-2 block type-label">有效期</span>
+                <label className="mb-2 block type-label" htmlFor="edit-board-expiry">有效期</label>
                 <SelectMenu
                   id="edit-board-expiry"
                   value={editExpiryDays}
@@ -679,7 +637,12 @@ export function ShareBoardsManager({
                 <span className="mb-2 block type-label">访问状态</span>
                 <div className="flex h-[var(--field-height-row)] items-center justify-between rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--surface)] px-3">
                   <span className="type-input text-[var(--text-primary)]">
-                    {accessLabel(editing.expiresAt, editExpiryDays, editDisabled, now)}
+                    {accessLabel(
+                      editing.expiresAt,
+                      editExpiryDays,
+                      editDisabled,
+                      now,
+                    )}
                   </span>
                   <ToggleSwitch
                     checked={!editDisabled}
@@ -744,6 +707,7 @@ export function ShareBoardsManager({
       </Modal>
 
       <Modal
+        alert
         open={!!deleting}
         onClose={() => {
           setDeleting(null);

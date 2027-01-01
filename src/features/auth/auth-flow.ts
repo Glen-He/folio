@@ -1,5 +1,5 @@
 import { passwordPolicyError } from "@/features/auth/password-policy";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
 type AuthResult =

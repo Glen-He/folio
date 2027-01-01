@@ -4,7 +4,7 @@ import {
   AccountVerificationError,
   accountVerificationErrorResponse,
 } from "@/features/account/account-verification-errors";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 import { NEW_EMAIL_OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
 export async function POST(req: Request) {

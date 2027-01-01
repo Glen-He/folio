@@ -1,3 +1,5 @@
+import { excludedTextTags, textBlockTags } from "../data/report-text";
+
 // 与审阅桥共用章节、分页与相机定位。只有主动跳转才保存返回点，滚轮滚动只更新进度。
 export const reportReadingScript = String.raw`
   var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0;
@@ -191,10 +193,10 @@ export const reportReadingScript = String.raw`
     }
     return !hidden();
   }
+  // 短暂高亮由动画层托管，重复定位不会把上一次高亮写回汇报的内联样式。
   function flashReading(node){
-    const previous=node.style.outline;
-    node.style.outline="2px solid var(--accent, Highlight)";
-    setTimeout(function(){node.style.outline=previous},1800);
+    var outline="2px solid var(--accent, Highlight)";
+    node.animate([{outline},{outline}],1800);
   }
   function jumpElement(node){
     if(!node)return false;
@@ -237,15 +239,24 @@ export const reportReadingScript = String.raw`
   }
   // 查找与划词批注共用原始文本偏移。行内标签连续拼接，块之间才插入分隔。
   function collectTextMap(scope,search){
-    var walk=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
+    // 只给查找加入换行边界，既有划词锚点仍使用原字符偏移。
+    var walk=document.createTreeWalker(scope,search?NodeFilter.SHOW_ALL:NodeFilter.SHOW_TEXT,
+      search?function(n){
+        if(n.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+        if(n.nodeType!==Node.ELEMENT_NODE)return NodeFilter.FILTER_SKIP;
+        if(isOwnNode(n)||n.matches("${excludedTextTags.join(",")},dialog,[data-dynamic-table],[aria-hidden=true]")||n.style?.display==="none")
+          return NodeFilter.FILTER_REJECT;
+        // 分页组件通过 hidden 隐藏未选页，定位命中时再展开。
+        if(n.hidden&&!n.closest(".card,section,article")?.querySelector(pagerSel)&&!n.parentElement?.closest(".card,section")?.querySelector(pagerSel))
+          return NodeFilter.FILTER_REJECT;
+        return n.tagName==="BR"?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+      }:null);
     var nodes=[],content="",node,block;
     while((node=walk.nextNode())){
+      if(node.nodeType===Node.ELEMENT_NODE){content+=" ";continue}
       var p=node.parentElement;
-      if(!p||isOwnNode(p)||p.closest("script,style,noscript,template,select,textarea,iframe,canvas"))continue;
-      if(search&&p.closest("dialog,[data-dynamic-table],[aria-hidden=true]"))continue;
-      var hidden=search&&p.closest("[hidden]");
-      if(hidden&&!hidden.closest(".card,section,article")?.querySelector(pagerSel)&&!hidden.parentElement?.closest(".card,section")?.querySelector(pagerSel))continue;
-      var next=p.closest("p,div,h1,h2,h3,h4,h5,h6,section,article,li,tr,td,th,summary,details,header,footer,button");
+      if(!p||(!search&&(isOwnNode(p)||p.closest("${excludedTextTags.join(",")}"))))continue;
+      var next=p.closest(search?"${textBlockTags.join(",")}":"p,div,h1,h2,h3,h4,h5,h6,section,article,li,tr,td,th,summary,details,header,footer,button");
       if(next!==block&&content)content+=" ";
       block=next;
       nodes.push({node:node,at:content.length});
@@ -475,8 +486,15 @@ export const reportReadingScript = String.raw`
     if(cards.length)return cards;
     return headings.map(function(h){return h.el});
   }
+  // 平滑滚动期间按目标卡片继续翻页，避免途经的卡片反复改写页码和按钮状态。
+  var pendingCard=null;
   function currentCardIndex(cards){
     var y=scrollY();
+    if(pendingCard){
+      var target=cards.indexOf(pendingCard.node);
+      if(target>=0&&Math.abs(y-pendingCard.top)>1)return target;
+      pendingCard=null;
+    }
     if(y<=10)return 0;
     if(y+innerHeight>=document.documentElement.scrollHeight-2)return cards.length-1;
     var cur=0,threshold=Math.min(120,innerHeight*0.18);
@@ -496,14 +514,26 @@ export const reportReadingScript = String.raw`
     var cur=currentCardIndex(cards);
     var next=Number.isInteger(index)?index:cur+(delta||0);
     next=Math.max(0,Math.min(cards.length-1,next));
-    var r=docRectOf(cards[next]);
-    var targetTop=Math.max(0,r.top-26);
-    if(Math.abs(targetTop-scrollY())>=160)rememberPosition();
-    window.scrollTo({top:targetTop,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    var limit=Math.max(0,document.documentElement.scrollHeight-innerHeight);
+    var targetTop=Math.min(limit,Math.max(0,docRectOf(cards[next]).top-26));
+    var distance=Math.abs(targetTop-scrollY());
+    if(!pendingCard&&distance>=160)rememberPosition();
+    var smooth=distance>1&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pendingCard=smooth?{node:cards[next],top:targetTop}:null;
+    window.scrollTo({top:targetTop,behavior:smooth?"smooth":"instant"});
     emit({type:"presentation-cards",current:next,total:cards.length});
   }
+  function releaseCardTarget(){
+    if(!pendingCard)return;
+    pendingCard=null;
+    if(presentState.active)emitPresentCards();
+  }
+  document.addEventListener("scrollend",releaseCardTarget);
+  window.addEventListener("wheel",releaseCardTarget,{passive:true});
+  window.addEventListener("touchmove",releaseCardTarget,{passive:true});
+  window.addEventListener("resize",releaseCardTarget);
   function probeFocusTarget(x,y,commit){
-    var list=document.elementsFromPoint?document.elementsFromPoint(x,y):[];
+    var list=document.elementsFromPoint(x,y);
     var selectors=[".viewer-layout",".view-layout",".v3d",".chart",".table-wrap","figure",".metrics",".report-work-summary",".panel",".explanation","details",".card"];
     var found=null;
     for(var s=0;s<selectors.length&&!found;s++){
@@ -531,6 +561,7 @@ export const reportReadingScript = String.raw`
   }
   function setPresentation(active,trackPointer,trackScroll){
     presentState.active=!!active;
+    if(!active)pendingCard=null;
     presentState.trackPointer=!!trackPointer;
     presentState.trackScroll=!!trackScroll;
     if(presentState.active)document.documentElement.setAttribute("data-viewer-presenting","");

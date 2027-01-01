@@ -150,6 +150,7 @@ export function ReviewQueue({
         )}
         {(counts.size > 1 || section) && (
           <SelectMenu
+            ariaLabel="按章节筛选待处理批注"
             variant="panel"
             active={Boolean(section)}
             value={section}

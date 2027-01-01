@@ -1,6 +1,6 @@
 "use client";
 
-import { isOtpCode } from "../otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 
 const listeners = new Set<() => void>();
 let current: string | null = null;

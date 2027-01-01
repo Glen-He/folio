@@ -6,7 +6,8 @@ import {
   timingSafeEqual,
 } from "crypto";
 import { serverEnv } from "@/infrastructure/environment/server";
-import { isOtpCode, OTP_CODE_LENGTH, OTP_TTL_SECONDS } from "@/features/auth/otp-code";
+import { isOtpCode, OTP_CODE_LENGTH } from "@/shared/otp-code";
+import { OTP_TTL_SECONDS } from "@/features/auth/otp-policy";
 import { AccountVerificationError } from "./account-verification-errors";
 
 /* ================================================================

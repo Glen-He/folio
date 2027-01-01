@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { ToolBar, ToolButton } from "@/shared/ui/tool-bar";
+import { useState, type ReactNode } from "react";
 import {
   type ReviewDrawTool,
   type ReviewMarkColor,
@@ -23,6 +24,11 @@ import {
   IconTrash,
   IconUndo,
 } from "@/shared/ui/icons";
+import {
+  ActionChoice,
+  ActionChoices,
+  ActionItem,
+} from "@/shared/ui/action-menu";
 import { DockMenu } from "./dock-menu";
 import { ReviewColorPicker } from "./review-color-picker";
 
@@ -92,29 +98,21 @@ export function ReviewDrawingToolbar({
 }) {
   const [lastShape, setLastShape] = useState<ShapeToolId>("rect");
   const [openMenu, setOpenMenu] = useState<ReviewPopover>(null);
-  const shapeCaretRef = useRef<HTMLButtonElement>(null);
-  const moreTriggerRef = useRef<HTMLButtonElement>(null);
 
   const shapeActive = isShapeTool(tool);
   const activeShapeId: ShapeToolId = shapeActive ? tool : lastShape;
   const activeShape =
     SHAPE_OPTIONS.find((item) => item.id === activeShapeId) ?? SHAPE_OPTIONS[0];
 
-  function toggleMenu(next: Exclude<ReviewPopover, null>) {
-    setOpenMenu((current) => (current === next ? null : next));
-  }
-
   function pickShape(next: ShapeToolId) {
     setLastShape(next);
     onToolChange(next);
-    setOpenMenu(null);
   }
 
   return (
-    <div
+    <ToolBar
       className="review-toolbar"
       data-collapsed={collapsed ? "true" : undefined}
-      role="toolbar"
       aria-label="审阅标注工具栏"
     >
       {/* 左侧：章节翻页与页码目录（与演讲控场栏同源） */}
@@ -127,121 +125,111 @@ export function ReviewDrawingToolbar({
 
       {/* 标注工具组：指针 + 形状折叠（方框/圆圈） + 独立箭头 + 画笔 + 图钉 + 色点 */}
       <div className="dock-group">
-        <button
-          type="button"
+        <ToolButton
           aria-label="选择"
-          data-hint="选择"
+          hint="选择"
           aria-pressed={tool === "pointer"}
           onClick={() => {
-            setOpenMenu(null);
             onToolChange("pointer");
           }}
           className="review-tool-icon-btn"
         >
           <IconPointer className="size-4" />
-        </button>
+        </ToolButton>
 
         <div className="dock-anchor">
-          {openMenu === "shape" && (
-            <DockMenu
-              label="形状工具"
-              triggerRef={shapeCaretRef}
-              onClose={() => setOpenMenu(null)}
-            >
-              {SHAPE_OPTIONS.map((item) => {
-                const selected = tool === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={selected}
-                    className="dock-menu-item"
-                    onClick={() => pickShape(item.id)}
-                  >
-                    {item.icon("dock-menu-icon")}
-                    <span className="dock-menu-label">{item.label}</span>
-                    <IconCheck
-                      className={`dock-menu-check${selected ? "" : " invisible"}`}
-                    />
-                  </button>
-                );
-              })}
-            </DockMenu>
-          )}
           <div
             className="dock-split"
             data-active={shapeActive || undefined}
             data-open={openMenu === "shape" || undefined}
           >
-            <button
-              type="button"
+            <ToolButton
               className="dock-split-main"
               aria-label={activeShape.label}
               aria-pressed={shapeActive}
-              data-hint={openMenu === "shape" ? undefined : activeShape.label}
+              hint={openMenu === "shape" ? undefined : activeShape.label}
               onClick={() => {
-                setOpenMenu(null);
                 onToolChange(shapeActive ? "pointer" : activeShapeId);
               }}
             >
               {activeShape.icon("size-4")}
-            </button>
-            <button
-              ref={shapeCaretRef}
-              type="button"
-              className="dock-split-caret"
-              aria-label="切换形状工具"
-              aria-haspopup="menu"
-              aria-expanded={openMenu === "shape"}
-              onClick={() => toggleMenu("shape")}
+            </ToolButton>
+            <DockMenu
+              label="形状工具"
+              open={openMenu === "shape"}
+              onOpenChange={(open) =>
+                setOpenMenu((current) =>
+                  open ? "shape" : current === "shape" ? null : current,
+                )
+              }
+              trigger={
+                <ToolButton
+                  type="button"
+                  className="dock-split-caret"
+                  aria-label="切换形状工具"
+                >
+                  <IconChevronDown className="size-3" />
+                </ToolButton>
+              }
             >
-              <IconChevronDown className="size-3" />
-            </button>
+              <ActionChoices value={tool}>
+                {SHAPE_OPTIONS.map((item) => {
+                  const selected = tool === item.id;
+                  return (
+                    <ActionChoice
+                      key={item.id}
+                      value={item.id}
+                      className="dock-menu-item"
+                      onClick={() => pickShape(item.id)}
+                    >
+                      {item.icon("dock-menu-icon")}
+                      <span className="dock-menu-label">{item.label}</span>
+                      <IconCheck
+                        className={`dock-menu-check${selected ? "" : " invisible"}`}
+                      />
+                    </ActionChoice>
+                  );
+                })}
+              </ActionChoices>
+            </DockMenu>
           </div>
         </div>
 
-        <button
-          type="button"
+        <ToolButton
           aria-label="箭头"
-          data-hint="箭头"
+          hint="箭头"
           aria-pressed={tool === "arrow"}
           onClick={() => {
-            setOpenMenu(null);
             onToolChange(tool === "arrow" ? "pointer" : "arrow");
           }}
           className="review-tool-icon-btn"
         >
           <IconArrowUpRight className="size-4" />
-        </button>
+        </ToolButton>
 
-        <button
-          type="button"
+        <ToolButton
           aria-label="画笔"
-          data-hint="画笔"
+          hint="画笔"
           aria-pressed={tool === "freehand"}
           onClick={() => {
-            setOpenMenu(null);
             onToolChange(tool === "freehand" ? "pointer" : "freehand");
           }}
           className="review-tool-icon-btn"
         >
           <IconPen className="size-4" />
-        </button>
+        </ToolButton>
 
-        <button
-          type="button"
+        <ToolButton
           aria-label="图钉"
-          data-hint="图钉"
+          hint="图钉"
           aria-pressed={tool === "pin"}
           onClick={() => {
-            setOpenMenu(null);
             onToolChange(tool === "pin" ? "pointer" : "pin");
           }}
           className="review-tool-icon-btn"
         >
           <IconPin className="size-4" />
-        </button>
+        </ToolButton>
 
         <ReviewColorPicker color={color} onChange={onColorChange} />
       </div>
@@ -250,128 +238,98 @@ export function ReviewDrawingToolbar({
 
       {/* 编辑历史组：撤销 + 重做 */}
       <div className="dock-group">
-        <button
-          type="button"
+        <ToolButton
           disabled={!canUndo}
-          onClick={() => {
-            setOpenMenu(null);
-            onUndo();
-          }}
-          data-hint={canUndo ? "撤销" : undefined}
+          onClick={onUndo}
+          hint={canUndo ? "撤销" : undefined}
           aria-label="撤销"
           className="review-tool-icon-btn"
         >
           <IconUndo className="size-4" />
-        </button>
-        <button
-          type="button"
+        </ToolButton>
+        <ToolButton
           disabled={!canRedo}
-          onClick={() => {
-            setOpenMenu(null);
-            onRedo();
-          }}
-          data-hint={canRedo ? "重做" : undefined}
+          onClick={onRedo}
+          hint={canRedo ? "重做" : undefined}
           aria-label="重做"
           className="review-tool-icon-btn"
         >
           <IconRedo className="size-4" />
-        </button>
+        </ToolButton>
       </div>
 
       <span className="dock-divider" aria-hidden="true" />
 
       {/* 章节批注、更多操作与退出审阅 */}
       <div className="dock-group">
-        <button
-          type="button"
+        <ToolButton
           aria-label="章节 / 整篇"
-          data-hint="章节 / 整篇"
-          onClick={() => {
-            setOpenMenu(null);
-            onAddSectionComment();
-          }}
+          hint="章节 / 整篇"
+          onClick={onAddSectionComment}
           className="review-tool-icon-btn"
         >
           <IconBookmark className="size-4" />
-        </button>
+        </ToolButton>
         <div className="dock-anchor">
-          {openMenu === "more" && (
-            <DockMenu
-              label="更多标注操作"
-              align="end"
-              triggerRef={moreTriggerRef}
-              onClose={() => setOpenMenu(null)}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                className="dock-menu-item"
-                onClick={() => {
-                  setOpenMenu(null);
-                  onToggleShowMarks();
-                }}
+          <DockMenu
+            label="更多标注操作"
+            align="end"
+            open={openMenu === "more"}
+            onOpenChange={(open) =>
+              setOpenMenu((current) =>
+                open ? "more" : current === "more" ? null : current,
+              )
+            }
+            trigger={
+              <ToolButton
+                aria-label="更多标注操作"
+                hint={
+                  openMenu === "more"
+                    ? undefined
+                    : showMarks
+                      ? "更多操作"
+                      : "标注已隐藏"
+                }
+                className="review-tool-icon-btn"
               >
                 {showMarks ? (
-                  <IconEyeOff className="dock-menu-icon" />
+                  <IconMoreHorizontal className="size-4" />
                 ) : (
-                  <IconEye className="dock-menu-icon" />
+                  <IconEyeOff className="size-4" />
                 )}
-                <span className="dock-menu-label">
-                  {showMarks ? "隐藏页面标注" : "显示页面标注"}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!hasDraft}
-                data-tone="danger"
-                className="dock-menu-item"
-                onClick={() => {
-                  setOpenMenu(null);
-                  onClearDraft();
-                }}
-              >
-                <IconTrash className="dock-menu-icon" />
-                <span className="dock-menu-label">清除当前标注</span>
-              </button>
-            </DockMenu>
-          )}
-          <button
-            ref={moreTriggerRef}
-            type="button"
-            aria-label="更多标注操作"
-            aria-haspopup="menu"
-            aria-expanded={openMenu === "more"}
-            data-hint={
-              openMenu === "more"
-                ? undefined
-                : showMarks
-                  ? "更多操作"
-                  : "标注已隐藏"
+              </ToolButton>
             }
-            className="review-tool-icon-btn"
-            onClick={() => toggleMenu("more")}
           >
-            {showMarks ? (
-              <IconMoreHorizontal className="size-4" />
-            ) : (
-              <IconEyeOff className="size-4" />
-            )}
-          </button>
+            <ActionItem className="dock-menu-item" onClick={onToggleShowMarks}>
+              {showMarks ? (
+                <IconEyeOff className="dock-menu-icon" />
+              ) : (
+                <IconEye className="dock-menu-icon" />
+              )}
+              <span className="dock-menu-label">
+                {showMarks ? "隐藏页面标注" : "显示页面标注"}
+              </span>
+            </ActionItem>
+            <ActionItem
+              disabled={!hasDraft}
+              data-tone="danger"
+              className="dock-menu-item"
+              onClick={onClearDraft}
+            >
+              <IconTrash className="dock-menu-icon" />
+              <span className="dock-menu-label">清除当前标注</span>
+            </ActionItem>
+          </DockMenu>
         </div>
-        <button
-          type="button"
+        <ToolButton
           className="review-tool-icon-btn"
           aria-label="退出审阅"
-          data-hint="退出审阅"
-          onClick={() => {
-            setOpenMenu(null);
-            onExitReview();
-          }}
+          hint="退出审阅"
+          onClick={onExitReview}
         >
           <IconLogOut className="size-4" />
-        </button>
+        </ToolButton>
       </div>
-    </div>
+    </ToolBar>
   );
 }

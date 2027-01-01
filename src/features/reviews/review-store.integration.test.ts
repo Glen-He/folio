@@ -92,6 +92,32 @@ describe("审阅并发与数据契约", () => {
     expect(changes.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "ITEM_CHANGED" } });
   });
 
+  it("重标及撤销按最终锚点校验正文，拒绝整篇空批注且保留原数据", async () => {
+    const shape = {
+      anchorType: "annotation_shape",
+      anchorPayload: {
+        container: { sectionTitle: "章节", sectionIndex: 0, containerTag: "__card__" },
+        shapes: [{ kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.25 }],
+      },
+    };
+    const { review } = await createReview(ctx, { title: "重标", initialItem: shape });
+    const first = review.items[0];
+    const move = { anchorType: "document", anchorPayload: {}, reanchor: true };
+    await expect(updateReviewItem(ctx, review.code, first.id, move, noCookie))
+      .rejects.toMatchObject({ code: "BODY_REQUIRED" });
+    const changed = await updateReviewItem(ctx, review.code, first.id, {
+      ...move, body: "说明", expectedUpdate: first.updatedAt,
+    }, noCookie);
+    const visual = await updateReviewItem(ctx, review.code, first.id, {
+      ...shape, reanchor: true, body: "", expectedUpdate: changed.updatedAt,
+    }, noCookie);
+    await expect(updateReviewItem(ctx, review.code, first.id, {
+      undoReanchor: true, expectedUpdate: visual.updatedAt,
+    }, noCookie)).rejects.toMatchObject({ code: "BODY_REQUIRED" });
+    const detail = await getReviewDetail(ctx, review.code, noCookie);
+    expect(detail.review).toMatchObject({ items: [visual] });
+  });
+
   it("颜色迁移覆盖撤销位置并保留其他字段，重复执行不改变结果", async () => {
     await withTransaction(async (client) => {
       await client.query("CREATE TEMP TABLE report_review_items (id int, anchor_payload jsonb) ON COMMIT DROP");

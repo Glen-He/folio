@@ -1,3 +1,4 @@
+import { excludedTextTags, textBlockTags } from "./report-text";
 import { remainingTerms, reportTerms, type ReportMatch } from "./report-query";
 import { createReadStream } from "node:fs";
 import { realpath } from "node:fs/promises";
@@ -7,41 +8,8 @@ import { reportContentDir } from "../storage/report-storage";
 import { getReportsByUser, type DbReport } from "./reports-db";
 
 // 按块读入口文件，不执行汇报脚本。行内元素保留原有断词，表格单元格和段落之间断开。
-const excluded = new Set([
-  "head",
-  "script",
-  "style",
-  "noscript",
-  "template",
-  "select",
-  "textarea",
-  "iframe",
-  "canvas",
-]);
-const blocks = new Set([
-  "p",
-  "div",
-  "br",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "section",
-  "article",
-  "li",
-  "tr",
-  "td",
-  "th",
-  "summary",
-  "details",
-  "header",
-  "footer",
-  "button",
-  "dt",
-  "dd",
-]);
+const excluded = new Set(excludedTextTags);
+const blocks = new Set(textBlockTags);
 type Index = {
   body: string;
   sources: {
@@ -125,6 +93,8 @@ export async function extractReportIndex(
 // 只复用同一账号、同一内容版本的解析结果，每次查询都重新获取可见汇报。
 const cache = new Map<string, Index>();
 const limit = 8 * 1024 * 1024;
+// 空正文也占用键与索引对象，另限条目总数，防止小文件版本无限积累。
+const maxCachedReports = 512;
 let size = 0;
 async function bodyFor(row: DbReport, signal: AbortSignal) {
   const key = JSON.stringify([row.user_id, row.id, row.revision_id]);
@@ -146,8 +116,8 @@ async function bodyFor(row: DbReport, signal: AbortSignal) {
       signal,
     }),
   );
-  if (!cache.has(key) && body.size <= limit) {
-    while (size + body.size > limit) {
+  if (!signal.aborted && !cache.has(key) && body.size <= limit) {
+    while (cache.size >= maxCachedReports || size + body.size > limit) {
       const oldest = cache.keys().next().value!;
       size -= cache.get(oldest)!.size;
       cache.delete(oldest);

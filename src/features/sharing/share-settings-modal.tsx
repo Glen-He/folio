@@ -1,4 +1,6 @@
 "use client";
+import { submitJson } from "@/shared/json-mutation";
+import { rotateShareToken } from "./share-client";
 import { shareChanges } from "./share-settings";
 import { LinkConfirmation } from "./share-link-menu";
 
@@ -61,12 +63,9 @@ export function ShareSettingsModal({
     setRotating(true);
     setError("");
     try {
-      const response = await fetch(`/api/shares/${share.id}/rotate-token`, {
-        method: "POST",
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.token) {
-        setError(data?.error ?? "更换链接失败，请重试");
+      const result = await rotateShareToken("shares", share.id);
+      if (result.token === undefined) {
+        setError(result.error);
         return;
       }
       onSaved();
@@ -83,14 +82,9 @@ export function ShareSettingsModal({
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(`/api/shares/${share.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(data?.error ?? "保存失败，请重试");
+      const result = await submitJson("/api/shares/" + share.id, "PATCH", body);
+      if (!result.ok) {
+        setError(result.error ?? "保存失败，请重试");
         return;
       }
       onSaved();
@@ -114,7 +108,7 @@ export function ShareSettingsModal({
           手机端单列宽度放不下「文字 + 开关」的组合框，故退化为一列堆叠。间距口径与面板设置一致 */}
       <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <span className="mb-2 block type-label">有效期</span>
+          <label className="mb-2 block type-label" htmlFor="share-expiry">有效期</label>
           <SelectMenu
             id="share-expiry"
             value={expiryDays}

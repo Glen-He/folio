@@ -20,6 +20,7 @@ export function SignOutModal({
 }) {
   return (
     <Modal
+      alert
       open={open}
       onClose={onClose}
       title={isGuest ? "退出游客体验？" : "退出当前设备？"}

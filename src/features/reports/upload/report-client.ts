@@ -1,8 +1,9 @@
 "use client";
 
-// 汇报新建 / 编辑的客户端提交：表单装配、请求与错误映射统一收在这里，
+// 汇报新建、编辑与删除的客户端提交：表单装配、请求与错误映射统一收在这里，
 // 页面与表单组件只负责渲染与跳转，不再各自拼 FormData 或写死中文兜底。
 
+import { submitJson } from "@/shared/json-mutation";
 import { networkFailureCopy, uploadErrorCopy } from "./upload-errors";
 import type { ProjectFormValues } from "./project-form";
 
@@ -72,4 +73,14 @@ export function updateReport(
   file: File | null,
 ): Promise<ReportSubmitResult> {
   return submitReport(`/api/reports/${slug}`, "PATCH", values, file, slug);
+}
+
+/** 删除必须收到服务端明确确认，网络中断时不自动重放。 */
+export async function requestReportDeletion(slug: string): Promise<string | null> {
+  try {
+    const result = await submitJson("/api/reports/" + encodeURIComponent(slug), "DELETE");
+    return result.ok ? null : result.error ?? uploadErrorCopy("DELETE_FAILED");
+  } catch {
+    return networkFailureCopy("delete");
+  }
 }

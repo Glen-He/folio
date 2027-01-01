@@ -193,7 +193,8 @@ export function uploadErrorCopy<C extends UploadErrorCode>(code: C, ...args: Upl
  * 客户端网络异常兜底文案：请求未到达服务端时没有错误码可译，
  * 但仍属用户可见中文，必须集中在本模块而非散落在组件里。
  */
-export function networkFailureCopy(action: "create" | "update"): string {
+export function networkFailureCopy(action: "create" | "update" | "delete"): string {
+  if (action === "delete") return "网络异常，请刷新确认汇报是否已删除";
   return action === "create" ? "网络异常，上传未完成，请重试" : "网络异常，修改未保存，请重试";
 }
 

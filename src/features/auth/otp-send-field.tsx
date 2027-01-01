@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
-import { OtpCodeInput } from "@/features/auth/otp-code-input";
+import { OtpCodeInput } from "@/shared/ui/otp-code-input";
 
 type OtpSendFieldProps = {
   value: string;

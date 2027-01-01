@@ -1,5 +1,6 @@
 "use client";
 
+import { ToolBar, ToolButton } from "@/shared/ui/tool-bar";
 import { useEffect, useRef, useState } from "react";
 import {
   IconBlackout,
@@ -22,6 +23,11 @@ import {
   IconTarget,
   IconUndo,
 } from "@/shared/ui/icons";
+import {
+  ActionChoice,
+  ActionChoices,
+  ActionItem,
+} from "@/shared/ui/action-menu";
 import { DockMenu } from "./dock-menu";
 import { PRESENT_PEN_COLORS, type PresentTool } from "./reading-pointer";
 import type { SpotlightMode } from "./reading-spotlight";
@@ -59,6 +65,7 @@ export function PresenterDock({
   pageTotal,
   pageKind,
   onStep,
+  contentsTrigger,
   contentsOpen,
   onToggleContents,
   blackout,
@@ -84,6 +91,7 @@ export function PresenterDock({
   pageTotal: number;
   pageKind: "cards" | "marks";
   onStep: (delta: -1 | 1) => void;
+  contentsTrigger: React.RefObject<HTMLButtonElement | null>;
   contentsOpen: boolean;
   onToggleContents: () => void;
   blackout: boolean;
@@ -100,10 +108,6 @@ export function PresenterDock({
   const [lastPenKind, setLastPenKind] = useState<ActivePenKind>("laser");
   const [openMenu, setOpenMenu] = useState<PresenterPopover>(null);
   const dockRef = useRef<HTMLDivElement>(null);
-  const penCaretRef = useRef<HTMLButtonElement>(null);
-  const colorTriggerRef = useRef<HTMLButtonElement>(null);
-  const spotlightCaretRef = useRef<HTMLButtonElement>(null);
-  const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const idleTimer = useRef(0);
 
   const activePenKind: ActivePenKind =
@@ -117,7 +121,12 @@ export function PresenterDock({
     startedAt.current = performance.now();
     function refresh() {
       if (startedAt.current !== null) {
-        setElapsed(Math.floor((accumulated.current + performance.now() - startedAt.current) / 1000));
+        setElapsed(
+          Math.floor(
+            (accumulated.current + performance.now() - startedAt.current) /
+              1000,
+          ),
+        );
       }
     }
     const id = window.setInterval(refresh, 1000);
@@ -159,15 +168,14 @@ export function PresenterDock({
   const pad = (n: number) => String(n).padStart(2, "0");
   const penActive = tool === "laser" || tool === "pen";
 
-  function toggleMenu(next: Exclude<PresenterPopover, null>) {
-    if (contentsOpen) onToggleContents();
-    setOpenMenu((current) => (current === next ? null : next));
+  function changeMenu(menu: Exclude<PresenterPopover, null>, open: boolean) {
+    if (open && contentsOpen) onToggleContents();
+    setOpenMenu((current) => (open ? menu : current === menu ? null : current));
   }
 
   function pickPenTool(next: ActivePenKind) {
     setLastPenKind(next);
     onToolChange(next);
-    setOpenMenu(null);
   }
 
   return (
@@ -186,141 +194,79 @@ export function PresenterDock({
         </div>
       )}
 
-      <div
+      <ToolBar
         ref={dockRef}
         className="presenter-dock"
         data-quiet={quiet || undefined}
-        role="toolbar"
         aria-label="演讲控场栏"
         onPointerEnter={() => setQuiet(false)}
       >
         {/* 左侧：逐卡 / 逐讲解标记推进（点页码展开目录） */}
         <div className="dock-group">
-          <button
-            type="button"
+          <ToolButton
             className="review-tool-icon-btn"
             aria-label={pageKind === "marks" ? "上一个讲解标记" : "上一张卡片"}
-            data-hint={pageTotal > 0 && pageCurrent > 0 ? "上一页" : undefined}
+            hint={pageTotal > 0 && pageCurrent > 0 ? "上一页" : undefined}
             disabled={pageTotal === 0 || pageCurrent <= 0}
-            onClick={() => {
-              setOpenMenu(null);
-              onStep(-1);
-            }}
+            onClick={() => onStep(-1)}
           >
             <IconChevronLeft className="size-4" />
-          </button>
-          <button
-            type="button"
+          </ToolButton>
+          <ToolButton
             className="dock-counter type-control-sm tabular-nums"
+            ref={contentsTrigger}
             aria-label="阅读目录"
             aria-expanded={contentsOpen}
-            data-hint={contentsOpen ? undefined : "目录与讲解标记"}
-            onClick={() => {
-              setOpenMenu(null);
-              onToggleContents();
-            }}
+            hint={contentsOpen ? undefined : "目录与讲解标记"}
+            onClick={onToggleContents}
           >
             {pageTotal > 0
               ? `${pad(pageCurrent + 1)} / ${pad(pageTotal)}`
               : "—"}
-          </button>
-          <button
-            type="button"
+          </ToolButton>
+          <ToolButton
             className="review-tool-icon-btn"
             aria-label={pageKind === "marks" ? "下一个讲解标记" : "下一张卡片"}
-            data-hint={
-              pageTotal > 0 && pageCurrent < pageTotal - 1 ? "下一页" : undefined
+            hint={
+              pageTotal > 0 && pageCurrent < pageTotal - 1
+                ? "下一页"
+                : undefined
             }
             disabled={pageTotal === 0 || pageCurrent >= pageTotal - 1}
-            onClick={() => {
-              setOpenMenu(null);
-              onStep(1);
-            }}
+            onClick={() => onStep(1)}
           >
             <IconChevronRight className="size-4" />
-          </button>
+          </ToolButton>
         </div>
 
         <span className="dock-divider" aria-hidden="true" />
 
         {/* 中段：指针 + 折叠演示笔 + 画笔色点 + 折叠聚焦 + 撤销 */}
         <div className="dock-group">
-          <button
-            type="button"
+          <ToolButton
             className="review-tool-icon-btn"
             aria-label="选择"
             aria-pressed={tool === "browse"}
-            data-hint="选择"
+            hint="选择"
             onClick={() => {
-              setOpenMenu(null);
               onToolChange("browse");
             }}
           >
             <IconPointer className="size-4" />
-          </button>
+          </ToolButton>
 
           {/* 演示笔折叠槽：左主钮开关激光/画笔，右小箭头展开 28 px 菜单 */}
           <div className="dock-anchor">
-            {visibleMenu === "pen" && (
-              <DockMenu
-                label="演示笔工具"
-                triggerRef={penCaretRef}
-                onClose={() => setOpenMenu(null)}
-              >
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={tool === "laser"}
-                  className="dock-menu-item"
-                  onClick={() => pickPenTool("laser")}
-                >
-                  <IconLaserPointer className="dock-menu-icon" />
-                  <span className="dock-menu-label">激光笔</span>
-                  <IconCheck
-                    className={`dock-menu-check${tool === "laser" ? "" : " invisible"}`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={tool === "pen"}
-                  className="dock-menu-item"
-                  onClick={() => pickPenTool("pen")}
-                >
-                  <IconPen className="dock-menu-icon" />
-                  <span className="dock-menu-label">画笔</span>
-                  <IconCheck
-                    className={`dock-menu-check${tool === "pen" ? "" : " invisible"}`}
-                  />
-                </button>
-                <div className="dock-menu-sep" role="separator" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-tone="danger"
-                  disabled={!hasInk}
-                  className="dock-menu-item"
-                  onClick={() => {
-                    onClearInk();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <IconEraser className="dock-menu-icon" />
-                  <span className="dock-menu-label">清空全部笔迹</span>
-                </button>
-              </DockMenu>
-            )}
             <div
               className="dock-split"
               data-active={penActive || undefined}
               data-open={visibleMenu === "pen" || undefined}
             >
-              <button
-                type="button"
+              <ToolButton
                 className="dock-split-main"
                 aria-label={activePenKind === "pen" ? "画笔" : "激光笔"}
                 aria-pressed={penActive}
-                data-hint={
+                hint={
                   visibleMenu === "pen"
                     ? undefined
                     : activePenKind === "pen"
@@ -328,7 +274,6 @@ export function PresenterDock({
                       : "激光笔"
                 }
                 onClick={() => {
-                  setOpenMenu(null);
                   onToolChange(penActive ? "browse" : activePenKind);
                 }}
               >
@@ -337,210 +282,215 @@ export function PresenterDock({
                 ) : (
                   <IconLaserPointer className="size-4" />
                 )}
-              </button>
-              <button
-                ref={penCaretRef}
-                type="button"
-                className="dock-split-caret"
-                aria-label="切换演示笔"
-                aria-haspopup="menu"
-                aria-expanded={visibleMenu === "pen"}
-                onClick={() => toggleMenu("pen")}
+              </ToolButton>
+              <DockMenu
+                label="演示笔工具"
+                open={visibleMenu === "pen"}
+                onOpenChange={(open) => changeMenu("pen", open)}
+                trigger={
+                  <ToolButton
+                    type="button"
+                    className="dock-split-caret"
+                    aria-label="切换演示笔"
+                  >
+                    <IconChevronDown className="size-3" />
+                  </ToolButton>
+                }
               >
-                <IconChevronDown className="size-3" />
-              </button>
+                <ActionChoices value={tool}>
+                  <ActionChoice
+                    value="laser"
+                    className="dock-menu-item"
+                    onClick={() => pickPenTool("laser")}
+                  >
+                    <IconLaserPointer className="dock-menu-icon" />
+                    <span className="dock-menu-label">激光笔</span>
+                    <IconCheck
+                      className={`dock-menu-check${tool === "laser" ? "" : " invisible"}`}
+                    />
+                  </ActionChoice>
+                  <ActionChoice
+                    value="pen"
+                    className="dock-menu-item"
+                    onClick={() => pickPenTool("pen")}
+                  >
+                    <IconPen className="dock-menu-icon" />
+                    <span className="dock-menu-label">画笔</span>
+                    <IconCheck
+                      className={`dock-menu-check${tool === "pen" ? "" : " invisible"}`}
+                    />
+                  </ActionChoice>
+                </ActionChoices>
+                <div className="dock-menu-sep" role="separator" />
+                <ActionItem
+                  data-tone="danger"
+                  disabled={!hasInk}
+                  className="dock-menu-item"
+                  onClick={onClearInk}
+                >
+                  <IconEraser className="dock-menu-icon" />
+                  <span className="dock-menu-label">清空全部笔迹</span>
+                </ActionItem>
+              </DockMenu>
             </div>
           </div>
 
           {/* 当前画笔颜色圆点：点击向上弹出 3 色，选完即自动收起 */}
           <div className="dock-anchor">
-            {visibleMenu === "color" && (
-              <DockMenu
-                label="画笔颜色"
-                palette
-                triggerRef={colorTriggerRef}
-                onClose={() => setOpenMenu(null)}
-              >
+            <DockMenu
+              label="画笔颜色"
+              palette
+              open={visibleMenu === "color"}
+              onOpenChange={(open) => changeMenu("color", open)}
+              trigger={
+                <ToolButton
+                  className="dock-color-trigger"
+                  aria-label="画笔颜色"
+                  hint={visibleMenu === "color" ? undefined : "画笔颜色"}
+                >
+                  <span
+                    className="dock-color-trigger-dot"
+                    style={{ backgroundColor: penColor }}
+                  />
+                </ToolButton>
+              }
+            >
+              <ActionChoices value={penColor}>
                 {PRESENT_PEN_COLORS.map((c) => {
                   const selected = penColor === c.value;
                   return (
-                    <button
+                    <ActionChoice
                       key={c.id}
-                      type="button"
-                      role="menuitemradio"
-                      tabIndex={-1}
-                      aria-checked={selected}
+                      value={c.value}
                       aria-label={c.label}
                       className="dock-color-swatch"
                       onClick={() => {
                         onPenColorChange(c.value);
                         pickPenTool("pen");
-                        colorTriggerRef.current?.focus({ preventScroll: true });
                       }}
                     >
                       <span style={{ backgroundColor: c.value }}>
                         {selected && <IconCheck className="size-3.5" />}
                       </span>
-                    </button>
+                    </ActionChoice>
                   );
                 })}
-              </DockMenu>
-            )}
-            <button
-              ref={colorTriggerRef}
-              type="button"
-              className="dock-color-trigger"
-              aria-label="画笔颜色"
-              aria-haspopup="menu"
-              aria-expanded={visibleMenu === "color"}
-              data-hint={visibleMenu === "color" ? undefined : "画笔颜色"}
-              onClick={() => toggleMenu("color")}
-            >
-              <span
-                className="dock-color-trigger-dot"
-                style={{ backgroundColor: penColor }}
-              />
-            </button>
+              </ActionChoices>
+            </DockMenu>
           </div>
 
           {/* 聚焦折叠槽：左主钮一键开启/关闭聚焦，右小箭头展开模式切换菜单 */}
           <div className="dock-anchor">
-            {visibleMenu === "spotlight" && (
-              <DockMenu
-                label="聚焦模式"
-                triggerRef={spotlightCaretRef}
-                onClose={() => setOpenMenu(null)}
-              >
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={spotlightActive && spotlightMode === "area"}
-                  className="dock-menu-item"
-                  onClick={() => {
-                    onSpotlightModeChange("area");
-                    setOpenMenu(null);
-                  }}
-                >
-                  <IconSpotlight className="dock-menu-icon" />
-                  <span className="dock-menu-label">区域框选</span>
-                  <IconCheck
-                    className={`dock-menu-check${spotlightActive && spotlightMode === "area" ? "" : " invisible"}`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={spotlightActive && spotlightMode === "follow"}
-                  className="dock-menu-item"
-                  onClick={() => {
-                    onSpotlightModeChange("follow");
-                    setOpenMenu(null);
-                  }}
-                >
-                  <IconTarget className="dock-menu-icon" />
-                  <span className="dock-menu-label">随动聚光</span>
-                  <IconCheck
-                    className={`dock-menu-check${spotlightActive && spotlightMode === "follow" ? "" : " invisible"}`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={
-                    !spotlightActive ||
-                    spotlightMode !== "area" ||
-                    !spotlightLocked
-                  }
-                  className="dock-menu-item"
-                  onClick={() => {
-                    onReselectSpotlight();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <IconRefresh className="dock-menu-icon" />
-                  <span className="dock-menu-label">重新框选区域</span>
-                </button>
-                <div className="dock-menu-sep" role="separator" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!spotlightActive}
-                  className="dock-menu-item"
-                  onClick={() => {
-                    if (spotlightActive) onToggleSpotlight();
-                    setOpenMenu(null);
-                  }}
-                >
-                  <IconClose className="dock-menu-icon" />
-                  <span className="dock-menu-label">关闭聚焦</span>
-                </button>
-              </DockMenu>
-            )}
             <div
               className="dock-split"
               data-active={spotlightActive || undefined}
               data-open={visibleMenu === "spotlight" || undefined}
             >
-              <button
-                type="button"
+              <ToolButton
                 className="dock-split-main"
                 aria-label="聚焦"
                 aria-pressed={spotlightActive}
-                data-hint={visibleMenu === "spotlight" ? undefined : "聚焦"}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onToggleSpotlight();
-                }}
+                hint={visibleMenu === "spotlight" ? undefined : "聚焦"}
+                onClick={onToggleSpotlight}
               >
                 {spotlightMode === "follow" ? (
                   <IconTarget className="size-4" />
                 ) : (
                   <IconSpotlight className="size-4" />
                 )}
-              </button>
-              <button
-                ref={spotlightCaretRef}
-                type="button"
-                className="dock-split-caret"
-                aria-label="切换聚焦模式"
-                aria-haspopup="menu"
-                aria-expanded={visibleMenu === "spotlight"}
-                onClick={() => toggleMenu("spotlight")}
+              </ToolButton>
+              <DockMenu
+                label="聚焦模式"
+                open={visibleMenu === "spotlight"}
+                onOpenChange={(open) => changeMenu("spotlight", open)}
+                trigger={
+                  <ToolButton
+                    type="button"
+                    className="dock-split-caret"
+                    aria-label="切换聚焦模式"
+                  >
+                    <IconChevronDown className="size-3" />
+                  </ToolButton>
+                }
               >
-                <IconChevronDown className="size-3" />
-              </button>
+                <ActionChoices value={spotlightActive ? spotlightMode : null}>
+                  <ActionChoice
+                    value="area"
+                    className="dock-menu-item"
+                    onClick={() => {
+                      onSpotlightModeChange("area");
+                    }}
+                  >
+                    <IconSpotlight className="dock-menu-icon" />
+                    <span className="dock-menu-label">区域框选</span>
+                    <IconCheck
+                      className={`dock-menu-check${spotlightActive && spotlightMode === "area" ? "" : " invisible"}`}
+                    />
+                  </ActionChoice>
+                  <ActionChoice
+                    value="follow"
+                    className="dock-menu-item"
+                    onClick={() => {
+                      onSpotlightModeChange("follow");
+                    }}
+                  >
+                    <IconTarget className="dock-menu-icon" />
+                    <span className="dock-menu-label">随动聚光</span>
+                    <IconCheck
+                      className={`dock-menu-check${spotlightActive && spotlightMode === "follow" ? "" : " invisible"}`}
+                    />
+                  </ActionChoice>
+                </ActionChoices>
+                <ActionItem
+                  disabled={
+                    !spotlightActive ||
+                    spotlightMode !== "area" ||
+                    !spotlightLocked
+                  }
+                  className="dock-menu-item"
+                  onClick={onReselectSpotlight}
+                >
+                  <IconRefresh className="dock-menu-icon" />
+                  <span className="dock-menu-label">重新框选区域</span>
+                </ActionItem>
+                <div className="dock-menu-sep" role="separator" />
+                <ActionItem
+                  disabled={!spotlightActive}
+                  className="dock-menu-item"
+                  onClick={() => {
+                    if (spotlightActive) onToggleSpotlight();
+                  }}
+                >
+                  <IconClose className="dock-menu-icon" />
+                  <span className="dock-menu-label">关闭聚焦</span>
+                </ActionItem>
+              </DockMenu>
             </div>
           </div>
 
-          <button
-            type="button"
+          <ToolButton
             className="review-tool-icon-btn"
             aria-label="撤销上一笔"
-            data-hint={hasInk ? "撤销上一笔" : undefined}
+            hint={hasInk ? "撤销上一笔" : undefined}
             disabled={!hasInk}
-            onClick={() => {
-              setOpenMenu(null);
-              onUndoInk();
-            }}
+            onClick={onUndoInk}
           >
             <IconUndo className="size-4" />
-          </button>
+          </ToolButton>
         </div>
 
         <span className="dock-divider" aria-hidden="true" />
 
         {/* 右侧：常驻计时器 + 更多控场 + 退出图标 */}
         <div className="dock-group">
-          <button
-            type="button"
+          <ToolButton
             className="presenter-timer type-control-sm tabular-nums"
             aria-label={
               paused ? "继续计时（双击归零）" : "暂停计时（双击归零）"
             }
-            data-hint={paused ? "单击继续 / 双击归零" : "单击暂停 / 双击归零"}
+            hint={paused ? "单击继续 / 双击归零" : "单击暂停 / 双击归零"}
             data-paused={paused || undefined}
             onClick={() => {
-              setOpenMenu(null);
               if (startedAt.current !== null) {
                 accumulated.current += performance.now() - startedAt.current;
                 startedAt.current = null;
@@ -558,73 +508,54 @@ export function PresenterDock({
           >
             <IconClock className="size-3.5" />
             <span>{formatClock(elapsed)}</span>
-          </button>
+          </ToolButton>
 
           <div className="dock-anchor">
-            {visibleMenu === "more" && (
-              <DockMenu
-                label="更多演讲操作"
-                align="end"
-                triggerRef={moreTriggerRef}
-                onClose={() => setOpenMenu(null)}
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dock-menu-item"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    onToggleBlackout();
-                  }}
+            <DockMenu
+              label="更多演讲操作"
+              align="end"
+              open={visibleMenu === "more"}
+              onOpenChange={(open) => changeMenu("more", open)}
+              trigger={
+                <ToolButton
+                  className="review-tool-icon-btn"
+                  aria-label="更多演讲操作"
+                  hint={visibleMenu === "more" ? undefined : "更多"}
                 >
-                  <IconBlackout className="dock-menu-icon" />
-                  <span className="dock-menu-label">黑屏暂停</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dock-menu-item"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    onToggleFullscreen();
-                  }}
-                >
-                  {fullscreen ? (
-                    <IconMinimize className="dock-menu-icon" />
-                  ) : (
-                    <IconMaximize className="dock-menu-icon" />
-                  )}
-                  <span className="dock-menu-label">
-                    {fullscreen ? "退出全屏" : "全屏演示"}
-                  </span>
-                </button>
-              </DockMenu>
-            )}
-            <button
-              ref={moreTriggerRef}
-              type="button"
-              className="review-tool-icon-btn"
-              aria-label="更多演讲操作"
-              aria-haspopup="menu"
-              aria-expanded={visibleMenu === "more"}
-              data-hint={visibleMenu === "more" ? undefined : "更多"}
-              onClick={() => toggleMenu("more")}
+                  <IconMoreHorizontal className="size-4" />
+                </ToolButton>
+              }
             >
-              <IconMoreHorizontal className="size-4" />
-            </button>
+              <ActionItem className="dock-menu-item" onClick={onToggleBlackout}>
+                <IconBlackout className="dock-menu-icon" />
+                <span className="dock-menu-label">黑屏暂停</span>
+              </ActionItem>
+              <ActionItem
+                className="dock-menu-item"
+                onClick={onToggleFullscreen}
+              >
+                {fullscreen ? (
+                  <IconMinimize className="dock-menu-icon" />
+                ) : (
+                  <IconMaximize className="dock-menu-icon" />
+                )}
+                <span className="dock-menu-label">
+                  {fullscreen ? "退出全屏" : "全屏演示"}
+                </span>
+              </ActionItem>
+            </DockMenu>
           </div>
 
-          <button
-            type="button"
+          <ToolButton
             className="review-tool-icon-btn"
             aria-label="退出演讲模式"
-            data-hint="退出演讲"
+            hint="退出演讲"
             onClick={onExit}
           >
             <IconLogOut className="size-4" />
-          </button>
+          </ToolButton>
         </div>
-      </div>
+      </ToolBar>
     </>
   );
 }

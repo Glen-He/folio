@@ -1,5 +1,8 @@
 "use client";
 
+import { submitJson } from "@/shared/json-mutation";
+import { accountNetworkError } from "../account-client";
+
 import { platformTimeParts } from "@/shared/platform-time";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -120,19 +123,14 @@ export function AccountForm({
     setCancelingDeletion(true);
     setCancelDeletionError("");
     try {
-      const response = await fetch("/api/account/deletion/cancel", {
-        method: "POST",
-      });
-      if (!response.ok) {
-        const data = (await response.json().catch(() => null)) as
-          | { error?: string }
-          | null;
-        setCancelDeletionError(data?.error ?? "取消删除失败，请重试");
+      const result = await submitJson("/api/account/deletion/cancel", "POST");
+      if (!result.ok) {
+        setCancelDeletionError(result.error ?? "取消删除失败，请重试");
         return;
       }
       router.refresh();
     } catch {
-      setCancelDeletionError("网络异常，请重试");
+      setCancelDeletionError(accountNetworkError);
     } finally {
       setCancelingDeletion(false);
     }
@@ -142,18 +140,10 @@ export function AccountForm({
     if (signOutLoading) return;
     setSignOutLoading(true);
     setSignOutError("");
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const response = await fetch("/api/auth/end-session", {
-        method: "POST",
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        const data = (await response.json().catch(() => null)) as
-          | { error?: string }
-          | null;
-        setSignOutError(data?.error ?? "退出失败，请重试");
+      const result = await submitJson("/api/auth/end-session", "POST");
+      if (!result.ok) {
+        setSignOutError(result.error ?? "退出失败，请重试");
         return;
       }
       clearGuestClientState();
@@ -161,12 +151,11 @@ export function AccountForm({
       router.refresh();
     } catch (error) {
       setSignOutError(
-        error instanceof DOMException && error.name === "AbortError"
+        error instanceof DOMException && error.name === "TimeoutError"
           ? "退出超时，请重试"
-          : "网络异常，请重试",
+          : accountNetworkError,
       );
     } finally {
-      window.clearTimeout(timer);
       setSignOutLoading(false);
     }
   }

@@ -64,7 +64,7 @@ import {
   type ReviewQuery,
   type ReviewStatusFilter,
 } from "../review-selection";
-import { ActionMenu } from "@/shared/ui/action-menu";
+import { ActionMenu, ActionItem } from "@/shared/ui/action-menu";
 import { ReviewSettingsModal } from "./review-settings-modal";
 import { ReviewVerdictModal } from "./review-verdict-modal";
 
@@ -283,14 +283,10 @@ export function ReviewDetailPanel({
   const [deleteTarget, setDeleteTarget] = useState<ReviewItemView | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
 
-  const [actionsTrigger, setActionsTrigger] =
-    useState<HTMLButtonElement | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [copiedAction, setCopiedAction] = useState<CopyActionKey | null>(null);
   const [actionCopied, setActionCopied] = useState(false);
-  const [itemTrigger, setItemTrigger] = useState<{
-    id: string;
-    node: HTMLButtonElement;
-  } | null>(null);
+  const [menuItemId, setMenuItemId] = useState<string | null>(null);
   const [itemCopiedKey, setItemCopiedKey] = useState<string | null>(null);
   const [verdictOpen, setVerdictOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -432,7 +428,7 @@ export function ReviewDetailPanel({
         window.clearTimeout(actionCheckTimerRef.current);
       }
       copyCloseTimerRef.current = window.setTimeout(() => {
-        setActionsTrigger(null);
+        setActionsOpen(false);
         setCopiedAction(null);
         copyCloseTimerRef.current = null;
       }, 750);
@@ -455,7 +451,7 @@ export function ReviewDetailPanel({
       onlyOpen,
     });
     if (download) {
-      setActionsTrigger(null);
+      setActionsOpen(false);
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -490,7 +486,7 @@ export function ReviewDetailPanel({
         window.clearTimeout(itemCopyTimerRef.current);
       }
       itemCopyTimerRef.current = window.setTimeout(() => {
-        setItemTrigger(null);
+        setMenuItemId(null);
         setItemCopiedKey(null);
         itemCopyTimerRef.current = null;
       }, 750);
@@ -592,144 +588,123 @@ export function ReviewDetailPanel({
           {chapterMenu}
           {review && (
             <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  if (copyCloseTimerRef.current !== null) {
-                    window.clearTimeout(copyCloseTimerRef.current);
-                    copyCloseTimerRef.current = null;
+              <ActionMenu
+                open={actionsOpen}
+                onOpenChange={(next) => {
+                  if (next) {
+                    if (copyCloseTimerRef.current !== null)
+                      window.clearTimeout(copyCloseTimerRef.current);
+                    setCopiedAction(null);
                   }
-                  setCopiedAction(null);
-                  setActionsTrigger(actionsTrigger ? null : e.currentTarget);
+                  setActionsOpen(next);
                 }}
-                aria-label="更多审阅操作"
-                aria-expanded={!!actionsTrigger}
-                aria-haspopup="menu"
-                className="review-icon-btn"
-                data-active={!!actionsTrigger}
-                style={
-                  actionCopied ? { color: "var(--success-text)" } : undefined
-                }
-              >
-                {actionCopied ? (
-                  <IconCheck className="h-4 w-4" />
-                ) : (
-                  <IconMoreHorizontal className="size-4" />
-                )}
-              </button>
-              {actionsTrigger && (
-                <ActionMenu
-                  anchor={actionsTrigger}
-                  close={() => setActionsTrigger(null)}
-                >
+                trigger={
                   <button
                     type="button"
-                    role="menuitem"
+                    aria-label="更多审阅操作"
+                    className="review-icon-btn"
+                    data-active={actionsOpen}
+                    style={
+                      actionCopied
+                        ? { color: "var(--success-text)" }
+                        : undefined
+                    }
+                  >
+                    {actionCopied ? (
+                      <IconCheck className="h-4 w-4" />
+                    ) : (
+                      <IconMoreHorizontal className="size-4" />
+                    )}
+                  </button>
+                }
+              >
+                <ActionItem
+                  onClick={() => setSettingsOpen(true)}
+                  className="action-menu-item"
+                >
+                  <IconSliders />
+                  审阅设置
+                </ActionItem>
+                {review.locked && (
+                  <ActionItem
                     onClick={() => {
-                      setActionsTrigger(null);
-                      setSettingsOpen(true);
+                      onToggleShowMarks();
                     }}
                     className="action-menu-item"
                   >
-                    <IconSliders />
-                    审阅设置
-                  </button>
-                  {review.locked && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleShowMarks();
-                        setActionsTrigger(null);
-                      }}
+                    {showMarks ? <IconEyeOff /> : <IconEye />}
+                    {showMarks ? "隐藏页面标注" : "显示页面标注"}
+                  </ActionItem>
+                )}
+                {items.length > 0 && (
+                  <>
+                    <ActionItem
+                      disabled={
+                        !visibleItems.some((i) => i.resolution === "open")
+                      }
+                      closeOnClick={false}
+                      data-copied={copiedAction === "ai" || undefined}
+                      onClick={() =>
+                        void copyInMenu(
+                          "ai",
+                          formatReviewForAI(
+                            reportTitle,
+                            displayTitle,
+                            version,
+                            visibleItems,
+                          ),
+                        )
+                      }
                       className="action-menu-item"
                     >
-                      {showMarks ? <IconEyeOff /> : <IconEye />}
-                      {showMarks ? "隐藏页面标注" : "显示页面标注"}
-                    </button>
-                  )}
-                  {items.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={
-                          !visibleItems.some((i) => i.resolution === "open")
-                        }
-                        data-copied={copiedAction === "ai" || undefined}
-                        onClick={() =>
-                          void copyInMenu(
-                            "ai",
-                            formatReviewForAI(
-                              reportTitle,
-                              displayTitle,
-                              version,
-                              visibleItems,
-                            ),
-                          )
-                        }
-                        className="action-menu-item"
-                      >
-                        {copiedAction === "ai" ? <IconCheck /> : <IconCopy />}
-                        {copiedAction === "ai" ? "已复制" : "复制为 AI 提示"}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-copied={copiedAction === "open-md" || undefined}
-                        onClick={() => void handleExportMarkdown(true, false)}
-                        className="action-menu-item"
-                      >
-                        {copiedAction === "open-md" ? (
-                          <IconCheck />
-                        ) : (
-                          <IconCopy />
-                        )}
-                        {copiedAction === "open-md"
-                          ? "已复制"
-                          : "复制待处理清单"}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-copied={copiedAction === "all-md" || undefined}
-                        onClick={() => void handleExportMarkdown(false, false)}
-                        className="action-menu-item"
-                      >
-                        {copiedAction === "all-md" ? (
-                          <IconCheck />
-                        ) : (
-                          <IconCopy />
-                        )}
-                        {copiedAction === "all-md" ? "已复制" : "复制全部清单"}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-copied={copiedAction === "receipt" || undefined}
-                        onClick={() => void handleCopyReceipt()}
-                        className="action-menu-item"
-                      >
-                        {copiedAction === "receipt" ? (
-                          <IconCheck />
-                        ) : (
-                          <IconMessageSquare />
-                        )}
-                        {copiedAction === "receipt" ? "已复制" : "复制回复摘要"}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => void handleExportMarkdown(false, true)}
-                        className="action-menu-item"
-                      >
-                        <IconDownload />
-                        下载全部清单
-                      </button>
-                    </>
-                  )}
-                </ActionMenu>
-              )}
+                      {copiedAction === "ai" ? <IconCheck /> : <IconCopy />}
+                      {copiedAction === "ai" ? "已复制" : "复制为 AI 提示"}
+                    </ActionItem>
+                    <ActionItem
+                      closeOnClick={false}
+                      data-copied={copiedAction === "open-md" || undefined}
+                      onClick={() => void handleExportMarkdown(true, false)}
+                      className="action-menu-item"
+                    >
+                      {copiedAction === "open-md" ? (
+                        <IconCheck />
+                      ) : (
+                        <IconCopy />
+                      )}
+                      {copiedAction === "open-md" ? "已复制" : "复制待处理清单"}
+                    </ActionItem>
+                    <ActionItem
+                      closeOnClick={false}
+                      data-copied={copiedAction === "all-md" || undefined}
+                      onClick={() => void handleExportMarkdown(false, false)}
+                      className="action-menu-item"
+                    >
+                      {copiedAction === "all-md" ? <IconCheck /> : <IconCopy />}
+                      {copiedAction === "all-md" ? "已复制" : "复制全部清单"}
+                    </ActionItem>
+                    <ActionItem
+                      closeOnClick={false}
+                      data-copied={copiedAction === "receipt" || undefined}
+                      onClick={() => void handleCopyReceipt()}
+                      className="action-menu-item"
+                    >
+                      {copiedAction === "receipt" ? (
+                        <IconCheck />
+                      ) : (
+                        <IconMessageSquare />
+                      )}
+                      {copiedAction === "receipt" ? "已复制" : "复制回复摘要"}
+                    </ActionItem>
+                    <ActionItem
+                      onClick={() => void handleExportMarkdown(false, true)}
+                      className="action-menu-item"
+                    >
+                      <IconDownload />
+                      下载全部清单
+                    </ActionItem>
+                  </>
+                )}
+              </ActionMenu>
             </>
           )}
           <button
@@ -851,7 +826,7 @@ export function ReviewDetailPanel({
             {(draftAnchor.anchorType === "section" ||
               draftAnchor.anchorType === "document") && (
               <SelectMenu<string>
-                id="review-draft-scope"
+                ariaLabel="批注范围"
                 variant="panel"
                 value={
                   draftAnchor.anchorType === "document"
@@ -1058,6 +1033,7 @@ export function ReviewDetailPanel({
                   />
                   {chapterNames.length > 1 && (
                     <SelectMenu
+                      ariaLabel="按章节筛选批注"
                       variant="panel"
                       active={Boolean(query.section)}
                       value={query.section}
@@ -1099,7 +1075,10 @@ export function ReviewDetailPanel({
                         active={
                           query.unread ? "仅未读" : "只看未读 " + unread.size
                         }
-                        states={["只看未读 " + Math.max(unread.size, 9), "仅未读"]}
+                        states={[
+                          "只看未读 " + Math.max(unread.size, 9),
+                          "仅未读",
+                        ]}
                       />
                     </button>
                   )}
@@ -1152,7 +1131,7 @@ export function ReviewDetailPanel({
               const pinColor = REVIEW_DISPLAY_COLORS[reviewMarkColor(item)];
               const isEditing = editingItemId === item.id;
               const isReplying = replyingItemId === item.id;
-              const menuOpen = itemTrigger?.id === item.id;
+              const menuOpen = menuItemId === item.id;
               return (
                 <article
                   key={item.id}
@@ -1272,7 +1251,10 @@ export function ReviewDetailPanel({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <summary className="btn-action type-control-sm w-fit cursor-pointer">
-                        <IconChevronRight aria-hidden="true" className="size-3.5" />
+                        <IconChevronRight
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
                         局部截图 · v{item.preview.version}
                       </summary>
                       <button
@@ -1317,7 +1299,10 @@ export function ReviewDetailPanel({
                           ) {
                             e.preventDefault();
                             void saveEdit(item);
-                          } else if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                          } else if (
+                            e.key === "Escape" &&
+                            !e.nativeEvent.isComposing
+                          ) {
                             e.preventDefault();
                             setEditError("");
                             onCancelEditItem();
@@ -1376,7 +1361,9 @@ export function ReviewDetailPanel({
                         <button
                           type="button"
                           aria-expanded={isReplying}
-                          aria-controls={isReplying ? "review-reply-input" : undefined}
+                          aria-controls={
+                            isReplying ? "review-reply-input" : undefined
+                          }
                           disabled={replySaving}
                           onClick={() => {
                             if (isReplying && !replyBody.trim()) {
@@ -1400,164 +1387,140 @@ export function ReviewDetailPanel({
                         </button>
                       )}
                       <div className="relative">
-                        <button
-                          type="button"
-                          aria-label={`批注 #${item.pinNumber} 更多操作`}
-                          aria-expanded={menuOpen}
-                          aria-haspopup="menu"
-                          onClick={(e) => {
-                            setItemCopiedKey(null);
-                            setItemTrigger(
-                              menuOpen
-                                ? null
-                                : {
-                                    id: item.id,
-                                    node: e.currentTarget,
-                                  },
-                            );
+                        <ActionMenu
+                          open={menuOpen}
+                          onOpenChange={(next) => {
+                            if (next) {
+                              if (itemCopyTimerRef.current !== null)
+                                window.clearTimeout(itemCopyTimerRef.current);
+                              setItemCopiedKey(null);
+                            }
+                            setMenuItemId(next ? item.id : null);
                           }}
-                          className="review-icon-btn review-icon-sm"
-                        >
-                          <IconMoreHorizontal className="h-4 w-4" />
-                        </button>
-                        {menuOpen && (
-                          <ActionMenu
-                            anchor={itemTrigger.node}
-                            close={() => setItemTrigger(null)}
-                          >
+                          trigger={
                             <button
                               type="button"
-                              role="menuitem"
-                              className="action-menu-item"
-                              onClick={() => {
-                                setItemTrigger(null);
-                                setHistoryId(item.id);
-                              }}
+                              aria-label={`批注 #${item.pinNumber} 更多操作`}
+                              className="review-icon-btn review-icon-sm"
                             >
-                              <IconClock />
-                              变更记录
+                              <IconMoreHorizontal className="h-4 w-4" />
                             </button>
-                            {review && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                data-copied={
-                                  itemCopiedKey === `link:${item.id}` ||
-                                  undefined
-                                }
-                                onClick={() =>
-                                  void copyInItemMenu(
-                                    `link:${item.id}`,
-                                    readingLink(location.href, {
-                                      review: review.code,
-                                      annotation: item.id,
-                                    }),
-                                  )
-                                }
-                                className="action-menu-item"
-                              >
-                                {itemCopiedKey === `link:${item.id}` ? (
-                                  <IconCheck />
-                                ) : (
-                                  <IconLink />
-                                )}
-                                {itemCopiedKey === `link:${item.id}`
-                                  ? "已复制"
-                                  : "复制批注链接"}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              role="menuitem"
+                          }
+                        >
+                          <ActionItem
+                            className="action-menu-item"
+                            onClick={() => {
+                              setHistoryId(item.id);
+                            }}
+                          >
+                            <IconClock />
+                            变更记录
+                          </ActionItem>
+                          {review && (
+                            <ActionItem
+                              closeOnClick={false}
                               data-copied={
-                                itemCopiedKey === `md:${item.id}` || undefined
+                                itemCopiedKey === `link:${item.id}` || undefined
                               }
                               onClick={() =>
                                 void copyInItemMenu(
-                                  `md:${item.id}`,
-                                  formatSingleItemMarkdown({
-                                    reportTitle,
-                                    reviewTitle: displayTitle,
-                                    item,
+                                  `link:${item.id}`,
+                                  readingLink(location.href, {
+                                    review: review.code,
+                                    annotation: item.id,
                                   }),
                                 )
                               }
                               className="action-menu-item"
                             >
-                              {itemCopiedKey === `md:${item.id}` ? (
+                              {itemCopiedKey === `link:${item.id}` ? (
                                 <IconCheck />
                               ) : (
-                                <IconCopy />
+                                <IconLink />
                               )}
-                              {itemCopiedKey === `md:${item.id}`
+                              {itemCopiedKey === `link:${item.id}`
                                 ? "已复制"
-                                : "复制修订内容"}
-                            </button>
-                            {(canEdit || isOwner) && !isResolved && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="action-menu-item"
+                                : "复制批注链接"}
+                            </ActionItem>
+                          )}
+                          <ActionItem
+                            closeOnClick={false}
+                            data-copied={
+                              itemCopiedKey === `md:${item.id}` || undefined
+                            }
+                            onClick={() =>
+                              void copyInItemMenu(
+                                `md:${item.id}`,
+                                formatSingleItemMarkdown({
+                                  reportTitle,
+                                  reviewTitle: displayTitle,
+                                  item,
+                                }),
+                              )
+                            }
+                            className="action-menu-item"
+                          >
+                            {itemCopiedKey === `md:${item.id}` ? (
+                              <IconCheck />
+                            ) : (
+                              <IconCopy />
+                            )}
+                            {itemCopiedKey === `md:${item.id}`
+                              ? "已复制"
+                              : "复制修订内容"}
+                          </ActionItem>
+                          {(canEdit || isOwner) && !isResolved && (
+                            <ActionItem
+                              className="action-menu-item"
+                              onClick={() => {
+                                void toggleResolution(item, true);
+                              }}
+                            >
+                              <IconClose />
+                              暂不调整
+                            </ActionItem>
+                          )}
+                          {canEdit && (
+                            <>
+                              {!bare &&
+                                !isOrphaned &&
+                                item.anchorType !== "document" && (
+                                  <ActionItem
+                                    className="action-menu-item"
+                                    onClick={() => {
+                                      onStartReanchor(item);
+                                    }}
+                                  >
+                                    <IconPin />
+                                    重新标定
+                                  </ActionItem>
+                                )}
+                              <ActionItem
                                 onClick={() => {
-                                  setItemTrigger(null);
-                                  void toggleResolution(item, true);
+                                  onStartEditItem(item);
                                 }}
+                                className="action-menu-item"
                               >
-                                <IconClose />
-                                暂不调整
-                              </button>
-                            )}
-                            {canEdit && (
-                              <>
-                                {!bare &&
-                                  !isOrphaned &&
-                                  item.anchorType !== "document" && (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      className="action-menu-item"
-                                      onClick={() => {
-                                        setItemTrigger(null);
-                                        onStartReanchor(item);
-                                      }}
-                                    >
-                                      <IconPin />
-                                      重新标定
-                                    </button>
-                                  )}
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setItemTrigger(null);
-                                    onStartEditItem(item);
-                                  }}
-                                  className="action-menu-item"
-                                >
-                                  <IconEdit />
-                                  编辑批注
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setItemTrigger(null);
-                                    if (item.replies.length > 0) {
-                                      setDeleteTarget(item);
-                                    } else {
-                                      onScheduleDeleteItem(codeOf(), item);
-                                    }
-                                  }}
-                                  className="action-menu-item"
-                                  data-tone="danger"
-                                >
-                                  <IconTrash />
-                                  删除批注
-                                </button>
-                              </>
-                            )}
-                          </ActionMenu>
-                        )}
+                                <IconEdit />
+                                编辑批注
+                              </ActionItem>
+                              <ActionItem
+                                onClick={() => {
+                                  if (item.replies.length > 0) {
+                                    setDeleteTarget(item);
+                                  } else {
+                                    onScheduleDeleteItem(codeOf(), item);
+                                  }
+                                }}
+                                className="action-menu-item"
+                                data-tone="danger"
+                              >
+                                <IconTrash />
+                                删除批注
+                              </ActionItem>
+                            </>
+                          )}
+                        </ActionMenu>
                       </div>
                     </div>
                   </div>
@@ -1792,6 +1755,7 @@ export function ReviewDetailPanel({
 
       {/* 含回复批注的删除确认弹窗 */}
       <Modal
+        alert
         open={deleteTarget !== null}
         onClose={() => {
           if (!deletingItem) setDeleteTarget(null);

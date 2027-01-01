@@ -1,35 +1,26 @@
 "use client";
 
-import { bindScrollBoundary } from "@/shared/ui/scroll-boundary";
+import { Dialog } from "@base-ui/react/dialog";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import {
+  useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
-  type CSSProperties,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
-import { IconClose } from "@/shared/ui/icons";
+import { bindScrollBoundary } from "../scroll-boundary";
+import { IconClose } from "../icons";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * 安全操作 Modal：
- * - 桌面 520px / 手机自适应（同一套 DOM）
- * - focus trap：Tab 循环在弹窗内，关闭后焦点返回触发按钮
- * - Esc / 遮罩点击 / × 均走 requestClose：请求中（busy）忽略；
- *   存在未保存内容（dirty）时先确认“放弃本次修改？”
- */
+/** 由弹窗管理焦点、模态隔离和关闭事件。业务只决定请求期间和有草稿时能否关闭。 */
 export function Modal({
   open,
   onClose,
   title,
   busy = false,
   dirty = false,
+  alert = false,
   wide = false,
   lockHeight = false,
   bodyClassName = "",
@@ -42,6 +33,8 @@ export function Modal({
   busy?: boolean;
   /** 存在关闭后会丢失的填写内容时传 true，关闭前先确认 */
   dirty?: boolean;
+  /** 需要明确回应的操作确认，避免点到背景后误关。 */
+  alert?: boolean;
   /** 宽内容（如 PDF 阅读器）使用的大号布局 */
   wide?: boolean;
   /** 多步骤向导锁定外壳高度，避免步骤切换时弹框上下跳动；普通动态内容弹窗默认随内容自适应 */
@@ -51,8 +44,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  const titleId = useId();
+  const Root = alert ? AlertDialog.Root : Dialog.Root;
   const [confirming, setConfirming] = useState(false);
   const resume = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -63,21 +55,27 @@ export function Modal({
     top: number;
     height: number;
   } | null>(null);
-  const mounted = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
+  const attachPopup = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      rootRef.current = node;
+      if (lockHeight) node.style.height = `${node.offsetHeight}px`;
+      const body = node.querySelector<HTMLElement>(".security-modal-body")!;
+      const heading = node.querySelector<HTMLElement>(".security-modal-title")!;
+      const release = bindScrollBoundary(node, (target) =>
+        target instanceof Node &&
+        heading.contains(target) &&
+        heading.scrollHeight > heading.clientHeight
+          ? heading
+          : body,
+      );
+      return () => {
+        rootRef.current = null;
+        release();
+      };
+    },
+    [lockHeight],
   );
-
-  const stateRef = useRef({ busy, dirty, confirming, onClose });
-  useEffect(() => {
-    stateRef.current = { busy, dirty, confirming, onClose };
-  }, [busy, dirty, confirming, onClose]);
-
-  function closeNow() {
-    setConfirming(false);
-    stateRef.current.onClose();
-  }
 
   // 同步 visualViewport（键盘弹出 / 地址栏收起都会改变可见区）。
   // 桌面上 top=0、height=视口高，与 inset-0 等价，无副作用。
@@ -116,38 +114,24 @@ export function Modal({
     }
   }, [open, visibleRect]);
 
-  // 仅多步骤向导 Modal（显式 lockHeight）在打开后锁定外壳高度，避免步骤切换跳动；
-  // 普通动态内容弹窗（如新建令牌/生成邀请码）随内容自适应，避免高度变高时底部按钮被裁切。
-  useLayoutEffect(() => {
-    if (!mounted || !open || !lockHeight) return;
-    const root = rootRef.current;
-    if (!root) return;
-    root.style.height = `${root.offsetHeight}px`;
-    return () => {
-      root.style.height = "";
-    };
-  }, [mounted, open, lockHeight]);
+  function closeNow() {
+    setConfirming(false);
+    onClose();
+  }
 
-  // 用户发起的关闭：busy 忽略；dirty 先确认
   function requestClose() {
-    const s = stateRef.current;
-    if (s.busy) return;
-    if (s.confirming) {
-      setConfirming(false);
-      return;
-    }
-    if (s.dirty) {
-      confirmDiscard();
-      return;
-    }
-    closeNow();
+    if (busy) return;
+    if (confirming) setConfirming(false);
+    else if (dirty) confirmDiscard();
+    else closeNow();
   }
 
   function confirmDiscard() {
     const active = document.activeElement;
-    returnTo.current = active instanceof HTMLElement && rootRef.current?.contains(active)
-      ? active
-      : rootRef.current;
+    returnTo.current =
+      active instanceof HTMLElement && rootRef.current?.contains(active)
+        ? active
+        : rootRef.current;
     setConfirming(true);
   }
 
@@ -160,159 +144,84 @@ export function Modal({
     else if (returnTo.current) {
       const target = returnTo.current;
       returnTo.current = null;
-      (target.isConnected ? target : rootRef.current)?.focus({ preventScroll: true });
+      (target.isConnected ? target : rootRef.current)?.focus({
+        preventScroll: true,
+      });
     }
   }, [open, confirming]);
 
-  // 焦点管理：trap + Esc + 关闭后恢复焦点
-  useEffect(() => {
-    if (!mounted || !open) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const focusables = () =>
-      Array.from(
-        rootRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
-      ).filter((node) => node.tabIndex >= 0 && !node.matches(":disabled") &&
-        !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true }));
-
-    // 初始焦点落在非交互的弹窗容器：读屏与 Tab 焦点不会留在
-    // 被遮住的背景页面，同时不会让关闭按钮或输入框在打开时默认高亮。
-    const root = rootRef.current;
-    const previousModal = Array.from(
-      document.querySelectorAll<HTMLElement>(".security-modal:not([inert])"),
-    ).find((node) => node !== root);
-    if (previousModal) previousModal.inert = true;
-    const body = root?.querySelector<HTMLElement>(".security-modal-body");
-    const heading = root?.querySelector<HTMLElement>(".security-modal-title");
-    const backdrop = backdropRef.current;
-    const releaseBackdrop = backdrop ? bindScrollBoundary(backdrop) : undefined;
-    const release = root && body ? bindScrollBoundary(root, (target) =>
-      heading && target instanceof Node && heading.contains(target) && heading.scrollHeight > heading.clientHeight
-        ? heading : body,
-    ) : undefined;
-    root?.focus({ preventScroll: true });
-
-    function onKey(e: KeyboardEvent) {
-      // 门户菜单与内层确认优先处理按键。一个 Esc 只能关闭一层。
-      if (e.isComposing || e.defaultPrevented || root?.inert) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
+  return (
+    <Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return;
+        if (busy || dirty || confirming) details.cancel();
         requestClose();
-        return;
-      }
-      if (e.key === "Tab") {
-        const list = focusables();
-        const root = rootRef.current;
-        if (list.length === 0) {
-          e.preventDefault();
-          root?.focus();
-          return;
-        }
-        const first = list[0];
-        const last = list[list.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        const inside = !!active && root?.contains(active);
-        if (active === root || !inside) {
-          e.preventDefault();
-          (e.shiftKey ? last : first).focus();
-        } else if (e.shiftKey && active === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    }
-
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      release?.();
-      releaseBackdrop?.();
-      document.body.style.overflow = prevOverflow;
-      if (previousModal) previousModal.inert = false;
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, [mounted, open]);
-
-  // Portal 到 body：弹窗常被嵌在带 transform 的卡片（hover 位移）内，
-  // transform 祖先会把 fixed 定位基准劫持为该卡片，导致遮罩/弹窗错位。
-  // 渲染到 body 下可脱离任何 transform/层叠上下文祖先。
-  // SSR 安全：open 初始恒为 false（null），客户端交互后才挂载 portal。
-  if (!mounted || !open) return null;
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={title != null ? titleId : undefined}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center"
-      style={
-        visibleRect
-          ? ({ top: `${visibleRect.top}px`, height: `${visibleRect.height}px` } as CSSProperties)
-          : undefined
-      }
+      }}
     >
-      <div
-        ref={backdropRef}
-        className="security-modal-overlay animate-fade-in absolute inset-0"
-        onClick={requestClose}
-      />
-      <div
-        ref={rootRef}
-        role="document"
-        tabIndex={-1}
-        className={`security-modal ${wide ? "security-modal-wide" : ""} animate-fade-up relative z-10 outline-none`}
+      <Dialog.Portal
+        className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center"
+        style={
+          visibleRect
+            ? { top: visibleRect.top, height: visibleRect.height }
+            : undefined
+        }
       >
-        <header className="security-modal-header">
-          <h2 id={titleId} className="security-modal-title">{title}</h2>
-          <button
-            type="button"
-            onClick={requestClose}
-            disabled={busy}
-            aria-label="关闭"
-            className="btn-panel-nav"
-          >
-            <IconClose className="size-4" />
-          </button>
-        </header>
-        <div className={`security-modal-body ${bodyClassName}`}>
-          <div hidden={confirming} className={confirming ? undefined : "contents"}>
-            {children}
-          </div>
-          {confirming && (
-            <div className="animate-step">
-              <p className="type-subtitle text-[var(--text-primary)]">
-                放弃本次修改？
-              </p>
-              <p className="mt-1.5 type-body text-[var(--text-secondary)]">
-                当前填写的内容不会保存。
-              </p>
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  ref={resume}
-                  onClick={() => setConfirming(false)}
-                  className="btn-secondary"
-                >
-                  继续修改
-                </button>
-                <button
-                  type="button"
-                  onClick={closeNow}
-                  className="btn-danger-soft"
-                >
-                  放弃
-                </button>
-              </div>
+        <Dialog.Backdrop className="security-modal-overlay animate-fade-in absolute inset-0" />
+        <Dialog.Popup
+          ref={attachPopup}
+          initialFocus={rootRef}
+          className={`security-modal ${wide ? "security-modal-wide" : ""} animate-fade-up relative z-10 outline-none`}
+        >
+          <header className="security-modal-header">
+            <Dialog.Title className="security-modal-title">
+              {title}
+            </Dialog.Title>
+            <Dialog.Close
+              disabled={busy}
+              aria-label="关闭"
+              className="btn-panel-nav"
+            >
+              <IconClose className="size-4" />
+            </Dialog.Close>
+          </header>
+          <div className={`security-modal-body ${bodyClassName}`}>
+            <div
+              hidden={confirming}
+              className={confirming ? undefined : "contents"}
+            >
+              {children}
             </div>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body,
+            {confirming && (
+              <div className="animate-step">
+                <p className="type-subtitle text-[var(--text-primary)]">
+                  放弃本次修改？
+                </p>
+                <p className="mt-1.5 type-body text-[var(--text-secondary)]">
+                  当前填写的内容不会保存。
+                </p>
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    ref={resume}
+                    onClick={() => setConfirming(false)}
+                    className="btn-secondary"
+                  >
+                    继续修改
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeNow}
+                    className="btn-danger-soft"
+                  >
+                    放弃
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Root>
   );
 }

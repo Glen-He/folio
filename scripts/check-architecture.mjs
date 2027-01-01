@@ -16,7 +16,7 @@ const FEATURE_DEPENDENCIES = new Map([
   ["session", ["auth", "guest"]],
   ["administration", ["auth", "session"]],
   ["sharing", ["auth", "reports", "session"]],
-  ["report-management", ["auth", "reports", "sharing"]],
+  ["report-management", ["reports", "sharing"]],
   ["reviews", ["identity", "reports", "session", "sharing"]],
   ["maintenance", ["account", "guest", "reports"]],
 ]);
@@ -60,6 +60,9 @@ for (const file of files) {
     if (!FEATURE_DEPENDENCIES.has(sourceFeature)) violations.push(`unregistered feature: ${sourceFeature}`);
   }
   for (const specifier of extractModuleSpecifiers(file, ROOT)) {
+    if (/^@(?:base-ui|daypicker)\/react(?:\/|$)/.test(specifier) && !relativeFile.startsWith("src/shared/ui/")) {
+      violations.push(`${relativeFile}: UI primitives must be composed in shared/ui (${specifier})`);
+    }
     const moduleName = specifier.replace(/^node:/, "");
     if (route && (
       /^(?:child_process|sqlite|pg|nodemailer)(?:\/|$)/.test(moduleName) ||

@@ -29,13 +29,14 @@ export function AdminConsole({
     try {
       const response = await fetch("/api/admin/registration-settings", {
         method: "PATCH",
+        signal: AbortSignal.timeout(30_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(next),
       });
       const data = (await response.json().catch(() => null)) as
         | (RegistrationPolicy & { error?: string })
         | null;
-      if (!response.ok || !data) {
+      if (!response.ok || typeof data?.enabled !== "boolean" || typeof data.inviteRequired !== "boolean") {
         setError(data?.error ?? "注册策略保存失败，请重试");
         return;
       }

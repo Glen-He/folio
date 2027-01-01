@@ -5,7 +5,7 @@ import {
   IconChevronRight,
   IconClose,
 } from "@/shared/ui/icons";
-import { useAnchoredPopover } from "@/shared/ui/use-anchored-popover";
+import { SearchPopup } from "@/shared/ui/popover";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 import type { ReviewParentCommand } from "@/features/reports/viewer/report-review-protocol";
 
@@ -35,19 +35,6 @@ export function ReadingFind({
   const count = !results ? "" : results.current ? results.current + " / " + results.total
     : results.total ? results.total + " 项" : "未找到";
   const showList = expanded && !!results?.total;
-  useAnchoredPopover(bar, panel, showList, { align, gap: 8 });
-  useEffect(() => {
-    if (!showList) return;
-    function outside(event: Event) {
-      if (event.target instanceof Node && !bar.current?.contains(event.target)) expand(false);
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-    };
-  }, [showList]);
   const action = useRef(send);
   useEffect(() => {
     action.current = send;
@@ -122,7 +109,14 @@ export function ReadingFind({
         {count}
       </button>
       {showList && results && (
-        <div ref={panel} className="find-matches" style={{ visibility: "hidden" }}>
+        <SearchPopup
+          anchor={bar}
+          align={align}
+          panelRef={panel}
+          label="正文命中"
+          className="find-matches"
+          dismiss={() => expand(false)}
+        >
           {results.rows.map((row, i) => (
             <button
               type="button"
@@ -165,7 +159,7 @@ export function ReadingFind({
               </button>
             </div>
           )}
-        </div>
+        </SearchPopup>
       )}
       <button
         type="button"

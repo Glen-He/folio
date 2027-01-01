@@ -7,13 +7,9 @@ import {
   type ReportMatch,
 } from "@/features/reports/data/report-query";
 import { tagSurfaceColor, tagTextColor } from "@/features/reports/tag-colors";
-import { uploadErrorCopy } from "@/features/reports/upload/upload-errors";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
-import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import {
   IconClose,
   IconEdit,
@@ -31,7 +27,7 @@ import {
   SortableReportList,
   type SortableReportCardOptions,
 } from "@/features/report-management/board/report-sortable-list";
-import { OtpCodeInput } from "@/features/auth/otp-code-input";
+import { DeleteReportDialog } from "@/features/reports/upload/delete-report-dialog";
 import type { ReportCardView as Report } from "@/features/reports/data/report-cards";
 
 // 搜索工具栏：居中；即时过滤（Spotlight 式，输入停顿 300ms 自动生效），
@@ -67,7 +63,7 @@ export function Toolbar({
         e.ctrlKey ||
         e.altKey ||
         e.isComposing ||
-        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[role="dialog"],[role="alertdialog"]') ||
         (e.target instanceof Element &&
           e.target.closest("input,textarea,[contenteditable]"))
       )
@@ -78,20 +74,11 @@ export function Toolbar({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const searchRef = useRef(onSearch);
-  useEffect(() => {
-    searchRef.current = onSearch;
-  }, [onSearch]);
-
   // 输入停顿后再检索正文，回车立即提交。
   useEffect(() => {
-    const t = setTimeout(() => searchRef.current(draft.trim()), 300);
+    const t = setTimeout(() => onSearch(draft.trim()), 300);
     return () => clearTimeout(t);
-  }, [draft]);
-
-  function submit() {
-    searchRef.current(draft.trim());
-  }
+  }, [draft, onSearch]);
 
   return (
     <div className="flex justify-center">
@@ -123,7 +110,7 @@ export function Toolbar({
               }
               if (e.key === "Enter") {
                 setFocused(false);
-                submit();
+                onSearch(draft.trim());
               }
             }}
             {...NO_AUTOFILL_INPUT_PROPS}
@@ -202,120 +189,26 @@ function ShareIcon({ r }: { r: Report }) {
   );
 }
 
-// 删除确认弹窗：输入弹窗内展示的随机 6 位数字才可执行（高破坏性操作的强确认）
 function DeleteIcon({ r }: { r: Report }) {
   const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
-  const [typed, setTyped] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState("");
-  const router = useRouter();
-  // 输入与本次随机码完全一致才放开删除按钮
-  const confirmed = typed === code && code !== "";
-
-  // 打开弹窗时生成新的 6 位随机码并清空上次输入
-  function showModal() {
-    setCode(String(Math.floor(100000 + Math.random() * 900000)));
-    setTyped("");
-    setError("");
-    setOpen(true);
-  }
-
-  async function remove() {
-    if (deleting || !confirmed) return;
-    setDeleting(true);
-    setError("");
-    try {
-      const res = await fetch(`/api/reports/${r.slug}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setError(data?.error ?? uploadErrorCopy("DELETE_FAILED"));
-        return;
-      }
-      setOpen(false);
-      router.refresh();
-    } catch {
-      setError("网络异常，请重试");
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   return (
     <>
       <button
         type="button"
         draggable={false}
-        onClick={showModal}
+        onClick={() => setOpen(true)}
         aria-label={`删除 ${r.title}`}
         className="absolute right-24 bottom-4 z-[var(--z-card-action)] flex h-8 w-8 translate-y-1 items-center justify-center rounded-full text-[var(--icon-muted)] opacity-0 transition-all hover:bg-[var(--danger-soft)] hover:text-[var(--danger-text)] focus-visible:translate-y-0 focus-visible:opacity-100 group-hover/report-card:translate-y-0 group-hover/report-card:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100 max-sm:translate-y-0 max-sm:opacity-100"
       >
         <IconTrash className="h-[15px] w-[15px]" />
       </button>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="删除汇报"
-        busy={deleting}
-      >
-        <p className="type-body text-[var(--text-body)]">
+      {open && (
+        <DeleteReportDialog slug={r.slug} onClose={() => setOpen(false)}>
           即将删除
-          <span className="font-medium text-[var(--text-primary)]">
-            「{r.title}」
-          </span>
+          <span className="font-medium text-[var(--text-primary)]">「{r.title}」</span>
           及其全部文件、面板入口与分享链接，此操作不可恢复。
-        </p>
-        <p className="mt-4 type-caption text-[var(--text-secondary)]">
-          请输入验证码{" "}
-          <span className="inline-flex items-center font-medium tabular-nums text-[var(--text-primary)]">
-            {code}
-            <CopyIconButton
-              text={code}
-              label="复制验证码"
-              copiedLabel="验证码已复制"
-              onCopyError={() => setError("复制失败，请稍后重试")}
-            />
-          </span>{" "}
-          确认删除：
-        </p>
-        <OtpCodeInput
-          value={typed}
-          onValueChange={(value) => {
-            setTyped(value);
-            setError("");
-          }}
-          placeholder="输入上方 6 位验证码"
-          autoComplete="off"
-          aria-label="删除汇报验证码"
-          aria-invalid={Boolean(error)}
-          className={`input input-row mt-2 tabular-nums tracking-[0.2em] placeholder:tracking-normal ${error ? "input-error" : ""}`}
-        />
-        {/* 错误行固定占位，避免出现时布局跳动 */}
-        <p role="alert" className="mt-2 field-message">
-          {error}
-        </p>
-        <div className="modal-actions">
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            disabled={deleting}
-            className="btn-secondary"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={remove}
-            disabled={!confirmed || deleting}
-            className="btn-danger"
-          >
-            <StableButtonLabel
-              active={deleting ? "删除中…" : "删除"}
-              states={["删除", "删除中…"]}
-            />
-          </button>
-        </div>
-      </Modal>
+        </DeleteReportDialog>
+      )}
     </>
   );
 }
@@ -455,19 +348,18 @@ export function ReportList({
   q,
   bodyMatches,
   onTag,
+  onReorder,
 }: {
   reports: Report[];
   filtered: boolean;
   q: string;
   bodyMatches?: Record<string, ReportMatch[]>;
   onTag: (tag: string) => void;
+  onReorder: (items: Report[]) => void;
 }): ReactNode {
-  const identity = reports
-    .map((report, index) => `${index}:${report.slug}:${report.date}`)
-    .join("\0");
   return (
     <SortableReportList
-      key={identity}
+      onReorder={onReorder}
       reports={reports}
       filtered={filtered}
       loading={!!q && !bodyMatches}

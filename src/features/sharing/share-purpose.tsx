@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { submitJson } from "@/shared/json-mutation";
+import { useState, useRef, useLayoutEffect } from "react";
 import { IconCheck, IconClose, IconRefresh } from "@/shared/ui/icons";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
 
@@ -32,13 +33,8 @@ export function useShareNotes() {
       const note = draft.trim();
       update(id, { saving: true, error: false });
       try {
-        const response = await fetch("/api/shares/" + id, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ note }),
-          signal: AbortSignal.timeout(20_000),
-        });
-        if (!response.ok) {
+        const result = await submitJson("/api/shares/" + id, "PATCH", { note });
+        if (!result.ok) {
           update(id, { saving: false, error: true });
           return;
         }
@@ -71,15 +67,24 @@ export function SharePurpose({ editor, inDialog = false }: {
 }) {
   const { draft, value, busy, error, edit, save } = editor;
   const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const focusOnOpen = useRef(false);
-  useEffect(() => {
+  const editing = draft !== undefined;
+  const wasEditing = useRef(editing);
+  useLayoutEffect(() => {
     if (focusOnOpen.current) input.current?.select();
     focusOnOpen.current = false;
-  }, [draft]);
+    // 保存回执到来前可能已切换到搜索或其他行，只接回因控件卸载而丢失的焦点。
+    if (wasEditing.current && !editing && document.activeElement === document.body) {
+      trigger.current?.focus({ preventScroll: true });
+    }
+    wasEditing.current = editing;
+  }, [editing]);
   return (
     <span className="flex min-h-[var(--control-height-row)] min-w-0 max-w-full items-center gap-2 type-caption">
-      {draft === undefined ? (
+      {!editing ? (
         <button
+          ref={trigger}
           type="button"
           className="h-[var(--control-height-row)] truncate rounded-[var(--radius-inline)] px-2 text-[var(--text-secondary)] hover:bg-[var(--control-hover)] focus-visible:bg-[var(--control-hover)]"
           aria-label="编辑链接备注"

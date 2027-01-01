@@ -12,7 +12,8 @@ import { recordOtpSent } from "./otp-rate-limit";
 import { isGuestEmail } from "./guest/guest-identity";
 import { authDb } from "@/infrastructure/database/client";
 import { serverEnv } from "@/infrastructure/environment/server";
-import { OTP_CODE_LENGTH, OTP_TTL_SECONDS } from "./otp-code";
+import { OTP_CODE_LENGTH } from "@/shared/otp-code";
+import { OTP_TTL_SECONDS } from "@/features/auth/otp-policy";
 
 export const auth = betterAuth({
   appName: APP_NAME,

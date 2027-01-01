@@ -41,12 +41,13 @@ export function BoardAddReports({
     try {
       const res = await fetch("/api/share-boards/" + board.id + "/items", {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ slugs: selected }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "添加失败");
+      if (!res.ok || !Array.isArray(data?.items)) {
+        setError(data?.error || "添加失败");
         return;
       }
       onAdded(data.items);

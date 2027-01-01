@@ -1,12 +1,15 @@
 "use client";
 
 import { useShareClock } from "./use-share-clock";
-import { MAX_BOARD_TITLE_LENGTH, MAX_SHARES_PER_REPORT } from "./share-settings";
+import {
+  MAX_BOARD_TITLE_LENGTH,
+  MAX_SHARES_PER_REPORT,
+} from "./share-settings";
 import { toast } from "sonner";
 import { ShareLinkMenu } from "./share-link-menu";
 import { ShareListViewport } from "./share-list-viewport";
 import { availability, expiryLabel } from "./share-expiry";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -19,26 +22,38 @@ import { SHARE_EXPIRY_OPTIONS } from "@/features/sharing/share-expiry";
 import type { ShareExpiryDays } from "@/features/sharing/share-expiry";
 import { shareClipboardText } from "@/features/sharing/share-copy";
 
-// 分享链接视图模型
 import { SharePurpose, useShareNotes } from "./share-purpose";
-interface ShareView {
-  note?: string;
-  id: string;
-  token: string;
-  passcode: string | null;
-  expiresAt: string | null;
-  disabled: boolean;
-}
+import { submitJson } from "@/shared/json-mutation";
+import {
+  createShareBoard, rotateShareToken, isShare, isBoard, type ShareView, type BoardView,
+} from "./share-client";
 
-interface BoardView {
-  expiresAt: string | null;
-  id: string;
-  token: string;
-  title: string;
-  hasPassword: boolean;
-  passcode: string | null;
-  disabled: boolean;
-  included: boolean;
+function useShareList<T>(slug: string, kind: "shares" | "boards", valid: (row: unknown) => row is T) {
+  const [rows, setRows] = useState<T[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const owner = new AbortController();
+    const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(30_000)]);
+    void fetch("/api/reports/" + slug + "/" + kind, { signal })
+      .then(async (res) => {
+        const data: unknown = (await res.json())?.[kind];
+        signal.throwIfAborted();
+        if (!res.ok || !Array.isArray(data) || !data.every(valid))
+          throw new Error("Share list unavailable");
+        setRows(data);
+        setState("ready");
+      })
+      .catch(() => {
+        if (!owner.signal.aborted) setState("failed");
+      });
+    return () => owner.abort();
+  }, [slug, kind, valid, attempt]);
+  function retry() {
+    setState("loading");
+    setAttempt((current) => current + 1);
+  }
+  return { rows, setRows, loading: state === "loading", failed: state === "failed", retry };
 }
 
 function statusOf(s: ShareView, now: number): { label: string; cls: string } {
@@ -93,18 +108,22 @@ function ShareDialog({
   const [tab, setTab] = useState<"boards" | "links">(
     position ? "links" : "boards",
   );
-  const [shares, setShares] = useState<ShareView[]>([]);
+  const {
+    rows: shares, setRows: setShares, loading, failed: linksFailed, retry: retryLinks,
+  } = useShareList(slug, "shares", isShare);
   const notes = useShareNotes();
-  const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [passwordProtected, setPasswordProtected] = useState(false);
   const [days, setDays] = useState<ShareExpiryDays>(0);
   const [rotatingId, setRotatingId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [boards, setBoards] = useState<BoardView[]>([]);
-  const now = useShareClock([...shares, ...boards].map((entry) => entry.expiresAt));
-  const [boardsLoading, setBoardsLoading] = useState(true);
+  const {
+    rows: boards, setRows: setBoards, loading: boardsLoading, failed: boardsFailed, retry: retryBoards,
+  } = useShareList(slug, "boards", isBoard);
+  const now = useShareClock(
+    [...shares, ...boards].map((entry) => entry.expiresAt),
+  );
   const [boardName, setBoardName] = useState("");
   const [boardPasswordProtected, setBoardPasswordProtected] = useState(false);
   const [boardError, setBoardError] = useState("");
@@ -115,57 +134,13 @@ function ShareDialog({
   // 达到上限：按钮禁用，提示行显示中性说明（非红色错误）
   const limitReached = shares.length >= MAX_SHARES_PER_REPORT;
 
-  const [linksFailed, setLinksFailed] = useState(false);
-  const [boardsFailed, setBoardsFailed] = useState(false);
-  const load = useCallback(
-    (kind: "boards" | "shares", signal?: AbortSignal) => {
-      const board = kind === "boards";
-      return fetch("/api/reports/" + slug + "/" + kind, { signal })
-        .then(async (res) => {
-          const data = await res.json();
-          if (!res.ok || !Array.isArray(data?.[kind]))
-            throw new Error("Share list unavailable");
-          if (signal?.aborted) return;
-          if (board) setBoards(data.boards);
-          else setShares(data.shares);
-        })
-        .catch(() => {
-          if (signal?.aborted) return;
-          if (board) setBoardsFailed(true);
-          else setLinksFailed(true);
-        })
-        .finally(() => {
-          if (signal?.aborted) return;
-          if (board) setBoardsLoading(false);
-          else setLoading(false);
-        });
-    },
-    [slug],
-  );
-  useEffect(() => {
-    const controller = new AbortController();
-    void load("shares", controller.signal);
-    void load("boards", controller.signal);
-    return () => controller.abort();
-  }, [load]);
-  function reload(kind: "boards" | "shares") {
-    if (kind === "shares") {
-      setLoading(true);
-      setLinksFailed(false);
-    } else {
-      setBoardsLoading(true);
-      setBoardsFailed(false);
-    }
-    return load(kind);
-  }
-  const refresh = () => reload("shares");
-  function retry(kind: "boards" | "shares") {
+  function retry(reload: () => void) {
     return (
       <ShareListPlaceholder>
         加载失败
         <button
           className="ml-2 btn-action type-control-sm"
-          onClick={() => void reload(kind)}
+          onClick={reload}
         >
           重试
         </button>
@@ -177,29 +152,19 @@ function ShareDialog({
     setCreating(true);
     setError("");
     try {
-      const res = await fetch(`/api/reports/${slug}/shares`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          passwordProtected,
-          expiresInDays: days,
-        }),
+      const result = await submitJson("/api/reports/" + slug + "/shares", "POST", {
+        passwordProtected,
+        expiresInDays: days,
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.error ?? "创建失败，请重试");
+      const share = result.data.share;
+      if (!result.ok || !isShare(share)) {
+        setError(result.error ?? "创建失败，请重试");
         return;
       }
       setPasswordProtected(false);
       setDays(0);
-      // 乐观更新：直接把新链接前插（置顶），不走 refresh ——
-      // refresh 会把列表闪成“加载中”再变回来，正是弹窗内跳动的根源
-      if (data?.share) {
-        setShares((prev) => [data.share as ShareView, ...prev]);
-        if (listRef.current) listRef.current.scrollTop = 0;
-      } else {
-        await refresh();
-      }
+      setShares((prev) => [share, ...prev]);
+      if (listRef.current) listRef.current.scrollTop = 0;
     } catch {
       setError("网络异常，请重试");
     } finally {
@@ -212,18 +177,15 @@ function ShareDialog({
     setRotatingId(id);
     setError("");
     try {
-      const response = await fetch(`/api/shares/${id}/rotate-token`, {
-        method: "POST",
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.token) {
-        setError(data?.error ?? "更换失败，请重试");
+      const { token, error } = await rotateShareToken("shares", id);
+      if (token === undefined) {
+        setError(error);
         return;
       }
       toast.success("链接已更换");
       setShares((current) =>
         current.map((share) =>
-          share.id === id ? { ...share, token: data.token } : share,
+          share.id === id ? { ...share, token } : share,
         ),
       );
     } catch {
@@ -238,14 +200,9 @@ function ShareDialog({
     setRevokingId(id);
     setError("");
     try {
-      const res = await fetch(`/api/shares/${id}`, { method: "DELETE" });
-      // 同样乐观更新：本地直接移除，不闪“加载中”
-      if (res.ok) setShares((prev) => prev.filter((s) => s.id !== id));
-      else {
-        const data = await res.json().catch(() => null);
-        setError(data?.error ?? "撤销失败，请重试");
-        await refresh();
-      }
+      const result = await submitJson("/api/shares/" + id, "DELETE");
+      if (result.ok) setShares((prev) => prev.filter((s) => s.id !== id));
+      else setError(result.error ?? "撤销失败，请重试");
     } catch {
       setError("网络异常，请重试");
     } finally {
@@ -253,30 +210,26 @@ function ShareDialog({
     }
   }
 
-  const canCreateBoard = !boardsFailed && !boardsLoading && !!boardName.trim() && !creatingBoard;
+  const canCreateBoard =
+    !boardsFailed && !boardsLoading && !!boardName.trim() && !creatingBoard;
   async function createBoard() {
     if (!canCreateBoard) return;
     const name = boardName.trim();
     setCreatingBoard(true);
     setBoardError("");
     try {
-      const response = await fetch("/api/share-boards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: name,
-          passwordProtected: boardPasswordProtected,
-          reportSlug: slug,
-        }),
+      const result = await createShareBoard({
+        title: name,
+        passwordProtected: boardPasswordProtected,
+        reportSlug: slug,
       });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setBoardError(data?.error ?? "创建失败，请重试");
+      if (!result.board) {
+        setBoardError(result.error);
         return;
       }
       setBoardName("");
       setBoardPasswordProtected(false);
-      setBoards((current) => [{ ...data.board, included: true }, ...current]);
+      setBoards((current) => [{ ...result.board, included: true }, ...current]);
     } catch {
       setBoardError("网络异常，请重试");
     } finally {
@@ -289,35 +242,304 @@ function ShareDialog({
     setChangingBoardId(board.id);
     setBoardError("");
     const next = !board.included;
-    setBoards((current) =>
-      current.map((item) =>
-        item.id === board.id ? { ...item, included: next } : item,
-      ),
-    );
     try {
-      const response = await fetch(`/api/reports/${slug}/boards/${board.id}`, {
-        method: next ? "PUT" : "DELETE",
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        setBoards((current) =>
-          current.map((item) =>
-            item.id === board.id ? { ...item, included: board.included } : item,
-          ),
-        );
-        setBoardError(data?.error ?? "更新失败，请重试");
-      }
-    } catch {
-      setBoards((current) =>
-        current.map((item) =>
-          item.id === board.id ? { ...item, included: board.included } : item,
-        ),
+      const result = await submitJson(
+        "/api/reports/" + slug + "/boards/" + board.id, next ? "PUT" : "DELETE",
       );
+      if (!result.ok) {
+        setBoardError(result.error ?? "更新失败，请重试");
+        return;
+      }
+      setBoards((current) =>
+        current.map((item) => item.id === board.id ? { ...item, included: next } : item),
+      );
+    } catch {
       setBoardError("网络异常，请重试");
     } finally {
       setChangingBoardId(null);
     }
   }
+
+  const links = (
+    <div className="flex h-[366px] flex-col gap-5 max-sm:h-[444px]">
+      {/* 创建区 */}
+      <div className="shrink-0 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="share-link-expiry"
+              className="mb-1 block type-label text-[var(--text-secondary)]"
+            >
+              有效期
+            </label>
+            <SelectMenu
+              id="share-link-expiry"
+              value={days}
+              onChange={setDays}
+              disabled={loading || linksFailed || creating || limitReached}
+              options={SHARE_EXPIRY_OPTIONS}
+            />
+          </div>
+          <SharePasscodeControl
+            enabled={passwordProtected}
+            onChange={(enabled) => {
+              setPasswordProtected(enabled);
+              setError("");
+            }}
+            disabled={loading || linksFailed || creating || limitReached}
+            labelClassName="mb-1 block type-label text-[var(--text-secondary)]"
+          />
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p
+            role="alert"
+            className={`min-w-0 type-caption ${error ? "text-[var(--danger-text)]" : "text-[var(--text-secondary)]"}`}
+          >
+            {error ||
+              (limitReached
+                ? `已达 ${MAX_SHARES_PER_REPORT} 条上限，请先撤销旧链接`
+                : "")}
+          </p>
+          <button
+            type="button"
+            onClick={create}
+            disabled={loading || linksFailed || creating || limitReached}
+            className="btn-primary"
+          >
+            <StableButtonLabel
+              active={creating ? "创建中…" : "生成链接"}
+              states={["生成链接", "创建中…"]}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* 列表占用固定面板的剩余空间；内容增加时仅列表内部滚动，
+      不改变弹窗尺寸。隐藏原生滚动条，滚轮、触控板和触摸滑动仍可用。 */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <p className="mb-2 type-label text-[var(--text-primary)]">
+          已有链接 {shares.length > 0 && `（${shares.length}）`}
+        </p>
+        <ShareListViewport listRef={listRef} className="min-h-0 flex-1">
+          {linksFailed ? (
+            retry(retryLinks)
+          ) : loading ? (
+            <ShareListPlaceholder>加载中…</ShareListPlaceholder>
+          ) : shares.length === 0 ? (
+            <ShareListPlaceholder>暂无链接</ShareListPlaceholder>
+          ) : (
+            <ul className="space-y-2 pb-5">
+              {shares.map((s) => {
+                const st = statusOf(s, now);
+                const active = st.label === "生效中";
+                return (
+                  <li
+                    key={s.id}
+                    className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                  >
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 type-badge ${st.cls}`}
+                    >
+                      {st.label}
+                    </span>
+                    <SharePurpose inDialog editor={notes.editorFor(s)} />
+                    {s.expiresAt && (
+                      <time
+                        dateTime={s.expiresAt}
+                        className="type-caption tabular-nums text-[var(--text-secondary)]"
+                      >
+                        {expiryLabel(s.expiresAt, false, now)}
+                      </time>
+                    )}
+                    <span className="ml-auto flex items-center gap-2">
+                      <CopyPillButton
+                        text={() =>
+                          shareClipboardText(
+                            `${location.origin}/share/${s.token}${position ? "?at=" + encodeURIComponent(position) : ""}`,
+                            s.passcode,
+                          )
+                        }
+                        label="复制链接"
+                        disabled={
+                          !active || rotatingId === s.id || revokingId === s.id
+                        }
+                        onCopyError={() => setError("复制失败，请重试")}
+                        className="btn-pill-sm"
+                      />
+                      <ShareLinkMenu
+                        busy={!!rotatingId || !!revokingId}
+                        previewHref={
+                          active
+                            ? `/share/${s.token}?preview=1${position ? `&at=${encodeURIComponent(position)}` : ""}`
+                            : undefined
+                        }
+                        onRotate={active ? () => void rotate(s.id) : undefined}
+                        onRevoke={() => void revoke(s.id)}
+                      />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </ShareListViewport>
+      </div>
+    </div>
+  );
+
+  const boardsPanel = (
+    <div className="flex h-[366px] flex-col gap-5 max-sm:h-[444px]">
+      <div className="shrink-0 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="new-share-board-name"
+              className="mb-1 block type-label text-[var(--text-secondary)]"
+            >
+              面板名称
+            </label>
+            <input
+              id="new-share-board-name"
+              type="text"
+              {...NO_AUTOFILL_INPUT_PROPS}
+              value={boardName}
+              readOnly={creatingBoard}
+              onChange={(event) => {
+                setBoardName(event.target.value);
+                setBoardError("");
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.nativeEvent.isComposing &&
+                  !event.repeat
+                )
+                  void createBoard();
+              }}
+              maxLength={MAX_BOARD_TITLE_LENGTH}
+              placeholder="课题组周会"
+              aria-invalid={Boolean(boardError)}
+              className={`input input-row ${boardError ? "input-error" : ""}`}
+            />
+          </div>
+          <SharePasscodeControl
+            enabled={boardPasswordProtected}
+            onChange={(enabled) => {
+              setBoardPasswordProtected(enabled);
+              setBoardError("");
+            }}
+            disabled={creatingBoard}
+            labelClassName="mb-1 block type-label text-[var(--text-secondary)]"
+          />
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p role="alert" className="field-message min-w-0">
+            {boardError}
+          </p>
+          <button
+            type="button"
+            onClick={createBoard}
+            disabled={!canCreateBoard}
+            className="btn-primary"
+          >
+            <StableButtonLabel
+              active={creatingBoard ? "创建中…" : "新建并加入"}
+              states={["新建并加入", "创建中…"]}
+            />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <p className="mb-2 type-label text-[var(--text-primary)]">
+          已有面板 {boards.length > 0 && `（${boards.length}）`}
+        </p>
+        <ShareListViewport className="min-h-0 flex-1">
+          {boardsFailed ? (
+            retry(retryBoards)
+          ) : boardsLoading ? (
+            <ShareListPlaceholder>加载中…</ShareListPlaceholder>
+          ) : boards.length === 0 ? (
+            <ShareListPlaceholder>暂无面板</ShareListPlaceholder>
+          ) : (
+            <ul className="space-y-2 pb-5">
+              {boards.map((board) => {
+                const status = availability(board, now);
+                const boardStatus =
+                  status !== "生效中"
+                    ? {
+                        label: status,
+                        cls: "bg-[var(--control-bg)] text-[var(--text-secondary)]",
+                      }
+                    : board.included
+                      ? {
+                          label: "已加入",
+                          cls: "bg-[var(--success-soft)] text-[var(--success-text)]",
+                        }
+                      : {
+                          label: "未加入",
+                          cls: "bg-[var(--control-bg)] text-[var(--text-secondary)]",
+                        };
+                return (
+                  <li
+                    key={board.id}
+                    className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+                  >
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 type-badge ${boardStatus.cls}`}
+                    >
+                      {boardStatus.label}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate type-label text-[var(--text-primary)]">
+                        {board.title}
+                      </span>
+                    </span>
+                    <span className="ml-auto flex items-center gap-2">
+                      <CopyPillButton
+                        text={() =>
+                          shareClipboardText(
+                            `${location.origin}/board/${board.token}`,
+                            board.passcode,
+                          )
+                        }
+                        label="复制链接"
+                        disabled={status !== "生效中"}
+                        onCopyError={() => setBoardError("复制失败，请重试")}
+                        className="btn-pill-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => toggleBoard(board)}
+                        disabled={
+                          (!board.included && status !== "生效中") ||
+                          changingBoardId === board.id
+                        }
+                        className={
+                          board.included ? "btn-pill-sm-danger" : "btn-pill-sm"
+                        }
+                      >
+                        <StableButtonLabel
+                          active={
+                            changingBoardId === board.id
+                              ? "更新中…"
+                              : board.included
+                                ? "移出面板"
+                                : "加入面板"
+                          }
+                          states={["移出面板", "加入面板", "更新中…"]}
+                        />
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </ShareListViewport>
+      </div>
+    </div>
+  );
 
   return (
     <Modal
@@ -341,329 +563,22 @@ function ShareDialog({
       bodyClassName="security-modal-body-flush"
       title={position ? "分享当前位置" : `分享 · ${title}`}
     >
-      {!position && (
+      {position ? (
+        links
+      ) : (
         <SegmentedControl
-          role="tablist"
           ariaLabel="分享方式"
           value={tab}
           onChange={setTab}
           className="mb-5"
           indicatorTestId="share-tab-indicator"
           options={[
-            {
-              value: "boards",
-              label: "分享面板",
-              id: "share-tab-boards",
-              controls: "share-panel-boards",
-              disabled: notes.busy,
-            },
-            {
-              value: "links",
-              label: "分享链接",
-              id: "share-tab-links",
-              controls: "share-panel-links",
-            },
+            { value: "boards", label: "分享面板", disabled: notes.busy },
+            { value: "links", label: "分享链接" },
           ]}
+          tabs={{ panels: { boards: boardsPanel, links } }}
         />
       )}
-
-      {/* 两个面板共用固定内容高度；列表直抵弹窗底缘，内部保留底缓冲，消除裁切线下方空白死区。 */}
-      <div className="h-[366px] max-sm:h-[444px]">
-        {tab === "boards" ? (
-          <div
-            id="share-panel-boards"
-            role="tabpanel"
-            aria-labelledby="share-tab-boards"
-            className="flex h-full flex-col gap-5"
-          >
-            <div className="shrink-0 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="new-share-board-name"
-                    className="mb-1 block type-label text-[var(--text-secondary)]"
-                  >
-                    面板名称
-                  </label>
-                  <input
-                    id="new-share-board-name"
-                    type="text"
-                    {...NO_AUTOFILL_INPUT_PROPS}
-                    value={boardName}
-                    readOnly={creatingBoard}
-                    onChange={(event) => {
-                      setBoardName(event.target.value);
-                      setBoardError("");
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.nativeEvent.isComposing && !event.repeat)
-                        void createBoard();
-                    }}
-                    maxLength={MAX_BOARD_TITLE_LENGTH}
-                    placeholder="课题组周会"
-                    aria-invalid={Boolean(boardError)}
-                    className={`input input-row ${boardError ? "input-error" : ""}`}
-                  />
-                </div>
-                <SharePasscodeControl
-                  enabled={boardPasswordProtected}
-                  onChange={(enabled) => {
-                    setBoardPasswordProtected(enabled);
-                    setBoardError("");
-                  }}
-                  disabled={creatingBoard}
-                  labelClassName="mb-1 block type-label text-[var(--text-secondary)]"
-                />
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p role="alert" className="field-message min-w-0">
-                  {boardError}
-                </p>
-                <button
-                  type="button"
-                  onClick={createBoard}
-                  disabled={!canCreateBoard}
-                  className="btn-primary"
-                >
-                  <StableButtonLabel
-                    active={creatingBoard ? "创建中…" : "新建并加入"}
-                    states={["新建并加入", "创建中…"]}
-                  />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex min-h-0 flex-1 flex-col">
-              <p className="mb-2 type-label text-[var(--text-primary)]">
-                已有面板 {boards.length > 0 && `（${boards.length}）`}
-              </p>
-              <ShareListViewport className="min-h-0 flex-1">
-                {boardsFailed ? (
-                  retry("boards")
-                ) : boardsLoading ? (
-                  <ShareListPlaceholder>加载中…</ShareListPlaceholder>
-                ) : boards.length === 0 ? (
-                  <ShareListPlaceholder>暂无面板</ShareListPlaceholder>
-                ) : (
-                  <ul className="space-y-2 pb-5">
-                    {boards.map((board) => {
-                      const status = availability(board, now);
-                      const boardStatus =
-                        status !== "生效中"
-                          ? {
-                              label: status,
-                              cls: "bg-[var(--control-bg)] text-[var(--text-secondary)]",
-                            }
-                          : board.included
-                            ? {
-                                label: "已加入",
-                                cls: "bg-[var(--success-soft)] text-[var(--success-text)]",
-                              }
-                            : {
-                                label: "未加入",
-                                cls: "bg-[var(--control-bg)] text-[var(--text-secondary)]",
-                              };
-                      return (
-                        <li
-                          key={board.id}
-                          className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
-                        >
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 type-badge ${boardStatus.cls}`}
-                          >
-                            {boardStatus.label}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate type-label text-[var(--text-primary)]">
-                              {board.title}
-                            </span>
-                          </span>
-                          <span className="ml-auto flex items-center gap-2">
-                            <CopyPillButton
-                              text={() =>
-                                shareClipboardText(
-                                  `${location.origin}/board/${board.token}`,
-                                  board.passcode,
-                                )
-                              }
-                              label="复制链接"
-                              disabled={status !== "生效中"}
-                              onCopyError={() =>
-                                setBoardError("复制失败，请重试")
-                              }
-                              className="btn-pill-sm"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => toggleBoard(board)}
-                              disabled={
-                                (!board.included && status !== "生效中") ||
-                                changingBoardId === board.id
-                              }
-                              className={
-                                board.included
-                                  ? "btn-pill-sm-danger"
-                                  : "btn-pill-sm"
-                              }
-                            >
-                              <StableButtonLabel
-                                active={
-                                  changingBoardId === board.id
-                                    ? "更新中…"
-                                    : board.included
-                                      ? "移出面板"
-                                      : "加入面板"
-                                }
-                                states={["移出面板", "加入面板", "更新中…"]}
-                              />
-                            </button>
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </ShareListViewport>
-            </div>
-          </div>
-        ) : (
-          <div
-            id="share-panel-links"
-            role={position ? undefined : "tabpanel"}
-            aria-labelledby={position ? undefined : "share-tab-links"}
-            className="flex h-full flex-col gap-5"
-          >
-            {/* 创建区 */}
-            <div className="shrink-0 rounded-[var(--radius-control)] bg-[var(--surface-sunken)] p-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="share-link-expiry"
-                    className="mb-1 block type-label text-[var(--text-secondary)]"
-                  >
-                    有效期
-                  </label>
-                  <SelectMenu
-                    id="share-link-expiry"
-                    value={days}
-                    onChange={setDays}
-                    disabled={
-                      loading || linksFailed || creating || limitReached
-                    }
-                    options={SHARE_EXPIRY_OPTIONS}
-                  />
-                </div>
-                <SharePasscodeControl
-                  enabled={passwordProtected}
-                  onChange={(enabled) => {
-                    setPasswordProtected(enabled);
-                    setError("");
-                  }}
-                  disabled={loading || linksFailed || creating || limitReached}
-                  labelClassName="mb-1 block type-label text-[var(--text-secondary)]"
-                />
-              </div>
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p
-                  role="alert"
-                  className={`min-w-0 type-caption ${error ? "text-[var(--danger-text)]" : "text-[var(--text-secondary)]"}`}
-                >
-                  {error ||
-                    (limitReached
-                      ? `已达 ${MAX_SHARES_PER_REPORT} 条上限，请先撤销旧链接`
-                      : "")}
-                </p>
-                <button
-                  type="button"
-                  onClick={create}
-                  disabled={loading || linksFailed || creating || limitReached}
-                  className="btn-primary"
-                >
-                  <StableButtonLabel
-                    active={creating ? "创建中…" : "生成链接"}
-                    states={["生成链接", "创建中…"]}
-                  />
-                </button>
-              </div>
-            </div>
-
-            {/* 列表占用固定面板的剩余空间；内容增加时仅列表内部滚动，
-            不改变弹窗尺寸。隐藏原生滚动条，滚轮、触控板和触摸滑动仍可用。 */}
-            <div className="flex min-h-0 flex-1 flex-col">
-              <p className="mb-2 type-label text-[var(--text-primary)]">
-                已有链接 {shares.length > 0 && `（${shares.length}）`}
-              </p>
-              <ShareListViewport listRef={listRef} className="min-h-0 flex-1">
-                {linksFailed ? (
-                  retry("shares")
-                ) : loading ? (
-                  <ShareListPlaceholder>加载中…</ShareListPlaceholder>
-                ) : shares.length === 0 ? (
-                  <ShareListPlaceholder>暂无链接</ShareListPlaceholder>
-                ) : (
-                  <ul className="space-y-2 pb-5">
-                    {shares.map((s) => {
-                      const st = statusOf(s, now);
-                      const active = st.label === "生效中";
-                      return (
-                        <li
-                          key={s.id}
-                          className="flex min-h-[50px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
-                        >
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 type-badge ${st.cls}`}
-                          >
-                            {st.label}
-                          </span>
-                          <SharePurpose inDialog editor={notes.editorFor(s)} />
-                          {s.expiresAt && (
-                            <time
-                              dateTime={s.expiresAt}
-                              className="type-caption tabular-nums text-[var(--text-secondary)]"
-                            >
-                              {expiryLabel(s.expiresAt, false, now)}
-                            </time>
-                          )}
-                          <span className="ml-auto flex items-center gap-2">
-                            <CopyPillButton
-                              text={() =>
-                                shareClipboardText(
-                                  `${location.origin}/share/${s.token}${position ? "?at=" + encodeURIComponent(position) : ""}`,
-                                  s.passcode,
-                                )
-                              }
-                              label="复制链接"
-                              disabled={
-                                !active ||
-                                rotatingId === s.id ||
-                                revokingId === s.id
-                              }
-                              onCopyError={() => setError("复制失败，请重试")}
-                              className="btn-pill-sm"
-                            />
-                            <ShareLinkMenu
-                              busy={!!rotatingId || !!revokingId}
-                              previewHref={
-                                active
-                                  ? `/share/${s.token}?preview=1${position ? `&at=${encodeURIComponent(position)}` : ""}`
-                                  : undefined
-                              }
-                              onRotate={
-                                active ? () => void rotate(s.id) : undefined
-                              }
-                              onRevoke={() => void revoke(s.id)}
-                            />
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </ShareListViewport>
-            </div>
-          </div>
-        )}
-      </div>
     </Modal>
   );
 }

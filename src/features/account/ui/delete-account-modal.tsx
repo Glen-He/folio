@@ -1,5 +1,8 @@
 "use client";
 
+import { submitJson } from "@/shared/json-mutation";
+import { accountNetworkError, verifyAccount } from "../account-client";
+
 import { DELETION_COOLING_DAYS } from "@/features/account/deletion-policy";
 import { useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -7,7 +10,7 @@ import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { showGuestOtpFromResponse } from "@/features/auth/guest/guest-otp-store";
 import { applyOtpRetry, useOtpCooldown } from "@/features/auth/use-otp-cooldown";
 import { OtpSendField } from "@/features/auth/otp-send-field";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 
 // 删除账号确认弹窗：单行 验证码输入 + 获取验证码；邮箱验证 + 15 天冷却期
 export function DeleteAccountModal({
@@ -45,12 +48,9 @@ function DeleteAccountDialog({
     setOtpSending(true);
     setError("");
     try {
-      const res = await fetch("/api/account/deletion/send-otp", {
-        method: "POST",
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.error ?? "验证码发送失败，请稍后重试");
+      const { data, ok, error } = await verifyAccount("deletion/send-otp");
+      if (!ok) {
+        setError(error ?? "验证码发送失败，请稍后重试");
         applyOtpRetry(data, setDailyLimit, setCooldown);
         return;
       }
@@ -60,37 +60,32 @@ function DeleteAccountDialog({
       showGuestOtpFromResponse(data);
       otpRef.current?.focus({ preventScroll: true });
     } catch {
-      setError("网络异常，请重试");
+      setError(accountNetworkError);
     } finally {
       setOtpSending(false);
     }
   }
 
   async function confirm() {
-    if (loading || !isOtpCode(otp)) return;
+    if (loading || otpSending || !isOtpCode(otp)) return;
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/account/deletion/schedule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: otp }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(data?.error ?? "操作失败，请稍后重试");
+      const result = await submitJson("/api/account/deletion/schedule", "POST", { code: otp });
+      if (!result.ok) {
+        setError(result.error ?? "操作失败，请稍后重试");
         return;
       }
       onScheduled();
     } catch {
-      setError("网络异常，请重试");
+      setError(accountNetworkError);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <Modal open onClose={onClose} title="删除账号？" busy={loading}>
+    <Modal open onClose={onClose} title="删除账号？" busy={loading || otpSending}>
       <p className="type-body text-[var(--text-secondary)]">
         提交后账号进入 {DELETION_COOLING_DAYS} 天冷却期，期间仍可正常登录或取消申请；期满后账号、全部汇报及相关数据将永久删除，无法恢复。请先完成邮箱验证。
       </p>
@@ -119,13 +114,13 @@ function DeleteAccountDialog({
       </p>
 
       <div className="modal-actions">
-        <button type="button" onClick={onClose} disabled={loading} className="btn-secondary">
+        <button type="button" onClick={onClose} disabled={loading || otpSending} className="btn-secondary">
           取消
         </button>
         <button
           type="button"
           onClick={() => void confirm()}
-          disabled={loading || !isOtpCode(otp)}
+          disabled={loading || otpSending || !isOtpCode(otp)}
           className="btn-danger"
         >
           <StableButtonLabel

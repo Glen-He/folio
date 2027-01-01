@@ -1,9 +1,10 @@
 "use client";
 
+import { Choice, ChoiceGroup } from "@/shared/ui/choice-group";
 import { uploadFileKind } from "./upload-file";
 import { MAX_ZIP_BYTES } from "../storage/storage-limits";
 import { FilePreview } from "./file-preview";
-import { useAnchoredPopover } from "@/shared/ui/use-anchored-popover";
+import { ControlPopover } from "@/shared/ui/popover";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
@@ -232,37 +233,6 @@ export function ProjectForm({
     return () => window.removeEventListener("beforeunload", protect);
   }, [serialized, ready, dirty, key, file, missingFile, original]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const colorPanelRef = useRef<HTMLDivElement>(null);
-  const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
-  useAnchoredPopover(colorTriggerRef, colorPanelRef, colorOpen, { align: "end" });
-
-  useEffect(() => {
-    if (!colorOpen) return;
-    const panel = colorPanelRef.current;
-    const trigger = colorTriggerRef.current;
-    if (!panel || !trigger) return;
-    function outside(event: Event) {
-      const target = event.target as Node;
-      if (!panel?.contains(target) && !trigger?.contains(target))
-        setColorOpen(false);
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.isComposing || event.defaultPrevented) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setColorOpen(false);
-        colorTriggerRef.current?.focus({ preventScroll: true });
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("focusin", outside, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside, true);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [colorOpen]);
 
   function acceptFile(f: File | null | undefined) {
     if (loading || !f) return;
@@ -468,50 +438,46 @@ export function ProjectForm({
                     aria-describedby="np-tag-error"
                     className={`project-input ${errors.tag ? "project-input-error" : ""}`}
                   />
-                  <button
-                    ref={colorTriggerRef}
-                    type="button"
-                    aria-label="选择标签颜色"
-                    aria-expanded={colorOpen}
-                    aria-haspopup="dialog"
-                    onClick={(event) => {
-                      event.currentTarget.focus({ preventScroll: true });
-                      setColorOpen((o) => !o);
-                    }}
-                    style={{ backgroundColor: tagSwatchColor(tagColor) }}
-                    className="absolute right-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_var(--border-hover)] transition-shadow duration-150 hover:ring-2 hover:ring-[var(--border)]"
-                  />
-                  {colorOpen && (
-                    <div
-                      ref={colorPanelRef}
-                      role="dialog"
-                      aria-label="标签色板"
-                      style={{ visibility: "hidden" }}
-                      className="absolute z-[var(--z-dropdown)] flex w-max flex-wrap overflow-y-auto overscroll-none gap-[var(--option-gap)] rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]"
+                  <ControlPopover
+                    open={colorOpen}
+                    onOpenChange={setColorOpen}
+                    align="end"
+                    label="标签色板"
+                    trigger={
+                      <button
+                        type="button"
+                        aria-label="选择标签颜色"
+                        style={{ backgroundColor: tagSwatchColor(tagColor) }}
+                        className="absolute right-2.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_var(--border-hover)] transition-shadow duration-150 hover:ring-2 hover:ring-[var(--border)]"
+                      />
+                    }
+                    className="w-max overflow-y-auto overscroll-none rounded-[var(--radius-panel)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-popover)]"
+                  >
+                    <ChoiceGroup
+                      aria-label="标签颜色"
+                      className="flex flex-wrap gap-[var(--option-gap)]"
+                      value={tagColor}
+                      onChange={(color) => {
+                        setTagColor(color);
+                        setColorOpen(false);
+                      }}
+                      onReselect={() => setColorOpen(false)}
                     >
                       {TAG_PALETTE.map((c) => (
-                        <button
+                        <Choice
                           key={c.bg}
-                          type="button"
+                          value={c.bg}
                           aria-label={`标签颜色：${c.name}`}
-                          aria-pressed={tagColor === c.bg}
-                          onClick={() => {
-                            setTagColor(c.bg);
-                            setColorOpen(false);
-                            colorTriggerRef.current?.focus({
-                              preventScroll: true,
-                            });
-                          }}
                           style={{ backgroundColor: c.swatch }}
                           className="flex size-[var(--option-height-compact)] cursor-pointer items-center justify-center rounded-[var(--radius-inline)] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] transition-transform duration-150 hover:scale-105"
                         >
                           {tagColor === c.bg && (
                             <IconCheck className="h-3.5 w-3.5 text-[var(--text-on-fill)]" />
                           )}
-                        </button>
+                        </Choice>
                       ))}
-                    </div>
-                  )}
+                    </ChoiceGroup>
+                  </ControlPopover>
                 </div>
                 {/* 与左侧名称错误槽同结构同高：超长等错误落在此处，同时保证关键词框与日期框对齐 */}
                 <p className="project-error" id="np-tag-error">
@@ -589,24 +555,17 @@ export function ProjectForm({
                 ref={fileInputRef}
                 type="file"
                 accept=".zip,.html,.htm,.xhtml,application/zip,text/html"
-                className="sr-only"
+                hidden
                 onChange={(e) => acceptFile(e.target.files?.[0])}
               />
 
               {!file ? (
                 requireFile ? (
-                  <div
-                    role="button"
+                  <button
+                    type="button"
                     data-file-error={!!errors.file}
                     aria-describedby="np-file-error"
-                    tabIndex={0}
                     onClick={openPicker}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        openPicker();
-                      }
-                    }}
                     onDragOver={(e) => {
                       e.preventDefault();
                       setDrag(true);
@@ -626,7 +585,7 @@ export function ProjectForm({
                     <span className="upload-hint">
                       ZIP 根目录需包含 report.html
                     </span>
-                  </div>
+                  </button>
                 ) : (
                   <div className="file-state">
                     <div className="file-state-row">
@@ -789,6 +748,7 @@ export function ProjectForm({
           </div>
         </form>
         <Modal
+          alert
           open={discard}
           title="放弃未保存的修改？"
           onClose={() => setDiscard(false)}

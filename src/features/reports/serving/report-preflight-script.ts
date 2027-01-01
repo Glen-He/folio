@@ -30,12 +30,17 @@ export const reportPreflightScript = String.raw`
           // 独立解码延迟图，避免滚动、展开条目或改写图片的加载策略。
           var probe=new Image();
           probe.src=img.currentSrc||img.src;
-          try{await probe.decode()}catch{issue("image",img)}
+          const cancel=function(){probe.removeAttribute("src")};
+          controller.signal.addEventListener("abort",cancel,{once:true});
+          try{await probe.decode()}
+          catch{if(!controller.signal.aborted)issue("image",img)}
+          finally{controller.signal.removeEventListener("abort",cancel)}
         };
       });
       function include(raw,node){
         if(!raw||raw.startsWith("#"))return;
-        var url=new URL(raw,document.baseURI);
+        var url=URL.parse(raw,document.baseURI);
+        if(!url){issue("resource",node);return}
         if(url.origin===root.origin&&url.pathname.startsWith(root.pathname)){assets.add(url.href);if(node)origins.set(url.href,node)}
       }
       document.querySelectorAll('script[src],link[rel="stylesheet"][href],a[download][href],template[data-source-pdf]').forEach(function(el){
@@ -52,7 +57,10 @@ export const reportPreflightScript = String.raw`
         });
       });
       document.querySelectorAll('a[href^="#"]').forEach(function(a){
-        if(!isOwnNode(a)&&a.hash&&!document.getElementById(decodeURIComponent(a.hash.slice(1)))&&!document.getElementsByName(a.hash.slice(1)).length)issue("link",a);
+        if(isOwnNode(a)||!a.hash)return;
+        var id=a.hash.slice(1);
+        try{id=decodeURIComponent(id)}catch{}
+        if(!document.getElementById(id)&&!document.getElementsByName(id).length)issue("link",a);
       });
       document.querySelectorAll("button[data-source-key]").forEach(function(b){
         var t=document.getElementById(b.dataset.sourceKey);
@@ -77,7 +85,7 @@ export const reportPreflightScript = String.raw`
         })),
         new Promise(function(resolve){controller.signal.addEventListener("abort",function(){issues.add("timeout");resolve()},{once:true})})
       ]);
-    }catch{issues.add("timeout")}
+    }catch{controller.abort();issues.add("timeout")}
     finally{
       clearTimeout(deadline);
       preflightRunning=false;

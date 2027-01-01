@@ -1,4 +1,4 @@
-import { OTP_TTL_SECONDS } from "../otp-code";
+import { OTP_TTL_SECONDS } from "../otp-policy";
 import {
   internalAuthProof,
   verifyInternalAuthProof,

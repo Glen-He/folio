@@ -3,7 +3,7 @@ import { getApiSession } from "@/features/session/api-session";
 import { createChangeToken, getUserVersion } from "@/features/account/change-tokens";
 import { logSecurity } from "@/features/security-audit/security-log";
 import { verifyStoredOtp } from "@/features/account/otp";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
 // 验证当前邮箱验证码 → 服务器签发一次性 email_change_token

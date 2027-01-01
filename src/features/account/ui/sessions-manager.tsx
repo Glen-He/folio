@@ -1,5 +1,8 @@
 "use client";
 
+import { submitJson } from "@/shared/json-mutation";
+import { accountNetworkError } from "../account-client";
+
 import { platformDateTime } from "@/shared/platform-time";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -80,14 +83,9 @@ export function SessionsManager({
           : pending.kind === "others"
             ? "/api/account/sessions/others"
             : `/api/account/sessions/${encodeURIComponent(pending.sessionId)}`;
-      const response = await fetch(endpoint, {
-        method: pending.kind === "current" ? "POST" : "DELETE",
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { error?: string }
-        | null;
-      if (!response.ok) {
-        setError(data?.error ?? "操作失败，请重试");
+      const result = await submitJson(endpoint, pending.kind === "current" ? "POST" : "DELETE");
+      if (!result.ok) {
+        setError(result.error ?? "操作失败，请重试");
         return;
       }
 
@@ -107,7 +105,7 @@ export function SessionsManager({
       setPending(null);
       router.refresh();
     } catch {
-      setError("网络异常，请重试");
+      setError(accountNetworkError);
     } finally {
       setBusy(false);
     }
@@ -274,6 +272,7 @@ export function SessionsManager({
       </div>
 
       <Modal
+        alert
         open={pending !== null}
         onClose={() => {
           if (busy) return;

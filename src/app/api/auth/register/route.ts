@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 import { passwordPolicyError } from "@/features/auth/password-policy";
 import { registerAccount } from "@/features/auth/register-account";
 import {

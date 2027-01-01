@@ -1,8 +1,9 @@
-import { expect, test, type BrowserContext, type FrameLocator, type Page } from "@playwright/test";
+import { rm } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { auth } from "@/features/auth/auth";
 import { db } from "@/infrastructure/database/client";
-import { reportArtifactDir } from "@/features/reports/storage/report-storage";
+import { reportArtifactDir, userReportsDir } from "@/features/reports/storage/report-storage";
 import {
   encryptShareToken,
   shareTokenHash,
@@ -13,18 +14,8 @@ import {
   REPORT_RUNTIME_FIXTURES,
 } from "./support/report-fixtures";
 
-// ── 报告运行时性能测量专用（PERF_RUN=1 才运行）──
-//
-// 场景与用户验收清单对齐：
-//   A 冷缓存第一次打开报告 A（图表 + data.js + 3Dmol）
-//   B 同会话打开报告 B（ECharts + data.js）
-//   C 返回报告 A
-//   D 图表就绪后不滚动，3Dmol 请求计数
-//   E 滚动到 3D 区域后的 3Dmol 请求计数
-// 仅测量当前架构（defer 平台脚本 + data.js defer + 3Dmol 懒加载）；
-// 与改造前形态的对比数据以迁移前的历史实测记录为准（见
-// tmp/platform-url-migration.md）。
-
+// 使用仓库的两份自包含演示模板，在同一会话测量首次打开、切换和返回。
+// 浏览器可能屏蔽沙箱文档的资源大小，未知值不能作为缓存命中或零开销的证据。
 test.skip(process.env.PERF_RUN !== "1", "性能测量专用：PERF_RUN=1 触发");
 
 type PerfFixture = {
@@ -37,7 +28,6 @@ type PerfFixture = {
 
 const fixture = {
   userId: "",
-  context: undefined as BrowserContext | undefined,
   reportA: {
     slug: `perf_${randomUUID().slice(0, 8)}`,
     storageKey: `a_${randomUUID().replaceAll("-", "")}`,
@@ -57,22 +47,22 @@ const fixture = {
 async function installReport(
   report: PerfFixture,
   sourceDir: string,
-  title: string,
 ): Promise<void> {
   const targetDir = reportArtifactDir(fixture.userId, report.storageKey);
   const sizeBytes = await copyReportFixture(sourceDir, targetDir);
 
+  const reportId = randomUUID();
   await db.query(
     `INSERT INTO reports
        (id, user_id, slug, revision_id, title, date, tag, description, keywords,
         size_bytes, storage_key, template_key)
      VALUES ($1, $2, $3, $4, $5, '2026-09-02', '', '', '', $6, $7, NULL)`,
     [
-      randomUUID(),
+      reportId,
       fixture.userId,
       report.slug,
       report.revisionId,
-      title,
+      report.title,
       sizeBytes,
       report.storageKey,
     ],
@@ -82,19 +72,14 @@ async function installReport(
      VALUES ($1, $2, $3, $4)`,
     [
       randomUUID(),
-      (
-        await db.query<{ id: string }>(
-          `SELECT id FROM reports WHERE slug = $1 AND user_id = $2`,
-          [report.slug, fixture.userId],
-        )
-      ).rows[0]!.id,
+      reportId,
       shareTokenHash(report.token),
       encryptShareToken(report.token),
     ],
   );
 }
 
-test.beforeAll(async ({ browser }) => {
+test.beforeAll(async () => {
   const context = await auth.$context;
   const user = await context.internalAdapter.createUser(
     {
@@ -106,247 +91,75 @@ test.beforeAll(async ({ browser }) => {
   );
   fixture.userId = user.id;
 
-  await installReport(
-    fixture.reportA,
-    REPORT_RUNTIME_FIXTURES.reportA,
-    fixture.reportA.title,
-  );
-  await installReport(
-    fixture.reportB,
-    REPORT_RUNTIME_FIXTURES.reportB,
-    fixture.reportB.title,
-  );
-
-  // 单一浏览器上下文跨场景复用：跨报告缓存行为必须发生在同一会话内
-  fixture.context = await browser.newContext();
+  await installReport(fixture.reportA, REPORT_RUNTIME_FIXTURES.reportA);
+  await installReport(fixture.reportB, REPORT_RUNTIME_FIXTURES.reportB);
 });
 
 test.afterAll(async () => {
-  await fixture.context?.close();
   if (!fixture.userId) return;
-  await db.query(`DELETE FROM "user" WHERE id = $1`, [fixture.userId]);
+  try {
+    await db.query('DELETE FROM "user" WHERE id = $1', [fixture.userId]);
+  } finally {
+    await rm(userReportsDir(fixture.userId), { recursive: true, force: true });
+  }
 });
 
-function trackRequests(page: Page): string[] {
-  const urls: string[] = [];
-  page.on("request", (request) => urls.push(request.url()));
-  return urls;
-}
+async function measure(page: Page, report: PerfFixture) {
+  await page.goto("/share/" + report.token);
+  const frame = page.getByTitle(report.title, { exact: true }).contentFrame();
+  // 只检查模板本身的图表，排除审阅与演讲工具的画布。
+  const charts = frame.locator(".chart-box[_echarts_instance_] canvas");
+  await expect(charts).toHaveCount(2);
+  for (const chart of await charts.all()) await expect(chart).toBeVisible();
 
-async function openReport(
-  page: Page,
-  token: string,
-  title: string,
-): Promise<FrameLocator> {
-  await page.goto(`/share/${token}`);
-  await expect(page.locator(`iframe[title="${title}"]`)).toBeVisible();
-  return page.frameLocator(`iframe[title="${title}"]`);
-}
-
-async function waitCharts(report: FrameLocator, min: number) {
-  await expect
-    .poll(() => report.locator("canvas").count(), { timeout: 30_000 })
-    .toBeGreaterThanOrEqual(min);
-}
-
-type ScriptTiming = {
-  file: string;
-  transfer: number;
-  encoded: number;
-  decoded: number;
-  start: number;
-  dur: number;
-};
-
-type ScenarioMetrics = {
-  ttfb: number | null;
-  fcp: number | null;
-  lcp: number | null;
-  dcl: number | null;
-  load: number | null;
-  jsTransfer: number;
-  echartsTransfer: number | null;
-  dataJsTransfer: number | null;
-  mol3dTransfer: number | null;
-  longTaskCount: number;
-  longTaskTotal: number;
-  scripts: ScriptTiming[];
-};
-
-// 在 sandbox iframe 内读取 Performance 数据（TAO 已放行，跨源可见）
-async function collectMetrics(
-  report: FrameLocator,
-): Promise<ScenarioMetrics> {
-  return report.locator("body").evaluate(() => {
-    const nav = performance.getEntriesByType("navigation")[0] as
-      | PerformanceNavigationTiming
-      | undefined;
-    const fcpEntry = performance
-      .getEntriesByType("paint")
-      .find((p) => p.name === "first-contentful-paint");
-    const resources = performance.getEntriesByType("resource");
-    const scripts = resources
-      .filter((r) => r.name.endsWith(".js") || r.name.includes("echarts"))
-      .map((r) => {
-        const t = r as PerformanceResourceTiming;
-        return {
-          file: t.name.split("/").pop()!.slice(0, 48),
-          transfer: t.transferSize,
-          encoded: t.encodedBodySize,
-          decoded: t.decodedBodySize,
-          start: Math.round(t.startTime),
-          dur: Math.round(t.duration),
-        };
-      });
-    const pick = (pattern: RegExp) => {
-      const hit = resources.find((r) => pattern.test(r.name)) as
-        | PerformanceResourceTiming
-        | undefined;
-      return hit ? hit.transferSize : null;
-    };
+  const metrics = await frame.locator("body").evaluate(async () => {
+    await document.fonts.ready;
+    // 在图表具备布局且完成一次绘制后采样。LCP 仅代表这一时点。
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    function buffered(type: string) {
+      if (!PerformanceObserver.supportedEntryTypes.includes(type)) return null;
+      const observer = new PerformanceObserver(() => {});
+      observer.observe({ type, buffered: true });
+      const entries = observer.takeRecords();
+      observer.disconnect();
+      return entries;
+    }
+    const lcp = buffered("largest-contentful-paint")?.at(-1);
+    const tasks = buffered("longtask");
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const fcp = performance.getEntriesByName("first-contentful-paint", "paint")[0];
+    const scripts = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+      .filter((resource) => resource.initiatorType === "script")
+      .map((resource) => ({
+        file: new URL(resource.name).pathname.split("/").at(-1),
+        transfer: resource.decodedBodySize ? resource.transferSize : null,
+        encoded: resource.encodedBodySize || null,
+        decoded: resource.decodedBodySize || null,
+        start: Math.round(resource.startTime),
+        dur: Math.round(resource.duration),
+      }));
     return {
-      ttfb: Math.round(nav ? nav.responseStart - nav.requestStart : NaN),
-      fcp: fcpEntry ? Math.round(fcpEntry.startTime) : null,
-      lcp: null,
-      dcl: Math.round(nav ? nav.domContentLoadedEventEnd : NaN),
-      load: nav && nav.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
-      jsTransfer: resources.reduce((s, r) => {
-        const t = r as PerformanceResourceTiming;
-        return s + (t.name.endsWith(".js") || t.name.includes("echarts") ? t.transferSize : 0);
-      }, 0),
-      echartsTransfer: pick(/echarts/),
-      dataJsTransfer: pick(/data\.js/),
-      mol3dTransfer: pick(/3Dmol/),
-      longTaskCount: 0,
-      longTaskTotal: 0,
+      ttfb: nav?.responseStart ? Math.round(nav.responseStart - nav.requestStart) : null,
+      fcp: fcp ? Math.round(fcp.startTime) : null,
+      lcp: lcp ? Math.round(lcp.startTime) : null,
+      dcl: nav?.domContentLoadedEventEnd ? Math.round(nav.domContentLoadedEventEnd) : null,
+      load: nav?.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
+      longTaskCount: tasks?.length ?? null,
+      longTaskTotal: tasks ? Math.round(tasks.reduce((sum, t) => sum + t.duration, 0)) : null,
       scripts,
     };
   });
-}
-
-// LCP + long task（buffered observer 回放，图表渲染后读取近似终值）
-async function collectLcpLongTasks(
-  report: FrameLocator,
-): Promise<{ lcp: number | null; longTasks: Array<{ start: number; dur: number }> }> {
-  return report.locator("body").evaluate(
-    () =>
-      new Promise<{
-        lcp: number | null;
-        longTasks: Array<{ start: number; dur: number }>;
-      }>((resolve) => {
-        let lcp: number | null = null;
-        const longTasks: Array<{ start: number; dur: number }> = [];
-        try {
-          new PerformanceObserver((list) => {
-            const entries = list.getEntries();
-            if (entries.length > 0) {
-              lcp = Math.round(entries[entries.length - 1]!.startTime);
-            }
-          }).observe({ type: "largest-contentful-paint", buffered: true });
-        } catch {
-          // 浏览器不支持 LCP 时保持 null
-        }
-        try {
-          new PerformanceObserver((list) => {
-            for (const e of list.getEntries()) {
-              longTasks.push({
-                start: Math.round(e.startTime),
-                dur: Math.round(e.duration),
-              });
-            }
-          }).observe({ type: "longtask", buffered: true });
-        } catch {
-          // 同上
-        }
-        setTimeout(() => resolve({ lcp, longTasks }), 300);
-      }),
+  expect(metrics.scripts.map(({ file }) => file)).toEqual(
+    expect.arrayContaining(["echarts.min.js", "report-ui.js"]),
   );
+  return metrics;
 }
 
-const results: Record<string, unknown> = {};
-
-test("场景 A-E：报告运行时性能测量", async () => {
-  const page = await fixture.context!.newPage();
-  const urls = trackRequests(page);
-
-  // ── 场景 A：冷缓存第一次打开报告 A ──
-  const reportA = await openReport(page, fixture.reportA.token, fixture.reportA.title);
-  await waitCharts(reportA, 2);
-  await page.waitForLoadState("load");
-  await page.waitForTimeout(2_000);
-  const metricsA = await collectMetrics(reportA);
-  const extraA = await collectLcpLongTasks(reportA);
-  metricsA.lcp = extraA.lcp;
-  metricsA.longTaskCount = extraA.longTasks.length;
-  metricsA.longTaskTotal = extraA.longTasks.reduce((s, t) => s + t.dur, 0);
-
-  // ── 场景 D：图表就绪后不滚动，3Dmol 请求计数 ──
-  const molWithoutScroll = urls.filter((u) => /3Dmol-min\.js/.test(u)).length;
-
-  // ── 场景 E：滚动到 3D 区域，3Dmol 加载并初始化 ──
-  // 懒加载语义：未滚动时 0 请求，滚动后恰好 +1 且只加载一次
-  const hasGrid = (await reportA.locator(".v3dgrid").count()) > 0;
-  let molAfterScroll = molWithoutScroll;
-  if (hasGrid) {
-    await reportA.locator(".v3dgrid").evaluate((el) => {
-      el.scrollIntoView({ block: "center" });
-    });
-    await expect
-      .poll(() => urls.filter((u) => /3Dmol-min\.js/.test(u)).length, {
-        timeout: 15_000,
-      })
-      .toBe(molWithoutScroll + 1);
-    await expect
-      .poll(
-        () =>
-          reportA.locator(".v3dgrid").evaluate((el) => {
-            const node = el as HTMLElement;
-            return (
-              node.querySelectorAll("canvas").length +
-              node.querySelectorAll(".v3d-fallback").length
-            );
-          }),
-        { timeout: 15_000 },
-      )
-      .toBeGreaterThanOrEqual(1);
-    molAfterScroll = urls.filter((u) => /3Dmol-min\.js/.test(u)).length;
-  }
-  await page.close();
-
-  results.A = { ...metricsA, mol3dRequests: molWithoutScroll };
-  results.D = { mol3dRequestsWithoutScroll: molWithoutScroll };
-  results.E = { mol3dRequestsAfterScroll: molAfterScroll };
-
-  // ── 场景 B：同会话打开第二份 ECharts 报告 ──
-  const pageB = await fixture.context!.newPage();
-  trackRequests(pageB);
-  const reportB = await openReport(pageB, fixture.reportB.token, fixture.reportB.title);
-  await waitCharts(reportB, 2);
-  await pageB.waitForLoadState("load");
-  await pageB.waitForTimeout(1_500);
-  const metricsB = await collectMetrics(reportB);
-  const extraB = await collectLcpLongTasks(reportB);
-  metricsB.lcp = extraB.lcp;
-  metricsB.longTaskCount = extraB.longTasks.length;
-  metricsB.longTaskTotal = extraB.longTasks.reduce((s, t) => s + t.dur, 0);
-  await pageB.close();
-  results.B = metricsB;
-
-  // ── 场景 C：返回报告 A（同会话第三页）──
-  const pageC = await fixture.context!.newPage();
-  const reportC = await openReport(pageC, fixture.reportA.token, fixture.reportA.title);
-  await waitCharts(reportC, 2);
-  await pageC.waitForLoadState("load");
-  await pageC.waitForTimeout(1_500);
-  const metricsC = await collectMetrics(reportC);
-  const extraC = await collectLcpLongTasks(reportC);
-  metricsC.lcp = extraC.lcp;
-  metricsC.longTaskCount = extraC.longTasks.length;
-  metricsC.longTaskTotal = extraC.longTasks.reduce((s, t) => s + t.dur, 0);
-  await pageC.close();
-  results.C = metricsC;
-
-  // 汇总输出（当前架构实测；与改造前形态的对比见迁移文档中的历史记录）
-  console.log("\n===== PERF RESULT =====");
-  console.log(JSON.stringify(results, null, 2));
+test("报告运行时性能测量覆盖两份模板的首次打开、切换与返回", async ({ page }) => {
+  const first = await measure(page, fixture.reportA);
+  const second = await measure(page, fixture.reportB);
+  const revisit = await measure(page, fixture.reportA);
+  console.log(JSON.stringify({ first, second, revisit }, null, 2));
 });

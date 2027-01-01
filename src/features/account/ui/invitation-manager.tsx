@@ -1,5 +1,7 @@
 "use client";
 
+import { submitJson } from "@/shared/json-mutation";
+
 import { useState } from "react";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { Modal } from "@/shared/ui/modal/modal";
@@ -28,7 +30,7 @@ export function InvitationManager({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/account/invites", { method });
+      const response = await fetch("/api/account/invites", { method, signal: AbortSignal.timeout(30_000) });
       const data = (await response.json().catch(() => null)) as
         | { invite?: InviteSummary; error?: string }
         | null;
@@ -49,23 +51,12 @@ export function InvitationManager({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/account/invites", {
-        method: "DELETE",
-      });
-      const data = (await response.json().catch(() => null)) as
-        | { invite?: InviteSummary | null; error?: string }
-        | null;
-      if (!response.ok) {
-        setError(data?.error ?? "邀请码撤销失败，请重试");
+      const result = await submitJson("/api/account/invites", "DELETE");
+      if (!result.ok) {
+        setError(result.error ?? "邀请码撤销失败，请重试");
         return;
       }
-      setInvite((current) =>
-        data?.invite !== undefined
-          ? data.invite
-          : current
-            ? { ...current, code: null, disabledAt: new Date().toISOString() }
-            : null,
-      );
+      setInvite({ ...invite, code: null, disabledAt: new Date().toISOString() });
       setConfirmRevoke(false);
     } catch {
       setError("网络异常，邀请码未撤销");
@@ -210,6 +201,7 @@ export function InvitationManager({
       </div>
 
       <Modal
+        alert
         open={confirmRevoke}
         onClose={() => {
           if (busy) return;

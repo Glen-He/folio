@@ -1,10 +1,12 @@
 "use client";
 
+import { useLatestRequest } from "@/shared/use-latest-request";
 import { useReviewUnread } from "./review-unread";
 import { bindScrollBoundary, wheelUnit } from "@/shared/ui/scroll-boundary";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -340,23 +342,30 @@ export function ReportReviewViewer({
   const [reviews, setReviews] = useState<ReviewSummaryView[]>([]);
   const [seenMap, setSeenMap] = useState<Record<string, number>>({});
   const [listLoading, setListLoading] = useState(drawerOpen);
-  const listRequest = useRef(0);
-  const detailRequest = useRef(0);
+  const { start: startList, cancel: cancelList } = useLatestRequest();
+  const { start: startNavigation, cancel: cancelNavigation } = useLatestRequest();
   const [listError, setListError] = useState("");
 
-  const [queue, setQueue] = useState<ReviewDetailView[] | null>(null);
+  const [queueRows, setQueue] = useState<ReviewDetailView[] | null>(null);
+  const [queueLoading, setQueueLoading] = useState(false);
+  // 撤销期只改变显示结果，保留原始条目供取消和提交失败时恢复。
+  const queue = useMemo(() => {
+    if (!queueRows || !pendingDeletes.length) return queueRows;
+    const hidden = new Set(pendingDeletes.map((item) => item.id));
+    return queueRows.map((row) => ({
+      ...row, items: row.items.filter((item) => !hidden.has(item.id)),
+    }));
+  }, [pendingDeletes, queueRows]);
   const [queueFailed, setQueueFailed] = useState(false);
   const [queueSearch, setQueueSearch] = useState("");
   const [queueSection, setQueueSection] = useState("");
   const inQueue = mode.kind === "list" && queue !== null;
-  const queueGeneration = useRef(0);
   const [queueOrigin, setQueueOrigin] = useState<{
     id: string;
     top: number;
   } | null>(null);
   async function openQueue(reset = true) {
-    const generation = ++queueGeneration.current;
-    const request = ++detailRequest.current;
+    const signal = startNavigation();
     const targets = reviews.filter((r) => r.unlocked && r.openCount > 0);
     const rows: ReviewDetailView[] = [];
     let failed = false;
@@ -367,33 +376,20 @@ export function ReportReviewViewer({
       setActiveItemId(null);
     }
     setQueue(null);
-    setListLoading(true);
+    setQueueLoading(true);
     for (let i = 0; i < targets.length; i += 4) {
       const batch = await Promise.all(
         targets
           .slice(i, i + 4)
-          .map((r) => fetchReviewDetail(reviewAccessToken, r.code)),
+          .map((r) => fetchReviewDetail(reviewAccessToken, r.code, signal)),
       );
-      if (
-        generation !== queueGeneration.current ||
-        request !== detailRequest.current
-      ) {
-        setListLoading(false);
-        return;
-      }
+      if (signal.aborted) return;
       for (const res of batch) {
-        if (res.ok && res.data.status === "ok") {
-          const detail = res.data.review;
-          rows.push({
-            ...detail,
-            items: detail.items.filter(
-              (item) => !pendingDeletesRef.current.has(item.id),
-            ),
-          });
-        } else failed = true;
+        if (res.ok && res.data.status === "ok") rows.push(res.data.review);
+        else failed = true;
       }
     }
-    setListLoading(false);
+    setQueueLoading(false);
     setQueueFailed(failed);
     setQueue(rows);
   }
@@ -468,10 +464,8 @@ export function ReportReviewViewer({
   const draftBodyRef = useRef<string>(draftBody);
   const modeRef = useRef<DrawerMode>(mode);
   const toolRef = useRef<ReviewDrawTool>(tool);
-  const statusFilterRef = useRef<ReviewStatusFilter>(statusFilter);
   const selectedShapeIndexRef = useRef<number | null>(selectedShapeIndex);
   const reanchoringItemIdRef = useRef<string | null>(reanchoringItemId);
-  const editingItemIdRef = useRef<string | null>(editingItemId);
   const submittingItemRef = useRef<boolean>(submittingItem);
   const spacePanRef = useRef<boolean>(false);
   const lastAutoSyncRef = useRef<number>(0);
@@ -512,41 +506,16 @@ export function ReportReviewViewer({
     }
   }, [isFloatingDrawer]);
 
-  useEffect(() => {
+  // iframe 与全局事件读取同一次提交的快照，避免被动副作用执行前收到旧状态。
+  useLayoutEffect(() => {
     draftAnchorRef.current = draftAnchor;
-  }, [draftAnchor]);
-
-  useEffect(() => {
     draftBodyRef.current = draftBody;
-  }, [draftBody]);
-
-  useEffect(() => {
     modeRef.current = mode;
-  }, [mode]);
-
-  useEffect(() => {
     toolRef.current = tool;
-  }, [tool]);
-
-  useEffect(() => {
-    statusFilterRef.current = statusFilter;
-  }, [statusFilter]);
-
-  useEffect(() => {
     selectedShapeIndexRef.current = selectedShapeIndex;
-  }, [selectedShapeIndex]);
-
-  useEffect(() => {
     reanchoringItemIdRef.current = reanchoringItemId;
-  }, [reanchoringItemId]);
-
-  useEffect(() => {
-    editingItemIdRef.current = editingItemId;
-  }, [editingItemId]);
-
-  useEffect(() => {
     submittingItemRef.current = submittingItem;
-  }, [submittingItem]);
+  });
 
   const markSeen = useCallback((code: string, updatedAt?: string) => {
     setSeenMap(writeReviewSeen(code, updatedAt));
@@ -564,25 +533,24 @@ export function ReportReviewViewer({
 
   const loadList = useCallback(
     async (options?: { silent?: boolean }) => {
-      const request = ++listRequest.current;
+      const signal = startList();
       const silent = Boolean(options?.silent);
       if (!silent) {
         setListLoading(true);
         setListError("");
       }
-      const res = await fetchReviewList(reviewAccessToken);
-      if (request !== listRequest.current) return null;
+      const res = await fetchReviewList(reviewAccessToken, signal);
+      if (signal.aborted) return;
       setListLoading(false);
       if (!res.ok) {
         if (!silent) setListError(res.error);
-        return null;
+        return;
       }
       setListError("");
       setReviews(res.data.reviews);
       setSeenMap(readSeenMap());
-      return res.data.reviews;
     },
-    [reviewAccessToken],
+    [reviewAccessToken, startList],
   );
 
   const applyRestoredDraft = useCallback(
@@ -630,6 +598,9 @@ export function ReportReviewViewer({
         itemId,
       );
       if (res.ok) {
+        setQueue((rows) => rows?.map((row) => row.code === pending.reviewCode
+          ? { ...row, items: row.items.filter((item) => item.id !== itemId) }
+          : row) ?? null);
         setMode((cur) => {
           if (cur.kind !== "detail" || cur.review.code !== pending.reviewCode)
             return cur;
@@ -688,9 +659,9 @@ export function ReportReviewViewer({
 
   const openReviewByCode = useCallback(
     async (code: string) => {
-      const request = ++detailRequest.current;
-      const res = await fetchReviewDetail(reviewAccessToken, code);
-      if (request !== detailRequest.current) return;
+      const signal = startNavigation();
+      const res = await fetchReviewDetail(reviewAccessToken, code, signal);
+      if (signal.aborted) return;
       if (!res.ok) {
         toast.error(res.error);
         pendingFocusItemIdRef.current = null;
@@ -732,6 +703,7 @@ export function ReportReviewViewer({
       }
     },
     [
+      startNavigation,
       applyPendingDeepLink,
       applyRestoredDraft,
       restoreEditors,
@@ -743,24 +715,8 @@ export function ReportReviewViewer({
     ],
   );
 
-  const applyItemAnchorLocal = useCallback(
-    (itemId: string, anchorPayload: EditableItemPayload) => {
-      setMode((cur) => {
-        if (cur.kind !== "detail") return cur;
-        return {
-          kind: "detail",
-          review: {
-            ...cur.review,
-            items: cur.review.items.map((i) =>
-              i.id === itemId ? { ...i, anchorPayload } : i,
-            ),
-          },
-        };
-      });
-    },
-    [],
-  );
-
+  // 每条批注最多一个在途写入。连续拖动、换色与撤销只排队最后一个完整锚点。
+  const anchorWrites = useRef(new Map<string, { next: EditableItemPayload | null }>());
   const persistItemAnchor = useCallback(
     async (
       reviewCode: string,
@@ -768,28 +724,61 @@ export function ReportReviewViewer({
       anchorPayload: EditableItemPayload,
       fallbackPayload: EditableItemPayload,
     ) => {
-      const res = await patchReviewItem(reviewAccessToken, reviewCode, itemId, {
-        anchorPayload,
-      });
-      if (!res.ok) {
-        applyItemAnchorLocal(itemId, fallbackPayload);
-        toast.error(res.error);
-      } else {
-        const saved = res.data.item;
-        markSeen(reviewCode, saved.updatedAt);
+      const active = modeRef.current;
+      if (active.kind !== "detail" || active.review.code !== reviewCode) return;
+      const original = active.review.items.find((item) => item.id === itemId);
+      if (!original) return;
+
+      function update(transform: (item: ReviewItemView) => ReviewItemView) {
         setMode((cur) =>
           cur.kind === "detail" && cur.review.code === reviewCode
-            ? withItems(
-                cur.review,
-                cur.review.items.map((i) =>
-                  i.id === itemId ? { ...i, updatedAt: saved.updatedAt } : i,
-                ),
-              )
+            ? withItems(cur.review, cur.review.items.map((item) =>
+                item.id === itemId ? transform(item) : item,
+              ))
             : cur,
         );
       }
+      update((item) => ({ ...item, anchorPayload }));
+      const writes = anchorWrites.current;
+      const pending = writes.get(itemId);
+      if (pending) {
+        pending.next = anchorPayload;
+        return;
+      }
+
+      const job: { next: EditableItemPayload | null } = { next: anchorPayload };
+      writes.set(itemId, job);
+      let version = original.updatedAt;
+      let confirmed = fallbackPayload;
+      try {
+        while (job.next) {
+          const next = job.next;
+          job.next = null;
+          const expectedUpdate = version;
+          const res = await patchReviewItem(reviewAccessToken, reviewCode, itemId, {
+            anchorPayload: next, expectedUpdate,
+          });
+          if (!res.ok) {
+            update((item) => item.updatedAt === expectedUpdate
+              ? { ...item, anchorPayload: confirmed } : item);
+            const keep = (entry: HistoryEntry) => entry.kind === "draft" || entry.itemId !== itemId;
+            setUndoStack((entries) => entries.filter(keep));
+            setRedoStack((entries) => entries.filter(keep));
+            toast.error(res.error);
+            return;
+          }
+          const saved = res.data.item;
+          version = saved.updatedAt;
+          confirmed = next;
+          markSeen(reviewCode, version);
+          update((item) => item.updatedAt === expectedUpdate
+            ? { ...item, updatedAt: saved.updatedAt, changes: saved.changes } : item);
+        }
+      } finally {
+        writes.delete(itemId);
+      }
     },
-    [applyItemAnchorLocal, markSeen, reviewAccessToken],
+    [markSeen, reviewAccessToken],
   );
 
   const handleUndo = useCallback(() => {
@@ -801,7 +790,6 @@ export function ReportReviewViewer({
       setDraftAnchor(entry.before);
       if (entry.cancelledBody !== undefined) setDraftBody(entry.cancelledBody);
     } else {
-      applyItemAnchorLocal(entry.itemId, entry.before);
       void persistItemAnchor(
         entry.reviewCode,
         entry.itemId,
@@ -809,7 +797,7 @@ export function ReportReviewViewer({
         entry.after,
       );
     }
-  }, [applyItemAnchorLocal, persistItemAnchor, undoStack]);
+  }, [persistItemAnchor, undoStack]);
 
   const handleRedo = useCallback(() => {
     if (redoStack.length === 0) return;
@@ -820,7 +808,6 @@ export function ReportReviewViewer({
       setDraftAnchor(entry.after);
       if (entry.cancelledBody !== undefined) setDraftBody("");
     } else {
-      applyItemAnchorLocal(entry.itemId, entry.after);
       void persistItemAnchor(
         entry.reviewCode,
         entry.itemId,
@@ -828,77 +815,47 @@ export function ReportReviewViewer({
         entry.before,
       );
     }
-  }, [applyItemAnchorLocal, persistItemAnchor, redoStack]);
+  }, [persistItemAnchor, redoStack]);
 
-  // 切回标签页或重新聚焦窗口时节流静默同步最新批注与回复（保留本地未保存草稿与待撤销删除项）。
+  // 只刷新仍在查看的快照。编辑、写入或导航改变快照时，过期读取不能撤销本地操作。
+  const syncBlocked = !drawerOpen || submittingItem || !!editingItemId ||
+    !!reply?.body.trim() || !!draftAnchor || !!draftBody.trim() || !!reanchoringItemId;
   useEffect(() => {
-    let active = true;
+    if (syncBlocked) return;
+    let refresh: AbortController | undefined;
     function silentSync() {
-      if (document.visibilityState !== "visible" || !drawerOpen) return;
-      if (
-        submittingItemRef.current ||
-        editingItemIdRef.current ||
-        reply?.body.trim() ||
-        draftAnchorRef.current ||
-        draftBodyRef.current.trim()
-      )
-        return;
+      if (document.visibilityState !== "visible") return;
       const now = Date.now();
       if (now - lastAutoSyncRef.current < 4000) return;
       lastAutoSyncRef.current = now;
       void loadList({ silent: true });
-      const curMode = modeRef.current;
-      if (curMode.kind === "detail") {
-        const targetCode = curMode.review.code;
-        void fetchReviewDetail(reviewAccessToken, targetCode).then((res) => {
-          if (!active) return;
-          if (!res.ok) {
-            if (res.code === "REPORT_CHANGED")
-              toast.error(res.error, { id: "review-version" });
-            return;
-          }
-          if (res.data.status !== "ok") return;
-          if (
-            submittingItemRef.current ||
-            editingItemIdRef.current ||
-            draftAnchorRef.current ||
-            draftBodyRef.current.trim()
-          )
-            return;
-          const incoming = res.data.review;
-          setMode((cur) => {
-            if (cur.kind !== "detail" || cur.review.code !== targetCode) {
-              return cur;
-            }
-            const curReplyTotal = cur.review.items.reduce(
-              (acc, i) => acc + i.replies.length,
-              0,
-            );
-            const nextReplyTotal = incoming.items.reduce(
-              (acc, i) => acc + i.replies.length,
-              0,
-            );
-            if (
-              cur.review.updatedAt === incoming.updatedAt &&
-              cur.review.itemCount === incoming.itemCount &&
-              cur.review.openCount === incoming.openCount &&
-              curReplyTotal === nextReplyTotal
-            ) {
-              return cur;
-            }
-            return { kind: "detail", review: incoming };
-          });
-        });
-      }
+      if (rawMode.kind !== "detail" || anchorWrites.current.size) return;
+      refresh?.abort();
+      refresh = new AbortController();
+      const { signal } = refresh;
+      void fetchReviewDetail(reviewAccessToken, rawMode.review.code, signal).then((res) => {
+        if (signal.aborted || anchorWrites.current.size) return;
+        if (!res.ok) {
+          if (res.code === "REPORT_CHANGED")
+            toast.error(res.error, { id: "review-version" });
+          return;
+        }
+        if (res.data.status === "locked") {
+          setMode((cur) => cur === rawMode ? { kind: "locked", review: res.data.review } : cur);
+          return;
+        }
+        const incoming = res.data.review;
+        setMode((cur) => cur === rawMode ? { kind: "detail", review: incoming } : cur);
+      });
     }
     document.addEventListener("visibilitychange", silentSync);
     window.addEventListener("focus", silentSync);
     return () => {
-      active = false;
+      refresh?.abort();
       document.removeEventListener("visibilitychange", silentSync);
       window.removeEventListener("focus", silentSync);
     };
-  }, [drawerOpen, loadList, reply, reviewAccessToken]);
+  }, [syncBlocked, rawMode, loadList, reviewAccessToken]);
 
   // 首次打开（直达 ?r=<code>&ri=<itemId> 或从工作台点击待审阅徽标进入）自动拉取列表或目标记录。
   useEffect(() => {
@@ -1169,11 +1126,9 @@ export function ReportReviewViewer({
       before,
       after,
     });
-    applyItemAnchorLocal(existing.id, after);
     setSelectedShapeIndex(Math.min(idx, nextShapes.length - 1));
     void persistItemAnchor(curMode.review.code, existing.id, after, before);
   }, [
-    applyItemAnchorLocal,
     canAnnotate,
     selectedItemId,
     persistItemAnchor,
@@ -1342,15 +1297,18 @@ export function ReportReviewViewer({
     if (!drawerOpen || (mode.kind !== "detail" && mode.kind !== "new")) return;
     function onKeyDown(e: KeyboardEvent) {
       const el = document.activeElement;
-      if (e.defaultPrevented || el?.closest('[role="menu"],[role="listbox"]'))
-        return;
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        el?.closest('[role="menu"],[role="listbox"]')
+      ) return;
       const inInput =
         el &&
         (el.tagName === "INPUT" ||
           el.tagName === "TEXTAREA" ||
           el.tagName === "SELECT" ||
           (el as HTMLElement).isContentEditable ||
-          Boolean(el.closest('[role="dialog"]')));
+          Boolean(el.closest('[role="dialog"],[role="alertdialog"]')));
       if (inInput) return;
 
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -1374,6 +1332,7 @@ export function ReportReviewViewer({
 
       if (
         (e.code === "Space" || e.key === " ") &&
+        !el?.closest("button, a[href]") &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
@@ -1890,7 +1849,6 @@ export function ReportReviewViewer({
             before,
             after,
           });
-          applyItemAnchorLocal(event.itemId, after);
           void persistItemAnchor(
             curMode.review.code,
             event.itemId,
@@ -1902,7 +1860,6 @@ export function ReportReviewViewer({
       }
     },
     [
-      applyItemAnchorLocal,
       canAnnotate,
       handleShortcut,
       markSeen,
@@ -1935,7 +1892,7 @@ export function ReportReviewViewer({
     setPendingExit(null);
     // 从汇总临时打开的记录在返回时合并最新回复、解决状态和删除结果。
     const origin = queueOrigin;
-    const leaving = modeRef.current;
+    const leaving = rawMode;
     if (action === "back-to-list" && origin && leaving.kind === "detail") {
       setQueue(
         (all) =>
@@ -1947,9 +1904,11 @@ export function ReportReviewViewer({
       setQueue(null);
       setQueueOrigin(null);
     }
-    queueGeneration.current++;
+    cancelNavigation();
+    setQueueLoading(false);
     if (action === "close-drawer") {
       if (modeRef.current.kind === "new") setMode({ kind: "list" });
+      cancelList();
       setDrawerOpen(false);
     } else {
       setMode({ kind: "list" });
@@ -1961,7 +1920,6 @@ export function ReportReviewViewer({
 
   function requestCloseDrawer() {
     if (submittingItem) return;
-    detailRequest.current++;
     if (hasUnsavedDraft) {
       setPendingExit("close-drawer");
       return;
@@ -2331,13 +2289,7 @@ export function ReportReviewViewer({
         category: "suggestion",
         body,
       }).then((err) => {
-        if (err) {
-          toast.error(err);
-          return;
-        }
-        if (statusFilterRef.current === "resolved") {
-          setStatusFilter("open");
-        }
+        if (err) toast.error(err);
       });
     };
     cancelDraftActionRef.current = () => {
@@ -2526,7 +2478,6 @@ export function ReportReviewViewer({
                   before,
                   after,
                 });
-                applyItemAnchorLocal(existing.id, after);
                 void persistItemAnchor(
                   mode.review.code,
                   existing.id,
@@ -2645,12 +2596,17 @@ export function ReportReviewViewer({
                   };
                 })}
                 seenMap={seenMap}
-                loading={listLoading}
+                loading={listLoading || queueLoading}
                 error={listError}
                 isOwner={isOwner}
                 defaultReviewerName={defaultReviewerName}
                 onReload={() => void loadList()}
                 onSelectReview={(item) => void openReviewByCode(item.code)}
+                onOpenCreate={() => {
+                  cancelNavigation();
+                  setQueueLoading(false);
+                  pendingFocusItemIdRef.current = null;
+                }}
                 onStartNewReview={(config) => {
                   applyRestoredDraft(
                     draftKeyForNew(revisionId, config.title),
@@ -2677,12 +2633,8 @@ export function ReportReviewViewer({
               <ReviewUnlockPanel
                 accessToken={reviewAccessToken}
                 review={mode.review}
-                onBack={() => {
-                  setMode({ kind: "list" });
-                  syncUrlReviewParam(null);
-                  void loadList({ silent: true });
-                }}
-                onClose={() => setDrawerOpen(false)}
+                onBack={requestBackToList}
+                onClose={requestCloseDrawer}
                 onUnlocked={(detail) => {
                   markSeen(detail.code, detail.updatedAt);
                   if (!detail.locked) {
@@ -2813,6 +2765,7 @@ export function ReportReviewViewer({
 
       {/* 存在未保存草稿时离开确认弹窗 */}
       <Modal
+        alert
         open={pendingExit !== null}
         onClose={() => setPendingExit(null)}
         title="放弃未保存的内容？"

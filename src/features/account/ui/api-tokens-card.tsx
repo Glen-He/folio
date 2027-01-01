@@ -1,5 +1,8 @@
 "use client";
 
+import { submitJson } from "@/shared/json-mutation";
+import { accountNetworkError } from "../account-client";
+
 import { API_TOKEN_PREFIX } from "@/features/account/api-token-format";
 import { useState } from "react";
 import Link from "next/link";
@@ -32,20 +35,20 @@ export function ApiTokensCard({
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/account/tokens", { method });
+      const res = await fetch("/api/account/tokens", { method, signal: AbortSignal.timeout(30_000) });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         setError(data?.error ?? "操作失败，请重试");
         return;
       }
-      if (!data?.token) {
+      if (typeof data?.token?.id !== "string" || typeof data.token.token !== "string") {
         setError("操作失败，请重试");
         return;
       }
       setToken(data.token);
       setRevealed(true);
     } catch {
-      setError("网络异常，请重试");
+      setError(accountNetworkError);
     } finally {
       setBusy(false);
     }
@@ -55,20 +58,17 @@ export function ApiTokensCard({
     if (busy || !token) return;
     setBusy(true);
     setError("");
-    const prev = token;
     try {
-      const res = await fetch("/api/account/tokens", { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setError(data?.error ?? "撤销失败，请重试");
+      const result = await submitJson("/api/account/tokens", "DELETE");
+      if (!result.ok) {
+        setError(result.error ?? "撤销失败，请重试");
         return;
       }
       setToken(null);
       setRevealed(false);
       setConfirmRevoke(false);
     } catch {
-      setToken(prev);
-      setError("网络异常，请重试");
+      setError(accountNetworkError);
     } finally {
       setBusy(false);
     }

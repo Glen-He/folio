@@ -1,5 +1,7 @@
 "use client";
 
+import { accountNetworkError, verifyAccount } from "../account-client";
+
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/shared/ui/modal/modal";
 import { IconCheck, IconChevronLeft } from "@/shared/ui/icons";
@@ -9,7 +11,7 @@ import {
   useOtpCooldown,
 } from "@/features/auth/use-otp-cooldown";
 import { OtpSendField } from "@/features/auth/otp-send-field";
-import { isOtpCode } from "@/features/auth/otp-code";
+import { isOtpCode } from "@/shared/otp-code";
 
 // 状态机：UI 完全由 step 决定
 type Step = "verify-current" | "enter-new" | "success";
@@ -91,12 +93,9 @@ function EmailChangeDialog({
     setMsg(null);
     setOldSending(true);
     try {
-      const res = await fetch("/api/account/email/send-old-otp", {
-        method: "POST",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setMsg({ ok: false, text: data.error ?? "发送失败" });
+      const { data, ok, error } = await verifyAccount("email/send-old-otp");
+      if (!ok) {
+        setMsg({ ok: false, text: error ?? "发送失败" });
         applyOtpRetry(data, setOldDailyLimit, setOldCooldown);
         return;
       }
@@ -106,7 +105,7 @@ function EmailChangeDialog({
       showGuestOtpFromResponse(data);
       oldOtpRef.current?.focus({ preventScroll: true });
     } catch {
-      setMsg({ ok: false, text: "网络异常，请重试" });
+      setMsg({ ok: false, text: accountNetworkError });
     } finally {
       setOldSending(false);
     }
@@ -119,22 +118,17 @@ function EmailChangeDialog({
     setLoading(true);
     setMsg(null);
     try {
-      const res = await fetch("/api/account/email/verify-old", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ otp }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const { data, ok, error } = await verifyAccount("email/verify-old", { otp });
+      if (!ok || typeof data.emailChangeToken !== "string" || !data.emailChangeToken) {
         setOldOtp("");
-        setMsg({ ok: false, text: data.error ?? "验证失败" });
+        setMsg({ ok: false, text: error ?? "验证失败" });
         return;
       }
       setEmailChangeToken(data.emailChangeToken);
       setStep("enter-new");
     } catch {
       setOldOtp("");
-      setMsg({ ok: false, text: "网络异常，请重试" });
+      setMsg({ ok: false, text: accountNetworkError });
     } finally {
       oldOtpVerificationPendingRef.current = false;
       setLoading(false);
@@ -157,14 +151,9 @@ function EmailChangeDialog({
     }
     setNewSending(true);
     try {
-      const res = await fetch("/api/account/email/send-new-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emailChangeToken, newEmail: value }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setMsg({ ok: false, text: data.error ?? "发送失败" });
+      const { data, ok, error } = await verifyAccount("email/send-new-otp", { emailChangeToken, newEmail: value });
+      if (!ok) {
+        setMsg({ ok: false, text: error ?? "发送失败" });
         applyOtpRetry(data, setNewDailyLimit, setNewCooldown);
         return;
       }
@@ -175,7 +164,7 @@ function EmailChangeDialog({
       showGuestOtpFromResponse(data);
       newOtpRef.current?.focus({ preventScroll: true });
     } catch {
-      setMsg({ ok: false, text: "网络异常，请重试" });
+      setMsg({ ok: false, text: accountNetworkError });
     } finally {
       setNewSending(false);
     }
@@ -188,15 +177,10 @@ function EmailChangeDialog({
     setLoading(true);
     setMsg(null);
     try {
-      const res = await fetch("/api/account/email/complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emailChangeToken, newEmail, otp }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const { ok, error } = await verifyAccount("email/complete", { emailChangeToken, newEmail, otp });
+      if (!ok) {
         setNewOtp("");
-        setMsg({ ok: false, text: data.error ?? "修改失败" });
+        setMsg({ ok: false, text: error ?? "修改失败" });
         return;
       }
       setSuccessEmail(newEmail);
@@ -207,7 +191,7 @@ function EmailChangeDialog({
       }, 1600);
     } catch {
       setNewOtp("");
-      setMsg({ ok: false, text: "网络异常，请重试" });
+      setMsg({ ok: false, text: accountNetworkError });
     } finally {
       newOtpVerificationPendingRef.current = false;
       setLoading(false);

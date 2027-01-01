@@ -164,20 +164,50 @@
   }
 }
 
+.control-hint {
+  width: max-content;
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-inline);
+  background: var(--text-primary);
+  color: var(--text-on-fill);
+  font-size: var(--font-size-compact);
+  line-height: var(--line-height-compact);
+}
+
+.popup-positioner {
+  z-index: var(--z-popover);
+  max-width: var(--available-width);
+}
+
+.popup-positioner > :is([role="region"], [role="listbox"], [role="menu"], [role="dialog"]) {
+  max-height: var(--available-height);
+  max-width: var(--available-width);
+}
+
+/* 只有入场动画。快速重开时，上一轮浮层不能继续占用命中区和焦点。 */
+.popup-positioner > [data-ending-style] {
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
+}
+
 /* 选项间距由列表提供。长标题随内容增高，滚动时不压扁各行。 */
 .option-list {
   display: flex;
   flex-direction: column;
   gap: var(--option-gap);
 }
-.option-list > :is(button, a) {
+.option-list > :is(button, a, [role="option"], [role^="menuitem"]),
+.option-list > :where([role="group"]) > [role="menuitemradio"] {
   flex: none;
   min-height: var(--option-height);
   padding-block: var(--space-1);
   border-radius: var(--radius-inline);
   overflow-wrap: anywhere;
 }
-.option-list[data-density="compact"] > :is(button, a) {
+.option-list[data-density="compact"] > :is(button, a),
+.option-list[data-density="compact"] > :where([role="group"]) > [role="menuitemradio"] {
   min-height: var(--option-height-compact);
 }
 
@@ -1288,7 +1318,6 @@ button[data-copy-variant="icon"][data-copy-state="failed"] {
 
 /* ============ 操作菜单 ============ */
 .action-menu {
-  position: fixed;
   overflow: auto;
   overscroll-behavior: none;
   max-width: calc(100vw - var(--space-4));
@@ -1338,14 +1367,14 @@ button[data-copy-variant="icon"][data-copy-state="failed"] {
 .action-menu-item[data-tone="danger"] {
   color: var(--danger-text);
 }
-.action-menu-item:disabled {
+.action-menu-item[aria-disabled="true"] {
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
-.action-menu-item:hover:not(:disabled, [aria-current="true"], [data-tone="danger"]) {
+.action-menu-item:hover:not([aria-disabled="true"], [aria-current="true"], [data-tone="danger"]) {
   background: var(--control-bg);
 }
-.action-menu-item[data-tone="danger"]:hover:not(:disabled) {
+.action-menu-item[data-tone="danger"]:hover:not([aria-disabled="true"]) {
   background: var(--danger-soft);
 }
 

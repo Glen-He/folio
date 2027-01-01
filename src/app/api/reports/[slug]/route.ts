@@ -60,7 +60,7 @@ export async function PATCH(
   }
 }
 
-// 删除项目：DB 行（report_shares 随 FK 级联删除）+ 磁盘目录（含替换残留的 .tmp/.old）
+// 删除语句同时校验归属和存在性，避免先查询再删除。
 export async function DELETE(
   _req: Request,
   ctx: { params: Promise<{ slug: string }> },
@@ -71,11 +71,6 @@ export async function DELETE(
   }
 
   const { slug } = await ctx.params;
-  const report = await getReportBySlug(session.user.id, slug);
-  if (!report) {
-    return Response.json({ error: "汇报不存在" }, { status: 404 });
-  }
-
   const result = await deleteReport(session.user.id, slug);
   if (!result.ok) {
     return uploadFailureResponse(result);

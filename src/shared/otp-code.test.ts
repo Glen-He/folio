@@ -3,7 +3,7 @@ import {
   isOtpCode,
   normalizeOtpCode,
   OTP_CODE_LENGTH,
-} from "@/features/auth/otp-code";
+} from "@/shared/otp-code";
 
 describe("验证码格式", () => {
   it("统一限制为六位数字", () => {

@@ -1,7 +1,8 @@
 "use client";
 
+import { HintButton } from "@/shared/ui/hint-button";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { useDockPosition } from "./use-dock-position";
+import { useSpotlightPosition } from "./use-spotlight-position";
 import { IconClose, IconRefresh } from "@/shared/ui/icons";
 import type { PresentationRect } from "@/features/reports/viewer/report-review-protocol";
 
@@ -52,7 +53,7 @@ export function ReadingSpotlight({
   } | null>(null);
   const probeRaf = useRef(0);
   const frame = useRef<HTMLDivElement>(null);
-  const actions = useDockPosition(frame, mode === "area" && !!docArea, "spotlight");
+  const actions = useSpotlightPosition(frame, mode === "area" && !!docArea);
 
   useEffect(() => {
     return () => cancelAnimationFrame(probeRaf.current);
@@ -258,22 +259,20 @@ export function ReadingSpotlight({
         </div>
       </div>
       <div ref={actions} className="spotlight-frame-actions" role="group" aria-label="聚焦操作">
-        <button
-          type="button"
+        <HintButton
           aria-label="重新框选聚焦区域"
-          data-hint="重选区域"
+          hint="重选区域"
           onClick={onStartPick}
         >
           <IconRefresh className="size-3.5" />
-        </button>
-        <button
-          type="button"
+        </HintButton>
+        <HintButton
           aria-label="关闭聚焦"
-          data-hint="关闭聚焦"
+          hint="关闭聚焦"
           onClick={onExit}
         >
           <IconClose className="size-3.5" />
-        </button>
+        </HintButton>
       </div>
     </>
   );

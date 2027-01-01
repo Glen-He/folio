@@ -742,6 +742,16 @@ test("首页卡片可流畅跨间隙和跨日期排序", async ({ page }) => {
     todayTwo.slug,
   ]);
 
+  // 筛选只改变可见范围，清空后仍以最近一次落位的顺序继续排序。
+  const filter = page.getByRole("textbox", { name: "搜索汇报" });
+  await filter.fill(todayOne.slug);
+  await filter.press("Enter");
+  await expect.poll(() => dayOrder(today)).toEqual([todayOne.slug]);
+  await filter.press("Escape");
+  await expect.poll(() => dayOrder(today)).toEqual([
+    todayThree.slug, todayOne.slug, todayTwo.slug,
+  ]);
+
   // 跨日期同样在拖动中心进入目标卡片后让位，并支持放到第一位。
   const targetBox = await page
     .locator(`[data-report-dnd-slug="${todayThree.slug}"]`)
@@ -1159,7 +1169,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ emailChangeToken: "e2e-email-change-token" }),
+      body: JSON.stringify({ success: true, emailChangeToken: "e2e-email-change-token" }),
     });
   });
   await page
@@ -1173,9 +1183,13 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     width: (element as HTMLElement).offsetWidth,
     height: (element as HTMLElement).offsetHeight,
   }));
-  await emailModal
-    .getByLabel("当前邮箱验证码", { exact: true })
-    .fill("123456");
+  await page.route("**/api/account/email/verify-old", (route) =>
+    route.fulfill({ json: { success: true } }), { times: 1 });
+  const oldCode = emailModal.getByLabel("当前邮箱验证码", { exact: true });
+  await oldCode.fill("123456");
+  await expect(emailModal.getByText("验证失败", { exact: true })).toBeVisible();
+  await expect(oldCode).toHaveValue("");
+  await oldCode.fill("123456");
   await expect(
     page.getByText("设置新的登录邮箱", { exact: true }),
   ).toBeVisible();
@@ -1466,8 +1480,14 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   expect(boardSizeAgain).toEqual(boardSize);
 
   await page.goto("/account/shared");
-  await expect(page.getByRole("button", {name:"分享面板",exact:true})).toHaveAttribute("aria-pressed","true");
-  await page.getByRole("button", {name:"分享链接",exact:true}).click();
+  const management = page.getByRole("tablist", { name: "分享方式" });
+  const managedBoards = management.getByRole("tab", { name: "分享面板" });
+  const managedLinks = management.getByRole("tab", { name: "分享链接" });
+  await expect(managedBoards).toHaveAttribute("aria-selected", "true");
+  await managedBoards.press("ArrowRight");
+  await expect(managedLinks).toBeFocused();
+  await expect(managedLinks).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "分享链接" })).toBeVisible();
   await expect(page.locator("table")).toHaveCount(0);
   const shareLinksGrid = page.locator("[data-share-links-grid]");
   await expect(shareLinksGrid).toBeVisible();
@@ -1521,7 +1541,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(shareSettingsModal).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("sharing-radius.png"), fullPage: true });
 
-  await page.getByRole("button", {name:"分享面板",exact:true}).click();
+  await managedBoards.click();
   const managedBoard = page.locator("article").filter({ hasText: "带密码的测试面板" });
   const addBoardReport = managedBoard.getByRole("button", { name: /添加汇报/ });
   const copyBoardLink = managedBoard.locator('[data-copy-variant="pill"]');
@@ -1561,7 +1581,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const mobilePage = await mobileContext.newPage();
   try {
     await mobilePage.goto("/account/shared");
-    await mobilePage.getByRole("button", {name:"分享链接",exact:true}).click();
+    await mobilePage.getByRole("tab", { name: "分享链接" }).click();
     const mobileShareLinksGrid = mobilePage.locator("[data-share-links-grid]");
     expect(
       await mobileShareLinksGrid.evaluate(

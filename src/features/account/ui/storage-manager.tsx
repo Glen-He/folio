@@ -2,13 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
 import { IconDocument } from "@/shared/ui/icons";
-import { Modal } from "@/shared/ui/modal/modal";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
-import { StableButtonLabel } from "@/shared/ui/stable-button-label";
-import { OtpCodeInput } from "@/features/auth/otp-code-input";
+import { DeleteReportDialog } from "@/features/reports/upload/delete-report-dialog";
 import {
   formatStoragePercent,
   formatStorageSize,
@@ -27,12 +23,6 @@ type StorageReportItem = {
 
 type SortMode = "size" | "date";
 
-function generateConfirmCode(): string {
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
-  return String(100000 + (buf[0]! % 900000));
-}
-
 export function StorageManager({
   initialItems,
   maxBytes,
@@ -44,14 +34,9 @@ export function StorageManager({
   maxProjectBytes: number;
   maxZipBytes: number;
 }) {
-  const router = useRouter();
   const [items, setItems] = useState<StorageReportItem[]>(initialItems);
   const [sortMode, setSortMode] = useState<SortMode>("size");
   const [pending, setPending] = useState<StorageReportItem | null>(null);
-  const [code, setCode] = useState("");
-  const [typed, setTyped] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState("");
 
   const usedBytes = useMemo(
     () => items.reduce((sum, item) => sum + item.sizeBytes, 0),
@@ -75,52 +60,6 @@ export function StorageManager({
     }
     return next;
   }, [items, sortMode]);
-
-  const confirmed = pending !== null && typed === code && code !== "";
-
-  function openDelete(item: StorageReportItem) {
-    setCode(generateConfirmCode());
-    setTyped("");
-    setError("");
-    setPending(item);
-  }
-
-  function closeDelete() {
-    if (deleting) return;
-    setPending(null);
-    setTyped("");
-    setError("");
-  }
-
-  async function confirmDelete() {
-    if (!pending || !confirmed || deleting) return;
-    setDeleting(true);
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/reports/${encodeURIComponent(pending.slug)}`,
-        { method: "DELETE" },
-      );
-      if (!response.ok) {
-        const data = (await response.json().catch(() => null)) as
-          | { error?: string }
-          | null;
-        setError(data?.error ?? "删除失败，请稍后重试");
-        return;
-      }
-      const deletedSlug = pending.slug;
-      setItems((current) =>
-        current.filter((item) => item.slug !== deletedSlug),
-      );
-      setPending(null);
-      setTyped("");
-      router.refresh();
-    } catch {
-      setError("网络异常，请重试");
-    } finally {
-      setDeleting(false);
-    }
-  }
 
   return (
     <>
@@ -231,7 +170,7 @@ export function StorageManager({
                     </span>
                     <button
                       type="button"
-                      onClick={() => openDelete(item)}
+                      onClick={() => setPending(item)}
                       className="btn-pill-danger"
                     >
                       删除
@@ -244,79 +183,19 @@ export function StorageManager({
         </section>
       </div>
 
-      {/* 高危删除汇报强确认弹窗：与工作台卡片删除保持同一 6 位验证码契约 */}
-      <Modal
-        open={pending !== null}
-        onClose={closeDelete}
-        title="删除汇报"
-        busy={deleting}
-      >
-        {pending && (
-          <>
-            <p className="type-body text-[var(--text-body)]">
-              即将删除「
-              <span className="font-medium text-[var(--text-primary)]">{pending.title}</span>
-              」（释放{" "}
-              <span className="tabular-nums">
-                {formatStorageSize(pending.sizeBytes)}
-              </span>
-              ），全部汇报文件、面板入口和分享链接将同时失效，此操作不可恢复。
-            </p>
-            <p className="mt-4 type-caption text-[var(--text-secondary)]">
-              请输入验证码{" "}
-              <span className="inline-flex items-center font-medium tabular-nums text-[var(--text-primary)]">
-                {code}
-                <CopyIconButton
-                  text={code}
-                  label="复制验证码"
-                  copiedLabel="验证码已复制"
-                  onCopyError={() => setError("复制失败，请稍后重试")}
-                />
-              </span>{" "}
-              确认删除：
-            </p>
-            <OtpCodeInput
-              value={typed}
-              onValueChange={(value) => {
-                setTyped(value);
-                setError("");
-              }}
-              placeholder="输入上方 6 位验证码"
-              autoComplete="off"
-              aria-label="删除汇报验证码"
-              aria-invalid={Boolean(error)}
-              className={`input input-row mt-2 tabular-nums tracking-[0.2em] placeholder:tracking-normal ${error ? "input-error" : ""}`}
-            />
-            <p
-              role="alert"
-              className="mt-2 field-message"
-            >
-              {error}
-            </p>
-            <div className="modal-actions">
-              <button
-                type="button"
-                onClick={closeDelete}
-                disabled={deleting}
-                className="btn-secondary"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => void confirmDelete()}
-                disabled={!confirmed || deleting}
-                className="btn-danger"
-              >
-                <StableButtonLabel
-                  active={deleting ? "删除中…" : "删除"}
-                  states={["删除", "删除中…"]}
-                />
-              </button>
-            </div>
-          </>
-        )}
-      </Modal>
+      {pending && (
+        <DeleteReportDialog
+          slug={pending.slug}
+          onClose={() => setPending(null)}
+          onDeleted={() => setItems((current) => current.filter((item) => item.id !== pending.id))}
+        >
+          即将删除「
+          <span className="font-medium text-[var(--text-primary)]">{pending.title}</span>
+          」（释放{" "}
+          <span className="tabular-nums">{formatStorageSize(pending.sizeBytes)}</span>
+          ），全部汇报文件、面板入口和分享链接将同时失效，此操作不可恢复。
+        </DeleteReportDialog>
+      )}
     </>
   );
 }
