@@ -1,4 +1,3 @@
-/* 备用导航和重试提示在独立行内显示，不遮挡或拦截汇报正文。 */
 .report-viewer-shell {
   position: relative;
   display: flex;
@@ -9,7 +8,23 @@
   overflow: hidden;
 }
 
-/* 子文档接管后，标题与操作随正文滚动。父页仍负责实际操作。 */
+/* 加载时两层顶栏共用同一行，父页在收到回执的那一帧交出显示权。
+   禁用脚本或加载异常时，备用导航和重试提示各自占行，正文仍可独立阅读。 */
+@media (scripting: enabled) {
+  .report-viewer-shell:has(> .report-frame[data-shared-header]) {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .report-viewer-shell > .report-frame[data-shared-header],
+  .report-viewer-shell > .rpt-sys-head {
+    grid-area: 1 / 1;
+  }
+  .report-viewer-shell > .rpt-sys-head {
+    z-index: 1;
+    background: var(--page-bg);
+  }
+}
+
 .report-viewer-shell:has(> .report-frame[data-document-ready]) > .rpt-sys-head {
   display: none;
 }
@@ -47,12 +62,12 @@
   /* 顶栏与汇报正文对齐，横向平移由 iframe 内的报告文档处理。 */
   width: 100%;
   min-width: 0;
-  max-width: 1280px;
+  padding-inline: max(0px, (100% - 1280px) / 2);
   box-sizing: border-box;
   margin: 0 auto;
   /* 与文档内顶栏等高，切换导航时正文起点保持不变。 */
   height: 82px;
-  padding: 32px 0 10px;
+  padding-block: 32px 10px;
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     "PingFang SC", "Microsoft YaHei", sans-serif;

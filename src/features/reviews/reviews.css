@@ -14,6 +14,7 @@ body:has(.review-workspace),
 }
 
 .review-workspace {
+  container: review / inline-size;
   --review-frame: calc(var(--report-content-width) + 2 * var(--review-gutter));
   --review-rail: calc(var(--review-panel-width) + var(--review-gutter));
   --review-span: calc(var(--review-frame) + var(--review-rail));
@@ -40,30 +41,6 @@ body:has(.review-workspace),
   height: 100%;
 }
 
-/* 两栏整体居中。临界宽度只裁去两端的画布留白，正文与栏间距保持不变。 */
-.review-canvas-pane[data-docked="true"] {
-  flex: 0 0 var(--review-frame);
-}
-
-/* 悬浮时预留等宽的平移余量，保证最右一列可以移至栏外。 */
-.review-canvas-pane[data-floating="true"] {
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-y: none;
-}
-
-.review-canvas-pane[data-floating="true"] > .report-viewer-shell {
-  width: var(--review-span);
-  min-width: var(--review-span);
-  padding-right: var(--review-rail);
-  background: var(--page-bg);
-}
-
-.review-canvas-pane[data-floating="true"] .report-frame {
-  width: var(--review-frame);
-  height: 100%;
-}
-
 /* ============ 右侧审阅圆角白卡：宽屏并排停靠，窄屏切换为悬浮覆盖层 ============ */
 .review-drawer-rail {
   position: relative;
@@ -73,16 +50,6 @@ body:has(.review-workspace),
   height: 100%;
   padding: var(--space-5) var(--review-gutter) var(--space-5) 0;
   background: var(--page-bg);
-}
-
-.review-drawer-rail[data-floating="true"] {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--z-dropdown);
-  background: transparent;
-  pointer-events: none;
 }
 
 /* 审阅面板左边缘极轻吸附把手（展开态贴卡片左缘 › 收折，收折态贴屏幕右缘 ‹ 展开） */
@@ -108,17 +75,6 @@ body:has(.review-workspace),
     color 150ms ease,
     width 150ms ease,
     left 150ms ease;
-}
-
-/* 只裁掉把手与面板接缝处的投影，保留按钮完整的键盘焦点环。 */
-.review-drawer-rail[data-floating="true"] .review-edge-handle::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: var(--shadow-floating);
-  clip-path: inset(-100% 0 -100% -100%);
-  pointer-events: none;
 }
 
 .review-edge-handle:hover {
@@ -151,11 +107,6 @@ body:has(.review-workspace),
   color: var(--text-primary);
   overflow: hidden;
   z-index: var(--z-dropdown);
-}
-
-.review-drawer-rail[data-floating="true"] .review-drawer {
-  pointer-events: auto;
-  box-shadow: var(--shadow-floating);
 }
 
 .review-drawer-head {
@@ -765,8 +716,70 @@ body:has(.review-workspace),
   width: max-content;
 }
 
-@media (max-width: 899px) {
-  .review-drawer-rail[data-floating] {
+/* 停靠下限为正文 1280 + 侧栏 360 + 间隔 24 + 两侧各 16。首帧和交互共用容器断点。 */
+@container review (width >= 1696px) {
+  .review-workspace[data-panel="frame"] .review-canvas-pane {
+    flex: 0 0 var(--review-frame);
+  }
+
+  .review-workspace[data-panel="frame"] .reading-tools[data-view="browse"] {
+    right: calc((100% - var(--review-span)) / 2 + var(--review-rail) + var(--review-gutter));
+  }
+}
+
+@container review (width < 1696px) {
+  .review-canvas-pane { --review-layout: floating; }
+
+  /* 悬浮时预留等宽的平移余量，保证最右一列可以移至栏外。 */
+  .review-workspace[data-panel] .review-canvas-pane {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-y: none;
+  }
+
+  .review-workspace[data-panel] .review-canvas-pane > .report-viewer-shell {
+    width: var(--review-span);
+    min-width: var(--review-span);
+    padding-right: var(--review-rail);
+    background: var(--page-bg);
+  }
+
+  .review-workspace[data-panel] .review-canvas-pane .report-frame {
+    width: var(--review-frame);
+    height: 100%;
+  }
+
+  .review-drawer-rail {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-dropdown);
+    background: transparent;
+    pointer-events: none;
+  }
+
+  /* 只裁掉把手与面板接缝处的投影，保留按钮完整的键盘焦点环。 */
+  .review-drawer-rail .review-edge-handle::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--shadow-floating);
+    clip-path: inset(-100% 0 -100% -100%);
+    pointer-events: none;
+  }
+
+  .review-drawer-rail .review-drawer {
+    pointer-events: auto;
+    box-shadow: var(--shadow-floating);
+  }
+}
+
+@container review (width < 900px) {
+  .review-canvas-pane { --review-layout: compact; }
+
+  .review-drawer-rail {
     width: calc(var(--review-panel-width) + var(--space-3));
     max-width: calc(100% - var(--space-7));
     padding: var(--space-3) var(--space-3) var(--space-3) 0;
@@ -829,9 +842,6 @@ body:has(.review-workspace),
 }
 .reading-tools[data-view="browse"] {
   right: calc(var(--review-rail) + var(--review-gutter));
-}
-.review-workspace:has([data-docked="true"]) .reading-tools[data-view="browse"] {
-  right: calc((100% - var(--review-span)) / 2 + var(--review-rail) + var(--review-gutter));
 }
 /* 画笔在审阅栏下方，主动打开的导航与查找框始终可操作。 */
 .reading-tools[data-view="browse"] ~ .review-drawer-rail {

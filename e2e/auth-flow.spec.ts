@@ -1,3 +1,4 @@
+import { beforeHydration, checkFirstLayout, trackBounds } from "./support/layout";
 import { devices, expect, test, type Locator } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -1107,6 +1108,9 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   await expect(page).toHaveURL(/\/home$/);
   expect(loginSubmissions).toBe(1);
   await expect(page.getByRole("link", { name: "系统管理" })).toHaveCount(0);
+  await checkFirstLayout(page, "/admin", "h1");
+  await expect(page.getByRole("heading", { name: "管理后台" })).toBeVisible();
+  await page.goto("/home");
   await page.getByRole("link", { name: "用户中心" }).click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByRole("heading", { name: "个人资料" })).toBeVisible();
@@ -1249,6 +1253,21 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const inviteCodeText = await inviteCode.textContent();
   await expect(page.getByText("0 人", { exact: true })).toBeVisible();
   await expect(page.getByText("正常使用", { exact: true })).toBeVisible();
+  const rotate = page.getByRole("button", { name: "更换", exact: true });
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/account/invites", async (route) => {
+    await release.promise;
+    await route.fulfill({ status: 503, json: { error: "未更换" } });
+  }, { times: 1 });
+  const checkButton = await trackBounds(rotate);
+  await rotate.click();
+  try {
+    await expect(page.getByRole("button", { name: "处理中…" })).toBeDisabled();
+  } finally {
+    release.resolve();
+  }
+  await expect(rotate).toBeEnabled();
+  await checkButton();
   await page.getByRole("link", { name: "返回", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
   await page.reload();
@@ -1259,7 +1278,7 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
     invitationRow.locator("code").filter({ hasText: inviteCodeText ?? "" }).first(),
   ).toBeVisible();
   const copyInviteButton = invitationRow.locator('[data-copy-variant="icon"]');
-  await expectClipboardWrite(new URL("/#invite=" + inviteCodeText, page.url()).href);
+  await expectClipboardWrite(new URL("/?mode=signup#invite=" + inviteCodeText, page.url()).href);
   await copyInviteButton.click();
   await expect(copyInviteButton).toHaveAttribute("data-copy-state", "copied");
   await expect(copyInviteButton).toHaveCSS("color", "rgb(25, 128, 71)");
@@ -1642,7 +1661,23 @@ test("密码登录、重新验证与分享弹窗交互保持稳定", async ({ pa
   const visitorContext = await visitorBrowser!.newContext();
   const visitor = await visitorContext.newPage();
   const origin = new URL(page.url()).origin;
+  const unlocking = Promise.withResolvers<void>();
+  const allowUnlock = Promise.withResolvers<void>();
+  await visitor.route("**/api/share-board/*/unlock", async (route) => {
+    unlocking.resolve();
+    await allowUnlock.promise;
+    await route.continue();
+  }, { times: 1 });
   await visitor.goto(`${origin}/board/${boardToken}#pwd=${boardPasscode}`);
+  await unlocking.promise;
+  try {
+    await expect(visitor.getByText("正在验证分享链接…")).toBeVisible();
+    await expect(visitor.getByPlaceholder("4 位提取码")).toBeHidden();
+    expect(new URL(visitor.url()).hash).toBe("");
+  } finally {
+    allowUnlock.resolve();
+  }
+  await expect(visitor.locator(".status-card")).toHaveCount(0);
   await expect(visitor.getByRole("heading", { name: "带密码的测试面板" })).toBeVisible();
   await expect(visitor.getByPlaceholder("4 位提取码")).toBeHidden();
   expect(new URL(visitor.url()).hash).toBe("");
@@ -1836,4 +1871,24 @@ test("窄屏修改昵称与裁剪、移除头像，刷新后与账号保持一�
   await expect(avatar.locator("img")).toHaveCount(0);
   await page.reload();
   await expect(avatar).toContainText("审");
+});
+
+test("认证与找回页首屏在脚本接管前后保持原位", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await checkFirstLayout(page, "/", ".auth-submit");
+  await checkFirstLayout(page, "/forgot", ".status-card");
+  await checkFirstLayout(page, "/reset?token=example", ".status-card");
+});
+
+test("邀请入口首帧直接显示注册，接管后仅填入邀请码", async ({ page }) => {
+  let check: () => Promise<void>;
+  const input = page.locator("#auth-invite-code");
+  await beforeHydration(page, "/?mode=signup#invite=A1B2C3", async () => {
+    await expect(page.locator(".auth-tabs")).toBeVisible();
+    expect(await input.count()).toBe(1);
+    await expect(input).not.toBeEditable();
+    check = await trackBounds(input);
+  });
+  await expect(input).toHaveValue("A1B2C3");
+  await check!();
 });

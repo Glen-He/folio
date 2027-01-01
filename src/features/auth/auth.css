@@ -253,6 +253,7 @@
     font-size 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+.auth-input-code[aria-busy="true"] + .auth-floating-label,
 .auth-input:focus + .auth-floating-label,
 .auth-input:not(:placeholder-shown) + .auth-floating-label,
 .auth-input:is(:autofill, :-webkit-autofill) + .auth-floating-label {

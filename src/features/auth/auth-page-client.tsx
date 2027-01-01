@@ -56,23 +56,26 @@ const ICON_INVITE = <IconGift className="h-[18px] w-[18px]" />;
  * 密码登录在一次 Server Action 中完成；注册与游客流程仍由 auth-flow 封装。
  */
 export function AuthPageClient({
+  initialSignup,
   registrationOpen,
   inviteRequired,
 }: {
+  initialSignup: boolean;
   registrationOpen: boolean;
   inviteRequired: boolean;
 }) {
   const invited = useSyncExternalStore(
     subscribeToFragment,
     () => inviteCodeFromFragment(window.location.hash),
-    () => null,
+    () => undefined,
   );
   const [chosenMode, setMode] = useState<Mode | null>(null);
-  const mode = chosenMode ?? (invited ? "signup" : "signin");
+  const mode = chosenMode ?? (initialSignup || invited ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [typedInvite, setInviteCode] = useState("");
-  const inviteLocked = invited !== null;
+  const invitePending = initialSignup && invited === undefined;
+  const inviteLocked = invited != null;
   const inviteCode = invited ?? typedInvite;
   const [inviteError, setInviteError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -395,7 +398,6 @@ export function AuthPageClient({
                             <span className="auth-input-icon">{ICON_INVITE}</span>
                             <input
                               id="auth-invite-code"
-                              name="inviteCode"
                               type="text"
                               inputMode="text"
                               maxLength={INVITE_CODE_LENGTH}
@@ -416,8 +418,8 @@ export function AuthPageClient({
                               {...NO_AUTOFILL_INPUT_PROPS}
                               autoCapitalize="characters"
                               spellCheck={false}
-                              readOnly={inviteLocked}
-                              aria-readonly={inviteLocked}
+                              readOnly={invitePending || inviteLocked}
+                              aria-busy={invitePending}
                               disabled={fieldsDisabled}
                               className={`auth-input auth-input-code ${inviteError ? "auth-input-error" : ""}`}
                             />
@@ -450,7 +452,7 @@ export function AuthPageClient({
                 <div className="auth-actions">
                   <button
                     type="submit"
-                    disabled={authBusy || (isSignUp && !registrationOpen)}
+                    disabled={authBusy || (isSignUp && (invitePending || !registrationOpen))}
                     className="auth-submit"
                   >
                     {loading || loginPending

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { useClientSnapshot } from "@/shared/use-client-snapshot";
 import { TopNotice } from "@/features/auth/top-notice";
 import { IconClock, IconUser } from "@/shared/ui/icons";
 import {
@@ -67,10 +68,8 @@ function ClockIcon() {
 }
 
 // 首屏通知取自当前标签页，等客户端接管后再读取一次，避免服务端与客户端标记不一致。
-const subscribeToHydration = () => () => {};
-
 export function GuestToasts() {
-  const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  const ready = useClientSnapshot(() => true);
   return ready ? <GuestNotices /> : null;
 }
 

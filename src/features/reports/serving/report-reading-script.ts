@@ -3,6 +3,17 @@ import { excludedTextTags, textBlockTags } from "../data/report-text";
 // 与审阅桥共用章节、分页与相机定位。只有主动跳转才保存返回点，滚轮滚动只更新进度。
 export const reportReadingScript = String.raw`
   var headings=[],readingTimer,returnPoints=[],readingStarted=false,readingEpoch=0;
+  // 只在正文跨过固定距离时通知父页，独立于章节解析、进度采样和延迟脚本。
+  const backToTopDistance=320;
+  var backToTopVisible;
+  function syncBackToTop(force){
+    const visible=window.scrollY>=backToTopDistance;
+    if(!force&&visible===backToTopVisible)return;
+    backToTopVisible=visible;
+    emit({type:"back-to-top-visibility",visible:visible});
+  }
+  window.addEventListener("scroll",function(){syncBackToTop(false)},{passive:true});
+  window.addEventListener("pageshow",function(){syncBackToTop(true)});
   // 优先定位阅读区内有稳定编号的条目，普通内容记录版本内的结构序号。
   function landmarks(root){return controls(root,"[data-entry-key],article.hit,details:not(.hit > details),tbody > tr,figure,h3,[_echarts_instance_]").filter(function(e){return !e.closest("dialog,template")})}
   function landmark(root){
@@ -383,9 +394,14 @@ export const reportReadingScript = String.raw`
        e.target.closest?.("input,select,textarea,[contenteditable],button,a,summary"))return;
     if(/^[0-9]$/.test(e.key)||["Enter","Escape","Backspace"].includes(e.key))emit({type:"chapter-key",key:e.key});
   });
+  function flushReading(){
+    if(!readingTimer)return;
+    clearTimeout(readingTimer);
+    readingTimer=null;
+    readingPosition(false);
+  }
   function scheduleReading(){
-    if(readingTimer)return;
-    readingTimer=setTimeout(function(){readingTimer=null;readingPosition(false)},140);
+    if(!readingTimer)readingTimer=setTimeout(flushReading,140);
   }
   function sameViewState(a,b){
     if(JSON.stringify(a.filters)!==JSON.stringify(b.filters))return false;
@@ -456,6 +472,8 @@ export const reportReadingScript = String.raw`
   }
   ["input","change","click","toggle","pointerup"].forEach(function(kind){document.addEventListener(kind,scheduleReading,true)});
   window.addEventListener("scroll",scheduleReading,{passive:true});
+  // 滚动结束时立即记下最后一段位移，短滚动后直接离开也能保存。
+  document.addEventListener("scrollend",flushReading);
   window.addEventListener("resize",scheduleReading);
   // 指针跨入沙箱时，外层按钮可能收不到离开事件。仅在悬停后监听一次正文移动。
   function enteredReading(){emit({type:"reading-enter"})}

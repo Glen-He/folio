@@ -1,3 +1,4 @@
+import { beforeHydration, trackBounds } from "./support/layout";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -177,7 +178,36 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
       await expect(visitor.getByText("该汇报已不在分享面板中")).toBeVisible();
       await expect(visitor.locator("iframe")).toHaveCount(0);
     }
-    await visitor.goto(`${origin}/share/${share.token}`);
+    const release = Promise.withResolvers<void>();
+    const received = Promise.withResolvers<void>();
+    await visitor.route("**/api/share/*/unlock", async (route) => {
+      received.resolve();
+      await release.promise;
+      await route.fulfill({ status: 503, json: { error: "自动验证失败" } });
+    }, { times: 1 });
+    const link = origin + "/share/" + share.token;
+    const manual = visitor.getByLabel("提取码", { exact: true });
+    const progress = visitor.getByRole("status").filter({ hasText: "正在验证分享链接" });
+    let checkGate: () => Promise<void>;
+    await beforeHydration(visitor, link + "#pwd=A7B2", async () => {
+      await expect(progress).toBeVisible();
+      await expect(manual).toBeHidden();
+      checkGate = await trackBounds(visitor.locator(".status-card"));
+    });
+    await received.promise;
+    try {
+      expect(new URL(visitor.url()).hash).toBe("");
+      await expect(progress).toBeVisible();
+      await expect(manual).toBeHidden();
+      await expect(manual).toHaveValue("");
+    } finally {
+      release.resolve();
+    }
+    await expect(manual).toBeEditable();
+    await expect(manual).toHaveValue("");
+    await expect(visitor.locator(".status-card").getByRole("alert")).toContainText("自动验证失败");
+    await checkGate!();
+    await visitor.goto(link);
     await expect(visitor.getByPlaceholder("4 位提取码")).toBeVisible();
     await expect(visitor.locator("iframe")).toHaveCount(0);
     const code = visitor.getByPlaceholder("4 位提取码");

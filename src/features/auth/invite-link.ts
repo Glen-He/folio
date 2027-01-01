@@ -1,8 +1,11 @@
 import { inviteCodeHasValidFormat, normalizeInviteCode } from "./invite-code";
 
-/** 构造不会发送给服务器或 Referer 的邀请码 fragment。 */
-export function inviteLinkFragment(code: string): string {
-  return `invite=${encodeURIComponent(normalizeInviteCode(code))}`;
+/** 入口模式供服务端首屏选择页签，邀请码只写入片段。 */
+export function invitationUrl(origin: string, code: string): string {
+  const url = new URL("/", origin);
+  url.searchParams.set("mode", "signup");
+  url.hash = "invite=" + encodeURIComponent(normalizeInviteCode(code));
+  return url.href;
 }
 
 /** 从邀请链接 fragment 中读取规范化的六位邀请码。 */

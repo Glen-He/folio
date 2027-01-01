@@ -316,6 +316,10 @@ export function ReviewDetailPanel({
   }, []);
 
   const items = review?.items ?? [];
+  // 单条会话读完后保留筛选行，避免下方批注跟着未读提示消失而上移。
+  const hasConversation = items.length > 1 || items.some((item) =>
+    item.replies.length > 0 || item.createdByRole !== (isOwner ? "owner" : "reviewer"),
+  );
   const canEdit = !(review?.locked ?? false);
   const displayTitle = review?.title || pendingTitle || "新审阅记录";
 
@@ -955,7 +959,7 @@ export function ReviewDetailPanel({
         )}
 
         {items.length > 0 &&
-          (items.length > 1 || unread.size > 0 || filtering || filterOpen) && (
+          (hasConversation || filtering || filterOpen) && (
             <>
               <div className="review-navigation type-caption">
                 <button

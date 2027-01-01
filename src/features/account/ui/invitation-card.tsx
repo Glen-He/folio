@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CopyIconButton } from "@/shared/ui/copy-feedback-button";
-import { inviteLinkFragment } from "@/features/auth/invite-link";
+import { invitationUrl } from "@/features/auth/invite-link";
 import type { InviteSummary } from "@/features/auth/registration-invites";
 
 // 用户中心内的邀请注册摘要行：行内直接展示邀请码、已邀请人数与一键复制，
@@ -35,7 +35,7 @@ export function InvitationCard({
                   inline
                   className="-my-0.5"
                   text={() =>
-                    `${window.location.origin}/#${inviteLinkFragment(initialInvite.code!)}`
+                    invitationUrl(window.location.origin, initialInvite.code!)
                   }
                   label="复制邀请链接"
                   copiedLabel="邀请链接已复制"

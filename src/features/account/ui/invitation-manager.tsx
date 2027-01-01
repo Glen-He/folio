@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CopyPillButton } from "@/shared/ui/copy-feedback-button";
 import { Modal } from "@/shared/ui/modal/modal";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
-import { inviteLinkFragment } from "@/features/auth/invite-link";
+import { invitationUrl } from "@/features/auth/invite-link";
 import type { InviteSummary } from "@/features/auth/registration-invites";
 
 // 独立邀请注册与活动页（/account/invitations）：一步直达管理邀请码（生成 / 复制 / 更换 / 撤销），
@@ -96,7 +96,7 @@ export function InvitationManager({
                       <CopyPillButton
                         key={invite.code}
                         text={() =>
-                          `${window.location.origin}/#${inviteLinkFragment(invite.code!)}`
+                          invitationUrl(window.location.origin, invite.code!)
                         }
                         label="复制链接"
                         copiedLabel="已复制"
@@ -121,7 +121,10 @@ export function InvitationManager({
                       onClick={() => void mutate("PATCH")}
                       className="btn-pill"
                     >
-                      {busy ? "处理中…" : "更换"}
+                      <StableButtonLabel
+                        active={busy ? "处理中…" : "更换"}
+                        states={["更换", "处理中…"]}
+                      />
                     </button>
                   </div>
                 </div>

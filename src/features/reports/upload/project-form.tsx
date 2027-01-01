@@ -26,6 +26,7 @@ import { PageHeader } from "@/shared/ui/page-header";
 import { networkFailureCopy, uploadErrorCopy } from "./upload-errors";
 import { LIMITS, charWeight } from "@/features/reports/upload/char-limit";
 import {
+  isTagColor,
   DEFAULT_TAG_COLOR,
   TAG_PALETTE,
   tagSwatchColor,
@@ -33,7 +34,8 @@ import {
 } from "@/features/reports/tag-colors";
 
 import { SelectMenu } from "@/shared/ui/select-menu";
-import type { DisplayMode } from "@/features/reports/display-mode";
+import { useClientSnapshot } from "@/shared/use-client-snapshot";
+import { isDisplayMode, type DisplayMode } from "@/features/reports/display-mode";
 
 export type ProjectFormValues = {
   displayMode: DisplayMode;
@@ -56,6 +58,25 @@ function localDateIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function readDraft(key: string, original: string, creating: boolean) {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      !Number.isFinite(raw?.at) || Date.now() - raw.at >= 86400000 ||
+      (!creating && raw.base !== original)
+    ) return null;
+    const data = JSON.parse(raw.values);
+    if (
+      !isDisplayMode(data?.displayMode) || !isTagColor(data.tagColor) ||
+      ![data.title, data.date, data.tag, data.keywords, data.description]
+        .every((value) => typeof value === "string")
+    ) return null;
+    return { values: data as ProjectFormValues, file: raw.file === true };
+  } catch {
+    return null;
+  }
 }
 
 type Errors = {
@@ -129,41 +150,44 @@ export function ProjectForm({
     file: File | null,
   ) => Promise<string | null>;
 }) {
-  const [displayMode, setDisplayMode] = useState<DisplayMode>(
-    initial?.displayMode ?? "frame",
-  );
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [date, setDate] = useState(() => initial?.date ?? localDateIso());
-  const [tag, setTag] = useState(initial?.tag ?? "");
-  const [tagColor, setTagColor] = useState(
-    initial?.tagColor ?? DEFAULT_TAG_COLOR,
-  );
+  const pathname = usePathname();
+  const key = "workspace:v1:form:" + account + ":" + pathname;
+  const [base] = useState<ProjectFormValues>(() => ({
+    displayMode: initial?.displayMode ?? "frame",
+    title: initial?.title ?? "",
+    date: initial?.date ?? "",
+    tag: initial?.tag ?? "",
+    tagColor: initial?.tagColor ?? DEFAULT_TAG_COLOR,
+    keywords: initial?.keywords ?? "",
+    description: initial?.description ?? "",
+  }));
+  const session = useClientSnapshot(() => {
+    const values = { ...base, date: base.date || localDateIso() };
+    const original = JSON.stringify(values);
+    const draft = readDraft(key, original, requireFile);
+    return { original, values: draft?.values ?? values, file: draft?.file ?? false };
+  });
+  const ready = session !== undefined;
+  const original = session?.original;
+  const [edits, setEdits] = useState<Partial<ProjectFormValues>>({});
+  const { displayMode, title, date, tag, tagColor, keywords, description } = {
+    ...(session?.values ?? base),
+    ...edits,
+  };
+  function update(change: Partial<ProjectFormValues>) {
+    setEdits((previous) => ({ ...previous, ...change }));
+  }
   const [colorOpen, setColorOpen] = useState(false);
-  const [keywords, setKeywords] = useState(initial?.keywords ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [drag, setDrag] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState("");
   // 指南入口带来源路径：从指南返回时回到当前页（新建/编辑），而不是固定回首页
-  const pathname = usePathname();
   const router = useRouter();
   const [discard, setDiscard] = useState(false);
-  const [missingFile, setMissingFile] = useState(false);
-  const [ready, setReady] = useState(false);
-  const key = "workspace:v1:form:" + account + ":" + pathname;
-  const [original] = useState(() =>
-    JSON.stringify({
-      displayMode,
-      title,
-      date,
-      tag,
-      tagColor,
-      keywords,
-      description,
-    }),
-  );
+  const [fileResolved, setFileResolved] = useState(false);
+  const missingFile = !!session?.file && !fileResolved;
   const serialized = JSON.stringify({
     displayMode,
     title,
@@ -173,7 +197,7 @@ export function ProjectForm({
     keywords,
     description,
   });
-  const dirty = serialized !== original || !!file || missingFile;
+  const dirty = ready && (serialized !== original || !!file || missingFile);
   const done = useRef(false);
   function resetDraft() {
     done.current = true;
@@ -181,32 +205,6 @@ export function ProjectForm({
       sessionStorage.removeItem(key);
     } catch {}
   }
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      try {
-        const raw = JSON.parse(sessionStorage.getItem(key) ?? "null");
-        if (
-          raw &&
-          Date.now() - raw.at < 86400000 &&
-          (requireFile || raw.base === original)
-        ) {
-          const data = JSON.parse(raw.values);
-          setTitle(data.title);
-          setDate(data.date);
-          setTag(data.tag);
-          setTagColor(data.tagColor);
-          setKeywords(data.keywords);
-          setDisplayMode(data.displayMode);
-          setDescription(data.description);
-          setMissingFile(raw.file);
-        }
-      } catch {
-      } finally {
-        setReady(true);
-      }
-    });
-    return () => cancelAnimationFrame(id);
-  }, [key, requireFile, original]);
   useEffect(() => {
     if (!ready || done.current) return;
     try {
@@ -235,7 +233,7 @@ export function ProjectForm({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   function acceptFile(f: File | null | undefined) {
-    if (loading || !f) return;
+    if (!ready || loading || !f) return;
     const error = !uploadFileKind(f)
       ? "请选择 ZIP 压缩包或 HTML 文件"
       : f.size > MAX_ZIP_BYTES
@@ -245,7 +243,7 @@ export function ProjectForm({
       setErrors((p) => ({ ...p, file: file ? error + "，已保留原选择" : error }));
       return;
     }
-    setMissingFile(false);
+    setFileResolved(true);
     setFile(f);
     setErrors((p) => ({ ...p, file: undefined }));
   }
@@ -332,7 +330,7 @@ export function ProjectForm({
         <form
           onSubmit={handleSubmit}
           noValidate
-          aria-busy={loading}
+          aria-busy={!ready || loading}
           onDragOver={(e) => {
             if (loading) e.preventDefault();
           }}
@@ -341,8 +339,8 @@ export function ProjectForm({
           }}
         >
           <fieldset
-            disabled={loading}
-            inert={loading}
+            disabled={!ready || loading}
+            inert={!ready || loading}
             className="project-grid min-w-0"
           >
             {/* ── 基本信息 ── */}
@@ -359,7 +357,7 @@ export function ProjectForm({
                   placeholder={`${LIMITS.title} 字内`}
                   value={title}
                   onChange={(e) => {
-                    setTitle(e.target.value);
+                    update({ title: e.target.value });
                     setSubmitError("");
                     setErrors((p) => ({
                       ...p,
@@ -384,7 +382,7 @@ export function ProjectForm({
                     value={date}
                     ariaLabel="日期"
                     onChange={(v) => {
-                      setDate(v);
+                      update({ date: v });
                       if (errors.date)
                         setErrors((p) => ({ ...p, date: undefined }));
                     }}
@@ -403,7 +401,7 @@ export function ProjectForm({
                       { value: "frame", label: "汇报展示" },
                       { value: "bare", label: "网页发布" },
                     ]}
-                    onChange={setDisplayMode}
+                    onChange={(displayMode) => update({ displayMode })}
                     disabled={loading}
                   />
                   <p className="project-error" />
@@ -427,7 +425,7 @@ export function ProjectForm({
                     placeholder={`${LIMITS.tag} 字内`}
                     value={tag}
                     onChange={(e) => {
-                      setTag(e.target.value);
+                      update({ tag: e.target.value });
                       setSubmitError("");
                       setErrors((p) => ({
                         ...p,
@@ -458,7 +456,7 @@ export function ProjectForm({
                       className="flex flex-wrap gap-[var(--option-gap)]"
                       value={tagColor}
                       onChange={(color) => {
-                        setTagColor(color);
+                        update({ tagColor: color });
                         setColorOpen(false);
                       }}
                       onReselect={() => setColorOpen(false)}
@@ -495,7 +493,7 @@ export function ProjectForm({
                   placeholder={`用逗号分隔，${LIMITS.keywords} 字内`}
                   value={keywords}
                   onChange={(e) => {
-                    setKeywords(e.target.value);
+                    update({ keywords: e.target.value });
                     setSubmitError("");
                     setErrors((p) => ({
                       ...p,
@@ -526,7 +524,7 @@ export function ProjectForm({
                   placeholder={`${LIMITS.description} 字内`}
                   value={description}
                   onChange={(e) => {
-                    setDescription(e.target.value);
+                    update({ description: e.target.value });
                     setSubmitError("");
                     setErrors((p) => ({
                       ...p,
@@ -674,7 +672,7 @@ export function ProjectForm({
                         type="button"
                         className="btn-action type-control-sm"
                         onClick={() => {
-                          setMissingFile(false);
+                          setFileResolved(true);
                           setErrors((p) => ({ ...p, file: undefined }));
                         }}
                       >

@@ -1,4 +1,6 @@
+import { beforeHydration, checkFirstLayout, trackBounds } from "./support/layout";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import {
@@ -62,7 +64,7 @@ async function expectOptionRows(options: Locator, height: 28 | 32) {
   expect(rows[1].top - rows[0].bottom).toBeCloseTo(2);
 }
 
-async function startReview(
+async function uploadReviewReport(
   page: Page,
   displayMode: "frame" | "bare",
   content = "",
@@ -83,6 +85,11 @@ async function startReview(
   });
   expect(upload.status()).toBe(200);
   const { slug } = await upload.json();
+  return slug as string;
+}
+
+async function startReview(page: Page, displayMode: "frame" | "bare", content = "") {
+  const slug = await uploadReviewReport(page, displayMode, content);
   await page.goto(`/view/${slug}?reviews=1`);
   if (displayMode === "frame") {
     await expect(button(page, "阅读目录")).toBeVisible();
@@ -243,10 +250,7 @@ test("宽屏整体居中，悬浮时保留正文尺寸，收折后工具栏归�
     expect((await card.boundingBox())!.width).toBe(1280);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator(".review-drawer-rail")).toHaveAttribute(
-    "data-floating",
-    "true",
-  );
+  await expect(page.locator(".review-drawer-rail")).toHaveCSS("position", "absolute");
   expect((await card.boundingBox())!.width).toBe(1280);
   await button(page, "收折审阅面板").click();
   await expect(page.locator(".reading-pill")).toHaveCount(0);
@@ -940,6 +944,10 @@ test("更新汇报版本后不沿用旧进度", async ({ page }) => {
   const frame = page.frameLocator(".report-frame");
   await frame.locator("body").evaluate(() => window.scrollTo(0, 880));
   await expect(button(page, "回到顶部")).toBeVisible();
+  // 回顶开关独立于进度保存，直接确认待测的上一版本已有进度。
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some(
+    (key) => key.startsWith("workspace:v1:reading:") && JSON.parse(localStorage[key]).y === 880,
+  ))).toBe(true);
   await page.goto(path);
   await button(page, "阅读目录").click();
   await expect(button(page, "继续上次阅读")).toBeVisible();
@@ -961,6 +969,106 @@ test("更新汇报版本后不沿用旧进度", async ({ page }) => {
   await button(page, "阅读目录").click();
   await expect(page.locator(".reading-list")).toContainText("新章节");
   await expect(button(page, "继续上次阅读")).toHaveCount(0);
+});
+
+test("首次打开顶栏交接只占一行，回执延迟时正文位置不变", async ({ page }) => {
+  const slug = await uploadReviewReport(page, "frame");
+  // 卡住子文档已经就绪、父页尚未处理回执的瞬间，直接检查绘制位置。
+  await page.addInitScript((key) => {
+    if (window !== window.top) return;
+    function measure() {
+      const frame = document.querySelector(".report-frame");
+      if (frame && frame.getBoundingClientRect().top !== 0)
+        document.documentElement.dataset.shifted = "true";
+      if (!frame?.hasAttribute("data-document-ready")) requestAnimationFrame(measure);
+    }
+    requestAnimationFrame(measure);
+    const hold = (event: MessageEvent) => {
+      if (!event.data?.[key]) return;
+      event.stopImmediatePropagation();
+      document.documentElement.dataset.held = "true";
+      window.addEventListener("release-header", () => {
+        window.removeEventListener("message", hold, true);
+        window.dispatchEvent(new MessageEvent("message", {
+          data: event.data, source: event.source, origin: event.origin,
+        }));
+      }, { once: true });
+    };
+    window.addEventListener("message", hold, true);
+  }, REPORT_MESSAGE.documentReady);
+  await page.goto("/view/" + slug);
+  await expect(page.locator("html")).toHaveAttribute("data-held", "true");
+  const outer = page.locator(".rpt-sys-head");
+  const frame = page.frameLocator(".report-frame");
+  const inner = frame.locator("[data-viewer-header]");
+  const content = frame.locator("h2");
+  await expect(outer.getByRole("heading")).toHaveText("审阅验收");
+  await expect(content).toBeInViewport();
+  const before = await content.boundingBox();
+  const slot = await outer.boundingBox();
+  expect(slot).not.toBeNull();
+  expect(await inner.boundingBox()).toEqual(slot);
+  expect(await outer.evaluate((header) => {
+    const box = header.getBoundingClientRect();
+    const front = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return header.contains(front) && getComputedStyle(header).backgroundColor !== "rgba(0, 0, 0, 0)";
+  })).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("release-header")));
+  await expect(outer).toBeHidden();
+  await expect(inner.getByRole("heading")).toHaveText("审阅验收");
+  await expect(inner.getByRole("button", { name: "返回" })).toBeVisible();
+  expect(await content.boundingBox()).toEqual(before);
+  expect(await page.locator("html").getAttribute("data-shifted")).toBeNull();
+  const loaded = page.waitForEvent("framenavigated", (child) => child.parentFrame() === page.mainFrame());
+  await content.evaluate(() => window.location.reload());
+  await loaded;
+  await expect(inner.getByRole("heading")).toHaveText("审阅验收");
+  await expect(outer).toBeHidden();
+});
+
+test("回到顶部按正文固定距离切换，不等待慢脚本和阅读进度采样", async ({ page }) => {
+  const top = button(page, "回到顶部");
+  const body = page.frameLocator(".report-frame").locator("body");
+  for (const height of [640, 1080]) {
+    await page.setViewportSize({ width: 1440, height });
+    const slug = await uploadReviewReport(page, "frame",
+      '<div style="height:' + height * 4 + 'px"></div>');
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/report/*/deferred.js", async (route) => {
+      await blocked;
+      await route.fulfill({ contentType: "application/javascript", body: "" });
+    }, { times: 1 });
+    await page.route("**/report/*/report.html", async (route) => {
+      const original = await route.fetch();
+      await route.fulfill({
+        response: original,
+        body: (await original.text()).replace("</head>",
+          '<script defer src="./deferred.js"></script></head>'),
+      });
+    }, { times: 1 });
+    try {
+      await page.goto("/view/" + slug, { waitUntil: "domcontentloaded" });
+      await expect(page.locator(".report-frame[data-document-ready]")).toBeVisible();
+      await expect(button(page, "阅读目录")).toBeVisible();
+      const scroll = (y: number) => body.evaluate((_, y) => window.scrollTo(0, y), y);
+      await scroll(319);
+      await expect(top).toHaveCount(0);
+      await scroll(320);
+      await expect(top).toBeVisible();
+      await scroll(319);
+      await expect(top).toHaveCount(0);
+      await scroll(320);
+      await expect(top).toBeVisible();
+    } finally {
+      release();
+    }
+    await page.waitForLoadState("load");
+    await expect(top).toBeVisible();
+    await top.click();
+    await expect.poll(() => body.evaluate(() => window.scrollY)).toBe(0);
+    await expect(top).toHaveCount(0);
+  }
 });
 
 test("父页脚本未启动也能阅读、返回并通过历史记录重新打开", async ({
@@ -1003,9 +1111,12 @@ test("未收到文档回执时保留正文和返回入口，重新加载后恢�
   const frame = page.frameLocator(".report-frame");
   const back = page.locator(".rpt-sys-head a");
   await expect(back).toBeVisible();
-  await expect(frame.getByText("可读正文")).toBeVisible();
+  const body = frame.getByText("可读正文");
+  await expect(body).toBeVisible();
   await expect(button(page, "重新加载")).toBeVisible({ timeout: 12000 });
-  await expect(frame.getByText("可读正文")).toBeVisible();
+  const header = await page.locator(".rpt-sys-head").boundingBox();
+  await expect(body).toBeInViewport();
+  expect((await body.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
   await button(page, "重新加载").click();
   await expect(frame.locator("h2")).toHaveText("测试章节");
   await expect(frame.locator("[data-viewer-header] button[data-action=back]")).toBeVisible();
@@ -1916,7 +2027,8 @@ test("同项目导航只列出当前入口能访问的同标签汇报", async ({
   const visitor = await browser.newContext();
   try {
     const tab = await visitor.newPage();
-    await tab.goto(`${origin}/board/${board.token}/item/${id}`);
+    await checkFirstLayout(tab, origin + "/board/" + board.token, "h1");
+    await checkFirstLayout(tab, `${origin}/board/${board.token}/item/${id}`, ".report-frame");
     await button(tab, "阅读目录").click();
     await button(tab, "同标签").click();
     await expect(tab.locator(".reading-list a")).toHaveCount(2);
@@ -1928,7 +2040,7 @@ test("同项目导航只列出当前入口能访问的同标签汇报", async ({
     await expect(tab).not.toHaveURL(
       `${origin}/board/${board.token}/item/${id}`,
     );
-    await tab.goto(`${origin}/share/${share.token}`);
+    await checkFirstLayout(tab, `${origin}/share/${share.token}`, ".report-frame");
     await button(tab, "阅读目录").click();
     await expect(button(tab, "同标签")).toHaveCount(0);
   } finally {
@@ -2568,16 +2680,26 @@ test("分享列表加载失败可重试，批量加入有无效项时不部分�
   expect(result.ok()).toBe(true);
   expect(await count()).toBe(1);
   await page.goto("/home");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const gate = Promise.withResolvers<void>();
   await page.route(
     "**/api/reports/*/boards",
-    (route) => route.fulfill({ status: 503, json: {} }),
+    async (route) => {
+      await gate.promise;
+      await route.fulfill({ status: 503, json: {} });
+    },
     { times: 1 },
   );
   await button(page, "分享 审阅验收").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("加载中…").first()).toBeVisible();
+  const check = await trackBounds(dialog);
+  gate.resolve();
   await button(page, "重试").click();
   await expect(
     page.getByRole("dialog").getByText("批量验收", { exact: true }),
   ).toBeVisible();
+  await check();
 });
 
 test("新建汇报刷新保留字段，确认放弃后清空", async ({ page }) => {
@@ -3269,7 +3391,21 @@ test("已解决批注收到新回复仍可按未读查看，阅读不改变状�
     "INSERT INTO report_review_replies(id,item_id,author_role,author_name,body) SELECT $1,id,'reviewer','审阅人','回复验收' FROM report_review_items WHERE body=$2",
     [randomUUID(), text],
   );
+  // 第一条回复来自对方，首次绘制处理状态时就应有未读筛选入口。
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    function inspect() {
+      if (!document.querySelector(".review-drawer .review-segment")) {
+        requestAnimationFrame(inspect);
+        return;
+      }
+      document.documentElement.dataset.firstNavigation =
+        String(!!document.querySelector(".review-navigation"));
+    }
+    requestAnimationFrame(inspect);
+  });
   await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-first-navigation", "true");
   await button(page, "筛选与排序").click();
   await button(page, "只看未读 1").click();
   const card = page.locator(".review-item-card");
@@ -3356,4 +3492,136 @@ test("分享定位优先保留阅读区内的稳定条目，搜索词只留在�
       ),
     )
     .toBeTruthy();
+});
+
+test("直达审阅的首帧与正文就绪后侧栏和画布同位", async ({ page }) => {
+  const slug = await uploadReviewReport(page, "frame");
+  const rail = page.locator(".review-drawer-rail");
+  const canvas = page.locator(".review-canvas-pane");
+  for (const width of [390, 1200, 1696]) {
+    await page.setViewportSize({ width, height: 800 });
+    let checkRail: () => Promise<void>;
+    let checkCanvas: () => Promise<void>;
+    await beforeHydration(page, "/view/" + slug + "?reviews=1", async () => {
+      await expect(rail).toBeVisible();
+      await expect(rail).toHaveCSS("height", "800px");
+      checkRail = await trackBounds(rail);
+      checkCanvas = await trackBounds(canvas);
+    });
+    await expect(page.locator(".report-frame[data-document-ready]")).toBeVisible();
+    await expect(rail).toBeInViewport();
+    await checkRail!();
+    await checkCanvas!();
+  }
+});
+
+test("草稿初始化完成前不接受随后会被覆盖的编辑", async ({ page }) => {
+  await page.goto("/new-report");
+  const title = page.locator("#np-title");
+  await title.fill("本地草稿");
+  await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage)
+    .some((key) => key.endsWith(":/new-report") && sessionStorage[key].includes("本地草稿")))).toBe(true);
+  await beforeHydration(page, "/new-report", async () => {
+    await expect(title).toBeVisible();
+    expect(await title.isEditable()).toBe(false);
+  });
+  await expect(title).toBeEditable();
+  await expect(title).toHaveValue("本地草稿");
+  await title.fill("继续编辑");
+  await expect(title).toHaveValue("继续编辑");
+});
+
+test("本地预览读取、就绪和失败时弹窗边界稳定", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/new-report");
+  await page.evaluate(() => {
+    const text = File.prototype.text;
+    File.prototype.text = async function () {
+      await new Promise((resolve) => {
+        window.addEventListener("read-preview", resolve, { once: true });
+        document.documentElement.dataset.reading = this.name;
+      });
+      if (this.name === "error.html") throw new Error("Read failed");
+      return text.call(this);
+    };
+  });
+  for (const name of ["report.html", "error.html"]) {
+    await page.locator("input[type=file]").setInputFiles({
+      name, mimeType: "text/html", buffer: Buffer.from("<p>文件已就绪</p>"),
+    });
+    await button(page, "预览").click();
+    const dialog = page.getByRole("dialog", { name: "本地预览" });
+    await expect(dialog.getByText("正在读取文件…")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-reading", name);
+    const check = await trackBounds(dialog);
+    await page.evaluate(() => window.dispatchEvent(new Event("read-preview")));
+    if (name === "report.html") {
+      await expect(dialog.frameLocator("iframe").getByText("文件已就绪")).toBeVisible();
+    } else {
+      await expect(dialog.getByRole("alert")).toContainText("无法预览");
+    }
+    await check();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+});
+
+test("正文检索回执到达前保留完整列表，不闪过空结果或部分匹配", async ({ page }) => {
+  const slug = await uploadReviewReport(page, "frame", "正文唯一命中");
+  await uploadReviewReport(page, "bare");
+  await page.goto("/home");
+  const cards = page.locator("[data-report-slug]");
+  const before = await cards.count();
+  expect(before).toBeGreaterThan(1);
+  const checkList = await trackBounds(cards.first());
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/reports/search?*", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const search = page.getByRole("textbox", { name: "搜索汇报" });
+  await search.fill("正文唯一命中");
+  await search.press("Enter");
+  try {
+    await expect(page.getByText("搜索中…").first()).toBeVisible();
+    expect(await cards.count()).toBe(before);
+    await checkList();
+  } finally {
+    gate.resolve();
+  }
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveAttribute("data-report-slug", slug);
+});
+
+test("直达审阅等待目标详情时不闪过列表", async ({ page }) => {
+  await startReview(page, "bare");
+  await page.getByPlaceholder("输入批注…").fill("直达详情");
+  await button(page, "保存").click();
+  await expect(page.locator(".review-item-card")).toContainText("直达详情");
+  const detail = await holdReviewDetail(page);
+  await page.reload();
+  await detail.captured;
+  try {
+    await expect(page.locator(".review-drawer-head")).toContainText("1");
+    expect(await page.getByRole("button", { name: /第一轮/ }).count()).toBe(0);
+  } finally {
+    await detail.release();
+  }
+  await expect(page.locator(".review-item-card")).toContainText("直达详情");
+});
+
+test("工作台、表单、指南和账户页首屏在脚本接管前后保持原位", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const slug = await uploadReviewReport(page, "frame");
+  for (const path of [
+    "/home", "/guide", "/new-report", "/edit/" + slug, "/account",
+    "/account/security-log", "/account/api-usage", "/account/sessions",
+    "/account/storage", "/account/shared", "/account/invitations",
+  ]) {
+    await test.step(path, async () => {
+      await checkFirstLayout(page, path, path === "/home" ? '[aria-label="搜索汇报"]'
+        : path.startsWith("/edit/") || path === "/new-report" ? "#np-title" : "h1");
+      expect(new URL(page.url()).pathname).toBe(path);
+    });
+  }
 });

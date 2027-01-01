@@ -508,6 +508,7 @@ export function reportReviewBridgeScript(bridgeToken: string): string {
   ${reportReadingScript}
   ${reportPreflightScript}
   function sendSections(){
+    syncBackToTop(true);
     headings=getHeadings();
     var hs=headings.map(function(h){
       return {sectionIndex:h.sectionIndex,sectionTitle:h.sectionTitle,elementId:h.elementId};

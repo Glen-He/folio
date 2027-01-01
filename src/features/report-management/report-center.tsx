@@ -345,6 +345,7 @@ function ReportCard({
 export function ReportList({
   reports,
   filtered,
+  searching,
   q,
   bodyMatches,
   onTag,
@@ -352,6 +353,7 @@ export function ReportList({
 }: {
   reports: Report[];
   filtered: boolean;
+  searching: boolean;
   q: string;
   bodyMatches?: Record<string, ReportMatch[]>;
   onTag: (tag: string) => void;
@@ -362,7 +364,7 @@ export function ReportList({
       onReorder={onReorder}
       reports={reports}
       filtered={filtered}
-      loading={!!q && !bodyMatches}
+      searching={searching}
       renderCard={(report, options) => (
         <ReportCard
           key={report.slug}

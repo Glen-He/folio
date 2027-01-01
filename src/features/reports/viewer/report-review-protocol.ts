@@ -384,6 +384,7 @@ export type ReviewIframeEvent =
   | { type: "close-find" }
   | { type: "reading-dismiss" }
   | { type: "reading-enter" }
+  | { type: "back-to-top-visibility"; visible: boolean }
   | { type: "ready" }
   | { type: "sections"; sections: ReviewSectionOutline[] }
   | { type: "propose-anchor"; anchor: ProposedReviewAnchor }
@@ -760,6 +761,7 @@ export function isReviewIframeMessage(
     );
   if (obj.type === "talk-step") return obj.step === 1 || obj.step === -1;
   if (obj.type === "open-find" || obj.type === "close-find") return true;
+  if (obj.type === "back-to-top-visibility") return typeof obj.visible === "boolean";
   if (obj.type === "reading-dismiss" || obj.type === "reading-enter")
     return true;
   if (obj.type === "present-pointer") {

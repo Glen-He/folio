@@ -11,7 +11,7 @@ import {
 } from "@/features/auth/invite-code-credentials";
 import {
   inviteCodeFromFragment,
-  inviteLinkFragment,
+  invitationUrl,
 } from "@/features/auth/invite-link";
 
 describe("注册邀请码", () => {
@@ -48,9 +48,10 @@ describe("注册邀请码", () => {
   });
 
   it("邀请链接使用 fragment 并可自动解析邀请码", () => {
-    const fragment = inviteLinkFragment("a1b2c3");
-    expect(fragment).toBe("invite=A1B2C3");
-    expect(inviteCodeFromFragment(`#${fragment}`)).toBe("A1B2C3");
+    const url = new URL(invitationUrl("https://example.test", "a1b2c3"));
+    expect(url.pathname + url.search).toBe("/?mode=signup");
+    expect(url.hash).toBe("#invite=A1B2C3");
+    expect(inviteCodeFromFragment(url.hash)).toBe("A1B2C3");
     expect(inviteCodeFromFragment("#invite=BAD-CODE")).toBeNull();
   });
 });

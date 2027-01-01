@@ -214,13 +214,13 @@ function ReportDayBoundary({
 export function SortableReportList({
   reports,
   filtered,
-  loading,
+  searching,
   renderCard,
   onReorder,
 }: {
   reports: Report[];
   filtered: boolean;
-  loading: boolean;
+  searching: boolean;
   renderCard: RenderCard;
   onReorder: (next: Report[]) => void;
 }): ReactNode {
@@ -234,7 +234,7 @@ export function SortableReportList({
     () => false,
   );
 
-  const canDrag = !filtered;
+  const canDrag = !filtered && !searching;
   const groups = useMemo(() => groupReports(reports), [reports]);
 
   const sensors = useMemo(
@@ -331,11 +331,11 @@ export function SortableReportList({
   }
 
   return (
-    <div className="mt-16">
+    <div className="mt-16" aria-busy={searching}>
       {reports.length === 0 ? (
         <EmptyState
           icon="search"
-          title={loading ? "搜索中…" : "没有找到匹配的汇报"}
+          title="没有找到匹配的汇报"
         />
       ) : null}
 

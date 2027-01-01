@@ -26,28 +26,20 @@ export function useReviewUnread(
   const key = review
     ? "workspace:v1:review-read:" + (owner ? "owner" : "reviewer") + ":" + review.id
     : "";
-  const [read, setRead] = useState<{
-    key: string;
-    times: Record<string, number>;
-  }>();
+  const [read, setRead] = useState(() => ({ key, times: key ? stored(key) : {} }));
+  // 切换记录时在子树提交前换掉快照，首帧就能确定未读标记和筛选栏。
+  if (read.key !== key) setRead({ key, times: key ? stored(key) : {} });
   useEffect(() => {
     if (!key) return;
-    function update() {
-      setRead({ key, times: stored(key) });
-    }
     const sync = (e: StorageEvent) => {
-      if (e.key === key) update();
+      if (e.key === key || e.key === null) setRead({ key, times: stored(key) });
     };
-    const frame = requestAnimationFrame(update);
     window.addEventListener("storage", sync);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("storage", sync);
-    };
+    return () => window.removeEventListener("storage", sync);
   }, [key]);
   const unread = useMemo(() => {
     const ids = new Set<string>();
-    if (review && read?.key === key)
+    if (review && read.key === key)
       for (const item of review.items)
         if (incomingAt(item, owner) > (read.times[item.id] || 0))
           ids.add(item.id);
@@ -59,7 +51,7 @@ export function useReviewUnread(
     if (!item) return;
     const timer = setTimeout(() => {
       if (document.hidden) return;
-      const times = { ...read?.times, ...stored(key) };
+      const times = { ...read.times, ...stored(key) };
       times[selected] = Math.max(times[selected] || 0, incomingAt(item, owner));
       try {
         localStorage.setItem(key, JSON.stringify(times));

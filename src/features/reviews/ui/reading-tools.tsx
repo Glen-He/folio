@@ -67,6 +67,7 @@ type ReadingEvent = Extract<
   {
     type:
       | "reading-position"
+      | "back-to-top-visibility"
       | "reading-dismiss"
       | "reading-enter"
       | "open-find"
@@ -94,10 +95,6 @@ const backTiming = {
 };
 
 type BackShortcut = { minimumUntil: number; far: boolean };
-
-function backToTopThreshold(): number {
-  return Math.max(320, Math.round(window.innerHeight * 0.45));
-}
 
 function frameOffset(): { left: number; top: number } {
   const rect = document
@@ -693,6 +690,10 @@ export function ReadingTools({
         handlePresentKeyEvent(event);
         return;
       }
+      if (event.type === "back-to-top-visibility") {
+        setShowBackToTop(event.visible);
+        return;
+      }
       if (event.type === "reading-enter") {
         hoveredButton.current = null;
         return;
@@ -806,7 +807,6 @@ export function ReadingTools({
       } catch {
         /* 禁用本地存储时仍可阅读。 */
       }
-      setShowBackToTop(pos.y >= backToTopThreshold());
       const popped = event.depth < previousDepth.current;
       const wasReturning = returning.current;
       if (popped) returning.current = false;

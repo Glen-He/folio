@@ -1,5 +1,7 @@
 "use client";
-import { useCallback, useState, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useCallback, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useClientSnapshot } from "@/shared/use-client-snapshot";
+import { StableButtonLabel } from "@/shared/ui/stable-button-label";
 import { APP_FULL_NAME } from "@/shared/brand";
 import { PageHeader } from "@/shared/ui/page-header";
 import { useReportOrder } from "./board/use-report-order";
@@ -20,6 +22,25 @@ type Results = {
   matches: Record<string, ReportMatch[]>;
   partial: boolean;
 };
+
+function readFilters(key: string) {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      typeof value?.q !== "string" || typeof value.tag !== "string" ||
+      !Number.isFinite(value.at) || Date.now() - value.at > 3600000
+    ) return null;
+    return {
+      q: String(value.q),
+      tag: String(value.tag),
+      pending: value.pending === true,
+      y: Number.isFinite(value.y) ? Number(value.y) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function ReportBoard({
   reports: source,
   actions,
@@ -30,41 +51,23 @@ export function ReportBoard({
   account: string;
 }) {
   const { reports, reorder } = useReportOrder(source);
-  const [ready, setReady] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [q, setQ] = useState("");
-  const [tag, setTag] = useState("");
-  const [pendingOnly, setPending] = useState(false);
+  const key = "workspace:v1:home:" + account;
+  const saved = useClientSnapshot(() => readFilters(key));
+  const ready = saved !== undefined;
+  const [input, setDraft] = useState<string>();
+  const [requested, setQ] = useState<string>();
+  const [selected, setTag] = useState<string>();
+  const [pendingOnly, setPending] = useState<boolean>();
+  const draft = input ?? saved?.q ?? "";
+  const q = requested ?? saved?.q ?? "";
+  const tag = selected ?? saved?.tag ?? "";
   const [body, setBody] = useState<Results | null>(null);
   const [retry, setRetry] = useState(0);
-  const key = "workspace:v1:home:" + account;
-  const [restore, setRestore] = useState<number | null>(null);
+  const restored = useRef(false);
   const total = reports.filter((r) => r.openReviewCount).length;
-  const pending = pendingOnly && total > 0;
-  useLayoutEffect(() => {
-    const id = requestAnimationFrame(() => {
-      try {
-        const value = JSON.parse(sessionStorage.getItem(key) ?? "null");
-        if (
-          !value ||
-          typeof value.q !== "string" ||
-          typeof value.tag !== "string" ||
-          !Number.isFinite(value.at) || Date.now() - value.at > 3600000
-        )
-          return;
-        setDraft(value.q);
-        setQ(value.q);
-        setPending(value.pending === true);
-        setTag(value.tag);
-        if (Number.isFinite(value.y)) setRestore(value.y);
-      } catch {
-      } finally {
-        setReady(true);
-      }
-    });
-    return () => cancelAnimationFrame(id);
-  }, [key]);
+  const pending = (pendingOnly ?? saved?.pending ?? false) && total > 0;
   useEffect(() => {
+    if (!ready) return;
     const remember = () => {
       try {
         sessionStorage.setItem(
@@ -89,7 +92,7 @@ export function ReportBoard({
       document.removeEventListener("click", leaving, true);
       window.removeEventListener("pagehide", remember);
     };
-  }, [key, draft, pending, tag]);
+  }, [ready, key, draft, pending, tag]);
   useEffect(() => {
     if (!q) return;
     const controller = new AbortController();
@@ -108,45 +111,48 @@ export function ReportBoard({
       });
     return () => controller.abort();
   }, [q, reports, retry]);
-  const result = body?.query === q && body.reports === reports && body.retry === retry ? body : null;
-  const filtered = !!(q || pending || tag);
+  // 输入、请求与已展示结果分离。正文与元数据一次提交，保留上一次完整结果直到新请求结束。
+  const result = q && body?.reports === reports ? body : null;
+  const searching = !!q && (result?.query !== q || result.retry !== retry);
+  const applied = result?.query ?? "";
+  const filtered = !!(applied || pending || tag);
   const scope = reports.filter(
     (r) =>
       (!tag || r.tag === tag) &&
-      (!q || !remainingTerms(r, q).length || result?.matches[r.slug]),
+      (!applied || !remainingTerms(r, applied).length || result?.matches[r.slug]),
   );
-  if (q)
+  if (applied)
     scope.sort(
       (a, b) =>
-        reportRank(a, q, result?.matches[a.slug]?.[0]) -
-        reportRank(b, q, result?.matches[b.slug]?.[0]),
+        reportRank(a, applied, result?.matches[a.slug]?.[0]) -
+        reportRank(b, applied, result?.matches[b.slug]?.[0]),
     );
   const pendingReports = scope.filter((r) => r.openReviewCount);
   const list = pending ? pendingReports : scope;
   useLayoutEffect(() => {
-    if (restore === null) return;
-    const cancel = () => setRestore(null);
+    if (saved?.y == null || restored.current) return;
+    const cancel = () => { restored.current = true; };
+    if (!searching) {
+      window.scrollTo({ top: saved.y, behavior: "instant" });
+      cancel();
+      return;
+    }
     const events = ["wheel", "touchstart", "pointerdown", "keydown"];
     for (const event of events) window.addEventListener(event, cancel, { capture: true, passive: true });
-    const top = restore;
-    const id = !q || result ? requestAnimationFrame(() => {
-      window.scrollTo({ top, behavior: "instant" });
-      setRestore(null);
-    }) : null;
     return () => {
-      if (id !== null) cancelAnimationFrame(id);
       for (const event of events) window.removeEventListener(event, cancel, true);
     };
-  }, [q, result, restore]);
+  }, [saved, searching]);
   const search = useCallback((next: string) => {
-    setBody((current) => current?.query === next ? current : null);
+    if (!next) setBody(null);
     setQ(next);
   }, []);
   const clear = () => {
     setDraft("");
     search("");
-    setRestore(null);
+    restored.current = true;
   };
+  const count = "共 " + scope.length + " 份汇报";
   return (
     <>
       <PageHeader
@@ -155,7 +161,10 @@ export function ReportBoard({
         meta={
           <div className="mt-2 flex items-center gap-1 type-body tabular-nums text-[var(--text-secondary)]">
             <span aria-live="polite">
-              {q && !result ? "搜索中…" : "共 " + scope.length + " 份汇报"}
+              <StableButtonLabel
+                active={searching ? "搜索中…" : count}
+                states={["搜索中…", count]}
+              />
             </span>
             {total > 0 && (
               <>
@@ -179,7 +188,7 @@ export function ReportBoard({
         draft={draft}
         setDraft={(s) => {
           setDraft(s);
-          setRestore(null);
+          restored.current = true;
         }}
         clear={clear}
         onSearch={search}
@@ -206,7 +215,7 @@ export function ReportBoard({
             </div>
           )}
           <QuickLook
-            query={q}
+            query={applied}
             matches={result?.matches}
             reports={list}
             account={account}
@@ -215,7 +224,8 @@ export function ReportBoard({
             onReorder={reorder}
             reports={filtered ? list : reports}
             filtered={filtered}
-            q={q}
+            searching={searching}
+            q={applied}
             bodyMatches={result?.matches}
             onTag={(value) => {
               setTag(value);

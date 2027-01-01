@@ -6,7 +6,11 @@ import { expireGuestIfNeeded } from "@/features/guest/guest-sandbox";
 import { getRegistrationPolicy } from "@/features/auth/registration-policy";
 
 // 已登录（30 天持久会话 cookie 有效）→ 直接进 home；未登录才显示登录/注册
-export default async function AuthPage() {
+export default async function AuthPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string | string[] }>;
+}) {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -20,6 +24,7 @@ export default async function AuthPage() {
   const registrationPolicy = await getRegistrationPolicy();
   return (
     <AuthPageClient
+      initialSignup={(await searchParams).mode === "signup"}
       registrationOpen={registrationPolicy.enabled}
       inviteRequired={registrationPolicy.inviteRequired}
     />

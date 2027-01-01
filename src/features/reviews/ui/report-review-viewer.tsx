@@ -126,6 +126,24 @@ function withItems(
   };
 }
 
+// 首次打开详情或标注时直接采用本机偏好，避免再排一次排序、改色和工具状态更新。
+function reviewPreferences(isOwner: boolean) {
+  const query = initialQuery(isOwner);
+  let color: ReviewMarkColor = DEFAULT_REVIEW_MARK_COLOR;
+  let continuous = true;
+  if (typeof window !== "undefined") {
+    try {
+      const read = (key: string) => localStorage.getItem("workspace:v1:review-pref:" + key);
+      const order = read("order");
+      const chosen = read("color");
+      if (order === "document" || order === "created") query.order = order;
+      if (chosen && Object.hasOwn(REVIEW_MARK_COLORS, chosen)) color = chosen as ReviewMarkColor;
+      continuous = read("continuous") !== "off";
+    } catch {}
+  }
+  return { query, color, continuous };
+}
+
 const REVIEW_SEEN_STORAGE_KEY = "workspace:v1:review-seen";
 
 function readSeenMap(): Record<string, number> {
@@ -341,6 +359,7 @@ export function ReportReviewViewer({
   }, [rawMode, pendingDeletes]);
   const [reviews, setReviews] = useState<ReviewSummaryView[]>([]);
   const [seenMap, setSeenMap] = useState<Record<string, number>>({});
+  const [openingTarget, setOpeningTarget] = useState(Boolean(initialReviewCode));
   const [listLoading, setListLoading] = useState(drawerOpen);
   const { start: startList, cancel: cancelList } = useLatestRequest();
   const { start: startNavigation, cancel: cancelNavigation } = useLatestRequest();
@@ -394,37 +413,18 @@ export function ReportReviewViewer({
     setQueue(rows);
   }
   const [showMarks, setShowMarks] = useState(true);
-  const [query, setQuery] = useState(() => initialQuery(isOwner));
-  const [continuous, setContinuous] = useState(true);
+  const [preferences] = useState(() => reviewPreferences(isOwner));
+  const [query, setQuery] = useState(preferences.query);
+  const [continuous, setContinuous] = useState(preferences.continuous);
   const [statusFilter, setStatusFilter] = useState<ReviewStatusFilter>("open");
   const [tool, setTool] = useState<ReviewDrawTool>("pointer");
-  const [color, setColor] = useState<ReviewMarkColor>(
-    DEFAULT_REVIEW_MARK_COLOR,
-  );
-  const preferredOrder = useRef(initialQuery(isOwner).order);
+  const [color, setColor] = useState(preferences.color);
+  const preferredOrder = useRef(preferences.query.order);
   function storePref(key: string, value: string) {
     try {
       localStorage.setItem("workspace:v1:review-pref:" + key, value);
     } catch {}
   }
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      try {
-        const read = (key: string) =>
-          localStorage.getItem("workspace:v1:review-pref:" + key);
-        const order = read("order"),
-          chosen = read("color");
-        if (order === "document" || order === "created") {
-          preferredOrder.current = order;
-          setQuery((q) => ({ ...q, order }));
-        }
-        if (chosen && Object.hasOwn(REVIEW_MARK_COLORS, chosen))
-          setColor(chosen as ReviewMarkColor);
-        setContinuous(read("continuous") !== "off");
-      } catch {}
-    });
-    return () => cancelAnimationFrame(id);
-  }, []);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -454,8 +454,8 @@ export function ReportReviewViewer({
   const channelRef = useRef<ReportReviewChannel | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const canvasPaneRef = useRef<HTMLDivElement | null>(null);
-  const [floating, setFloating] = useState(false);
-  const [narrow, setNarrow] = useState(false);
+  const [layout, setLayout] = useState("");
+  const narrow = layout === "compact";
   const railRef = useRef<HTMLDivElement | null>(null);
   const initialHandledRef = useRef(false);
   const iframeReadyRef = useRef(false);
@@ -481,23 +481,17 @@ export function ReportReviewViewer({
   useEffect(() => {
     const el = workspaceRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      const css = getComputedStyle(el);
-      const pixels = (name: string) => parseFloat(css.getPropertyValue(name));
-      const span =
-        pixels("--report-content-width") +
-        pixels("--review-panel-width") +
-        pixels("--review-gutter") +
-        2 * pixels("--review-min-edge");
-      setFloating(entry.contentRect.width < span);
-      setNarrow(entry.contentRect.width < 900);
+    const pane = canvasPaneRef.current;
+    if (!pane) return;
+    const ro = new ResizeObserver(() => {
+      setLayout(getComputedStyle(pane).getPropertyValue("--review-layout").trim());
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
   const drawerVisible = drawerOpen && !drawerCollapsed;
-  const isFloatingDrawer = drawerVisible && floating;
+  const isFloatingDrawer = drawerVisible && (narrow || layout === "floating");
 
   // 退出悬浮模式或关闭抽屉时归零横向平移偏移。
   useEffect(() => {
@@ -662,6 +656,7 @@ export function ReportReviewViewer({
       const signal = startNavigation();
       const res = await fetchReviewDetail(reviewAccessToken, code, signal);
       if (signal.aborted) return;
+      setOpeningTarget(false);
       if (!res.ok) {
         toast.error(res.error);
         pendingFocusItemIdRef.current = null;
@@ -1625,6 +1620,7 @@ export function ReportReviewViewer({
         case "find-result":
         case "open-find":
         case "close-find":
+        case "back-to-top-visibility":
         case "reading-enter":
         case "reading-dismiss":
         case "present-pointer":
@@ -1905,6 +1901,7 @@ export function ReportReviewViewer({
       setQueueOrigin(null);
     }
     cancelNavigation();
+    setOpeningTarget(false);
     setQueueLoading(false);
     if (action === "close-drawer") {
       if (modeRef.current.kind === "new") setMode({ kind: "list" });
@@ -2347,7 +2344,11 @@ export function ReportReviewViewer({
     ) : null;
 
   return (
-    <div ref={workspaceRef} className="review-workspace">
+    <div
+      ref={workspaceRef}
+      className="review-workspace"
+      data-panel={drawerVisible ? displayMode : undefined}
+    >
       {displayMode === "frame" && (
         <ReadingTools
           ref={readingRef}
@@ -2368,12 +2369,6 @@ export function ReportReviewViewer({
         ref={canvasPaneRef}
         className="review-canvas-pane"
         onScroll={syncVisibleArea}
-        data-docked={
-          drawerVisible && !floating && displayMode === "frame"
-            ? "true"
-            : undefined
-        }
-        data-floating={isFloatingDrawer ? "true" : undefined}
       >
         <main className="report-viewer-shell">
           {headerSlot}
@@ -2535,7 +2530,6 @@ export function ReportReviewViewer({
         <div
           ref={railRef}
           className="review-drawer-rail"
-          data-floating={isFloatingDrawer ? "true" : undefined}
         >
           {(mode.kind === "detail" || mode.kind === "new") && (
             <button
@@ -2596,7 +2590,7 @@ export function ReportReviewViewer({
                   };
                 })}
                 seenMap={seenMap}
-                loading={listLoading || queueLoading}
+                loading={openingTarget || listLoading || queueLoading}
                 error={listError}
                 isOwner={isOwner}
                 defaultReviewerName={defaultReviewerName}
@@ -2604,6 +2598,7 @@ export function ReportReviewViewer({
                 onSelectReview={(item) => void openReviewByCode(item.code)}
                 onOpenCreate={() => {
                   cancelNavigation();
+                  setOpeningTarget(false);
                   setQueueLoading(false);
                   pendingFocusItemIdRef.current = null;
                 }}

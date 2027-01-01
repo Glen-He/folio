@@ -37,26 +37,31 @@ function Preview({ file }: { file: File }) {
       });
     return () => abort.abort();
   }, [file]);
-  if (error)
-    return (
-      <p role="alert">
-        无法预览，请检查文件格式、大小及 ZIP 根目录的 report.html
-      </p>
-    );
-  return html ? (
+  return (
     <>
-      <iframe
-        title="汇报文件预览"
-        sandbox=""
-        referrerPolicy="no-referrer"
-        className="h-[65dvh] w-full rounded-[var(--radius-control)]"
-        srcDoc={html}
-      />
+      <div
+        className="grid h-[65dvh] place-items-center"
+        aria-busy={!error && html === undefined}
+      >
+        {error ? (
+          <p role="alert">
+            无法预览，请检查文件格式、大小及 ZIP 根目录的 report.html
+          </p>
+        ) : html === undefined ? (
+          <p role="status">正在读取文件…</p>
+        ) : (
+          <iframe
+            title="汇报文件预览"
+            sandbox=""
+            referrerPolicy="no-referrer"
+            className="h-full w-full rounded-[var(--radius-control)]"
+            srcDoc={html}
+          />
+        )}
+      </div>
       <p className="mt-2 type-caption text-[var(--text-secondary)]">
         静态预览，不运行脚本或加载外部资源
       </p>
     </>
-  ) : (
-    <p role="status">正在读取文件…</p>
   );
 }

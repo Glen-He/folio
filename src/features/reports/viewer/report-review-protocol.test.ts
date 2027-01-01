@@ -12,6 +12,14 @@ import {
 } from "./report-review-protocol";
 
 describe("report-review-protocol", () => {
+  it("回顶开关只接受当前文档的布尔值", () => {
+    const event = { type: "back-to-top-visibility", bridgeToken: "current", visible: false };
+    expect(isReviewIframeMessage(event, "current")).toBe(true);
+    expect(isReviewIframeMessage({ ...event, visible: true }, "current")).toBe(true);
+    expect(isReviewIframeMessage(event, "other")).toBe(false);
+    expect(isReviewIframeMessage({ ...event, visible: 1 }, "current")).toBe(false);
+  });
+
   it("本机进度和跨窗口位置共用坐标、状态与搜索词限制", () => {
     const pos = { y: 120, sectionIndex: 0, offset: -24, searches: ["样本"] };
     expect(isReadingPosition(pos)).toBe(true);

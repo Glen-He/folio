@@ -56,6 +56,7 @@ function FramedReport({
   const [documentState, setDocumentState] = useState<
     "loading" | "unconfirmed" | "ready"
   >("loading");
+  const [headerReserved, setHeaderReserved] = useState(false);
   const [pdfPreview, setPdfPreview] = useState<PdfPreview | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -135,9 +136,10 @@ function FramedReport({
         setDocumentState("ready");
       }
 
-      const readyToken = data?.[REPORT_MESSAGE.headerReady];
-      if (readyToken === bridgeToken) {
-        sendReportHeaderConfig(el);
+      if (data?.[REPORT_MESSAGE.headerReady] === bridgeToken) {
+        // 单独重新加载子文档时，父页的顶栏位置已经确定，仍需给新文档发送配置。
+        if (headerReserved) sendReportHeaderConfig(el);
+        else setHeaderReserved(true);
       }
 
       const reviewEvent = data?.[REPORT_MESSAGE.reviewEvent];
@@ -195,16 +197,23 @@ function FramedReport({
   }, [
     bridgeToken,
     downloadUrl,
+    headerReserved,
     onReviewEvent,
     sendReportHeaderConfig,
     src,
   ]);
 
-  // 子页可能在父页接管前已完成加载。先监听回执，再主动补发配置。
+  // 首次加载可能早于父页接管。先确认沙箱预留了顶栏，再于布局提交后下发标题。
   useEffect(() => {
     const el = iframeRef.current;
-    if (el) sendReportHeaderConfig(el);
-  }, [sendReportHeaderConfig]);
+    if (!el) return;
+    if (headerReserved) sendReportHeaderConfig(el);
+    else el.contentWindow?.postMessage({ [REPORT_MESSAGE.headerProbe]: true }, "*");
+  }, [headerReserved, sendReportHeaderConfig]);
+
+  // load 可能早于桥接消息，不能用它切换布局。超时且没有顶栏的错误页才独占正文区。
+  const sharedHeader = documentState === "loading" ||
+    (documentState === "unconfirmed" && headerReserved);
 
   // sandbox 补充：
   // - allow-downloads：保留报告内非 PDF 附件的原生下载能力；PDF 由父页桥接
@@ -229,12 +238,12 @@ function FramedReport({
         ref={iframeRef}
         src={src}
         data-document-ready={documentState === "ready" || undefined}
+        data-shared-header={sharedHeader || undefined}
         title={title}
         sandbox={REPORT_SANDBOX_TOKENS}
         allow="clipboard-write; fullscreen"
         allowFullScreen
         className="report-frame"
-        onLoad={(event) => sendReportHeaderConfig(event.currentTarget)}
       />
       <Modal
         open={pdfPreview !== null}
