@@ -52,10 +52,11 @@
 | `.type-badge` / `.type-control-sm` | 13/20/500 | 12/1.5/500 |
 | `.type-compact` / `.type-pin` | 12/16/500，紧凑动作 · 11/16/700，标注编号 | — |
 | `.type-table` / `.type-note` | — | 13.5/1.7/400 · 14/1.55/400 |
+| `.type-math` / `.type-math-sm` | — | 20/1.45/400，独立公式 · 15/1.35/400，紧凑图内公式 |
 | `.type-dialog-title` | — | 22/1.32/600，窄屏 20/1.32/600 |
 | `.type-axis` / `.type-page-number` | — | 11/1.4/400 · 11.5/14/400 |
 
-- **[MUST]** 字体栈为 `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif`。代码、序列、独立编号用 `ui-monospace, "SF Mono", Menlo, Consolas, monospace`。字重限 400 / 500 / 600 / 700。汇报用完整的 `--type-*` 角色。局部强调可引用 `--weight-regular / medium / semibold / bold`，确需独立行高的图例、表格或分页行用 `--leading-*` 相应角色。
+- **[MUST]** 字体栈为 `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif`。代码、序列、独立编号用 `ui-monospace, "SF Mono", Menlo, Consolas, monospace`。数学公式用 `"STIX Two Math", "Cambria Math", "Latin Modern Math", math, "STIX Two Text", "Times New Roman", Georgia, serif`，统一 400 常规字重与等高数字。字重限 400 / 500 / 600 / 700。汇报用完整的 `--type-*` 角色。局部强调可引用 `--weight-regular / medium / semibold / bold`，确需独立行高的图例、表格或分页行用 `--leading-*` 相应角色。
 - **[MUST]** 计数、日期、验证码及表图数据用 `tabular-nums`，汇报表格与图表提示数值用常规字重。需要强调时优先选指标角色或数据色，不单独放大某一格。
 
 ## 三、形状、间距与层级
