@@ -31,6 +31,7 @@ export default async function EditReportPage({
       impact={{ ...impact, open: open.get(report.id) ?? 0 }}
       account={session.user.id}
       slug={report.slug}
+      version={report.write_version}
       initial={{
         title: report.title,
         displayMode: report.display_mode,

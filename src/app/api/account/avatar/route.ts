@@ -1,19 +1,14 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
 import { ProfileError, profileErrorResponse } from "@/features/account/profile-errors";
 import { getApiSession } from "@/features/session/api-session";
 import { clientIp } from "@/infrastructure/security/client-ip";
-import {
-  removeUserAvatar,
-  saveUserAvatar,
-} from "@/features/account/manage-avatar";
+import { removeUserAvatar, saveUserAvatar } from "@/features/account/manage-avatar";
 import { AVATAR_MAX_UPLOAD_BYTES } from "@/features/account/profile-display";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 /** 按硬上限流式读取请求体，避免缺失 Content-Length 的分块请求把大负载读入内存。 */
-async function readBoundedBytes(
-  request: Request,
-  maxBytes: number,
-): Promise<Uint8Array | null> {
+async function readBoundedBytes(request: Request, maxBytes: number): Promise<Uint8Array | null> {
   if (!request.body) {
     return new Uint8Array(0);
   }
@@ -44,23 +39,16 @@ async function readBoundedBytes(
   return combined;
 }
 
-export async function POST(request: Request) {
+export const POST = traceRoute("POST /api/account/avatar", async function POST(request: Request) {
   const session = await getApiSession();
   if (!session) {
-    return Response.json(
-      { error: "未登录" },
-      { status: 401, headers: NO_STORE_HEADERS },
-    );
+    return Response.json({ error: "未登录" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   const rawLength = request.headers.get("content-length");
   if (rawLength !== null) {
     const declared = Number(rawLength);
-    if (
-      !Number.isInteger(declared) ||
-      declared <= 0 ||
-      declared > AVATAR_MAX_UPLOAD_BYTES
-    ) {
+    if (!Number.isInteger(declared) || declared <= 0 || declared > AVATAR_MAX_UPLOAD_BYTES) {
       return profileErrorResponse("AVATAR_INVALID");
     }
   }
@@ -84,15 +72,12 @@ export async function POST(request: Request) {
     if (error instanceof ProfileError) return profileErrorResponse(error.code);
     throw error;
   }
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = traceRoute("DELETE /api/account/avatar", async function DELETE(request: Request) {
   const session = await getApiSession();
   if (!session) {
-    return Response.json(
-      { error: "未登录" },
-      { status: 401, headers: NO_STORE_HEADERS },
-    );
+    return Response.json({ error: "未登录" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   try {
@@ -106,4 +91,4 @@ export async function DELETE(request: Request) {
     if (error instanceof ProfileError) return profileErrorResponse(error.code);
     throw error;
   }
-}
+});

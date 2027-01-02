@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   getReportBySlug,
@@ -9,7 +8,6 @@ import {
   issueCapability,
   reportBridgeToken,
 } from "@/features/reports/report-capability";
-import { ReportShareButton } from "@/features/sharing/report-share-button";
 import { GuestSessionWatcher } from "@/features/auth/guest/guest-toasts";
 import { isGuestEmail } from "@/features/auth/guest/guest-identity";
 import { getGuestExpiry } from "@/features/guest/guest-sandbox";
@@ -20,7 +18,6 @@ import {
   issueReviewAccessToken,
 } from "@/features/reviews/review-access";
 import { ReportReviewViewer } from "@/features/reviews/ui/report-review-viewer";
-import { IconChevronLeft } from "@/shared/ui/icons";
 
 // 报告查看器（登录态）：只负责系统头（标题/审阅/分享/返回）+ 签发 capability 与审阅访问凭证。
 // 报告本体经 /report/<cap>/ 虚拟目录原样输出，在 sandbox iframe（opaque origin）内渲染，
@@ -102,20 +99,8 @@ export default async function ReportPage({
         initialReviewCode={initialReviewCode}
         initialItemId={initialItemId}
         initialOpenDrawer={initialOpenDrawer}
-        headerSlot={
-          report.display_mode === "frame" ? (
-            <header className="rpt-sys-head">
-              <h1 className="rpt-sys-title">{report.title}</h1>
-              <div className="flex shrink-0 items-center gap-2.5">
-                <ReportShareButton slug={slug} title={report.title} />
-                <Link href="/home" className="rpt-sys-back btn-light">
-                  <IconChevronLeft />
-                  返回
-                </Link>
-              </div>
-            </header>
-          ) : null
-        }
+        backHref="/home"
+        shareSlug={slug}
       />
       {guestExpiry && (
         <GuestSessionWatcher expiresAt={guestExpiry.toISOString()} />

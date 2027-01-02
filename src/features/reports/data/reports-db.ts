@@ -36,6 +36,7 @@ export type DbReport = {
   slug: string;
   revision_id: string;
   capability_epoch: number;
+  write_version: number;
   version_number: number;
   snapshot_id: string;
   content_sha256: string | null;
@@ -116,6 +117,7 @@ export async function reorderReports(
       const result = await client.query(
         `UPDATE reports AS r
          SET sort_order = ordered.ordinality - 1,
+             write_version = r.write_version + (r.date <> ordered.date)::int,
              date = ordered.date
          FROM unnest($2::text[], $3::text[])
            WITH ORDINALITY AS ordered(slug, date, ordinality)

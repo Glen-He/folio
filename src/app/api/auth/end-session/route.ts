@@ -1,11 +1,9 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
 import { NextResponse } from "next/server";
 import { endSession } from "@/features/session/end-session";
-import {
-  EndSessionError,
-  endSessionErrorResponse,
-} from "@/features/session/end-session-errors";
+import { EndSessionError, endSessionErrorResponse } from "@/features/session/end-session-errors";
 
-export async function POST(request: Request) {
+export const POST = traceRoute("POST /api/auth/end-session", async function POST(request: Request) {
   let result;
   try {
     result = await endSession({
@@ -22,4 +20,4 @@ export async function POST(request: Request) {
     response.headers.append("set-cookie", cookie);
   }
   return response;
-}
+});

@@ -6,6 +6,7 @@ type UploadErrorParamsByCode = {
   META_DATE_FORMAT: undefined;
   META_DATE_INVALID: undefined;
   META_DISPLAY_MODE_INVALID: undefined;
+  META_TAG_COLOR_INVALID: undefined;
   META_TAG_TOO_LONG: { max: number };
   META_TITLE_TOO_LONG: { max: number };
   META_KEYWORDS_TOO_LONG: { max: number };
@@ -43,6 +44,9 @@ type UploadErrorParamsByCode = {
   GUEST_STORAGE_LIMIT: undefined;
   USER_QUOTA_EXCEEDED: { max: number; used: number };
   USER_QUOTA_REPLACE_EXCEEDED: { max: number };
+  WRITE_CONFLICT: undefined;
+  KEY_CONFLICT: undefined;
+  UNKNOWN_RESULT: undefined;
   REPORT_NOT_FOUND: undefined;
   SAVE_FAILED: undefined;
   REPLACE_FAILED: undefined;
@@ -66,6 +70,7 @@ const COPY: UploadCopyTable = {
   META_DATE_FORMAT: () => "日期格式必须为 YYYY-MM-DD",
   META_DATE_INVALID: () => "请填写有效日期",
   META_DISPLAY_MODE_INVALID: () => "请选择有效的展示模式",
+  META_TAG_COLOR_INVALID: () => "请选择有效的标签颜色",
   META_TAG_TOO_LONG: (p) => `标签最长 ${p.max} 字`,
   META_TITLE_TOO_LONG: (p) => `汇报名称最长 ${p.max} 字`,
   META_KEYWORDS_TOO_LONG: (p) => `关键词最长 ${p.max} 字`,
@@ -107,6 +112,9 @@ const COPY: UploadCopyTable = {
     `个人存储上限 ${p.max} MB（已用 ${p.used} MB），请先清理汇报再上传`,
   USER_QUOTA_REPLACE_EXCEEDED: (p) =>
     `个人存储上限 ${p.max} MB，请先清理汇报再上传`,
+  WRITE_CONFLICT: () => "汇报已更新，请保留输入并刷新后核对",
+  KEY_CONFLICT: () => "此操作已提交过其他内容，请先核对已保存的汇报",
+  UNKNOWN_RESULT: () => "暂时无法确认保存结果，请用相同内容重试或先核对汇报",
   REPORT_NOT_FOUND: () => "汇报不存在",
   SAVE_FAILED: () => "保存失败，请重试",
   REPLACE_FAILED: () => "汇报文件替换失败，请重试",
@@ -118,6 +126,7 @@ const STATUS: { [C in UploadErrorCode]: number } = {
   META_DATE_FORMAT: 400,
   META_DATE_INVALID: 400,
   META_DISPLAY_MODE_INVALID: 400,
+  META_TAG_COLOR_INVALID: 400,
   META_TAG_TOO_LONG: 400,
   META_TITLE_TOO_LONG: 400,
   META_KEYWORDS_TOO_LONG: 400,
@@ -155,6 +164,9 @@ const STATUS: { [C in UploadErrorCode]: number } = {
   GUEST_STORAGE_LIMIT: 403,
   USER_QUOTA_EXCEEDED: 403,
   USER_QUOTA_REPLACE_EXCEEDED: 403,
+  WRITE_CONFLICT: 412,
+  KEY_CONFLICT: 409,
+  UNKNOWN_RESULT: 503,
   REPORT_NOT_FOUND: 404,
   SAVE_FAILED: 500,
   REPLACE_FAILED: 500,
@@ -195,7 +207,7 @@ export function uploadErrorCopy<C extends UploadErrorCode>(code: C, ...args: Upl
  */
 export function networkFailureCopy(action: "create" | "update" | "delete"): string {
   if (action === "delete") return "网络异常，请刷新确认汇报是否已删除";
-  return action === "create" ? "网络异常，上传未完成，请重试" : "网络异常，修改未保存，请重试";
+  return uploadErrorCopy("UNKNOWN_RESULT");
 }
 
 /** 构造强类型失败结果；需要参数的错误码无法漏传或错传参数。 */

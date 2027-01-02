@@ -21,7 +21,7 @@ function staticStringValue(node) {
   return null;
 }
 
-export function extractModuleSpecifiers(file, rootDir, sourceText) {
+export function extractModuleSpecifiers(file, rootDir, sourceText, onString) {
   const content = sourceText ?? readFileSync(file, "utf8");
   const { program, errors } = parseSync(file, content);
   if (errors.length > 0) {
@@ -41,6 +41,8 @@ export function extractModuleSpecifiers(file, rootDir, sourceText) {
       for (const item of node) visit(item);
       return;
     }
+    if (onString && node.type === "Literal" && typeof node.value === "string") onString(node.value);
+    if (onString && node.type === "TemplateElement") onString(node.value.cooked ?? node.value.raw);
     switch (node.type) {
       case "ImportDeclaration":
       case "ExportNamedDeclaration":

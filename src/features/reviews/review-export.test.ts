@@ -126,20 +126,14 @@ describe("review-export", () => {
   });
 
   it("支持导出单条批注的结构化上下文并识别 3D 视角快照", () => {
+    const sample=sampleItems[0];
+    if (sample.anchorType!=="annotation_shape") throw new Error("expected a shape");
     const withCam: ReviewItemView = {
-      ...sampleItems[0]!,
+      ...sample,
       anchorPayload: {
-        ...(sampleItems[0]!.anchorPayload as Extract<
-          ReviewItemView["anchorPayload"],
-          { container: unknown }
-        >),
+        ...sample.anchorPayload,
         container: {
-          ...(
-            sampleItems[0]!.anchorPayload as Extract<
-              ReviewItemView["anchorPayload"],
-              { container: { sectionTitle: string } }
-            >
-          ).container,
+          ...sample.anchorPayload.container,
           detailsSummary: "9MAP_B 复合物预览",
           cameraView: [0, 0, 0, 10, 0, 0, 0, 1],
         },

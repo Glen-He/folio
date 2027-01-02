@@ -1,3 +1,4 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
 import { getApiSession } from "@/features/session/api-session";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import {
@@ -5,12 +6,9 @@ import {
   INVITATION_UNREADABLE_COPY,
   accountInvitationErrorResponse,
 } from "@/features/account/invitation-errors";
-import {
-  getAccountInvitation,
-  mutateAccountInvitation,
-} from "@/features/account/manage-invitation";
+import { getAccountInvitation, mutateAccountInvitation } from "@/features/account/manage-invitation";
 
-export async function GET() {
+export const GET = traceRoute("GET /api/account/invites", async function GET() {
   const session = await getApiSession();
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
   try {
@@ -31,7 +29,7 @@ export async function GET() {
     }
     throw error;
   }
-}
+});
 
 async function mutate(request: Request, mutation: "create" | "rotate" | "revoke") {
   const session = await getApiSession();
@@ -55,14 +53,14 @@ async function mutate(request: Request, mutation: "create" | "rotate" | "revoke"
   }
 }
 
-export function POST(request: Request) {
+export const POST = traceRoute("POST /api/account/invites", function POST(request: Request) {
   return mutate(request, "create");
-}
+});
 
-export function PATCH(request: Request) {
+export const PATCH = traceRoute("PATCH /api/account/invites", function PATCH(request: Request) {
   return mutate(request, "rotate");
-}
+});
 
-export function DELETE(request: Request) {
+export const DELETE = traceRoute("DELETE /api/account/invites", function DELETE(request: Request) {
   return mutate(request, "revoke");
-}
+});

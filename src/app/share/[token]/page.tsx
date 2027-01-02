@@ -88,7 +88,7 @@ export default async function SharePage({
               bridgeToken={props.bridgeToken}
               downloadUrl={props.downloadUrl}
               downloadTitle={props.downloadTitle}
-              headerSlot={props.headerSlot}
+              backHref={props.backHref}
               reviewAccessToken={reviewAccessToken}
               isOwner={props.isOwner}
               initialReviewCode={initialReviewCode}
@@ -203,13 +203,6 @@ export default async function SharePage({
       initialReviewCode={initialReviewCode}
       initialItemId={initialItemId}
       initialOpenDrawer={initialOpenDrawer}
-      headerSlot={
-        found.displayMode === "frame" ? (
-          <header className="rpt-sys-head">
-            <h1 className="rpt-sys-title">{found.reportTitle}</h1>
-          </header>
-        ) : null
-      }
     />
   );
 }

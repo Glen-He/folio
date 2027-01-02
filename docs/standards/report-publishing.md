@@ -19,7 +19,7 @@ Mac 和 zjpt 的汇报工作区均为各自 Folio 代码检出目录下的 `work
   - 两端均须核对 ZIP CRC、条目清单及全部条目的 SHA-256，确认与各自工作区的运行文件一致后再替换旧包。同步完成时，两端受影响汇报的条目清单及内容 SHA-256 须一致。
 - **[MUST] 上传包在 Mac 重新生成**。发布前按运行文件清单重建 `report.zip` 并完成上述校验。包内须自包含汇报运行的全部相对路径依赖（含 `./assets/echarts.min.js` 及配套 `echarts.min.js.LICENSE.txt`、`echarts.min.js.NOTICE.txt`、3Dmol 及其 LICENSE、离线数据 `.js` 模块等），排除 `source/`、隐藏文件与历史打包产物；严禁任何入口或附页 HTML 引用已下线的 `/platform/` 路径（服务端上传校验会扫描全部 HTML 并直接拦截）。
 - **[MUST] 压缩包硬限额**：ZIP ≤ `50 MB`，解压后 ≤ `100 MB`，文件数 ≤ `50`，目录深度 ≤ `5`（仅含必要文件项，主入口为根目录 `report.html`）。
-- **[MUST] 快照版本标识（最新快照机制）**：服务端与 Mac 端均不保留历史文件版本。新建（`POST`）与存量汇报首次按快照流程替换文件（`PATCH` 携带 `file`）均建立 `v1`，后续替换文件逐次递增版本号，仅改元信息时保持版本号。每次发布文件时分配全局唯一的 Git 风格短十六进制 `snapshotId` 并写入规范化文件树 `contentSha256`。API 响应返回 `{ ok: true, slug, versionNumber, snapshotId, contentSha256 }`。分享链接与分享面板下载的离线 ZIP 实时流式打包当前最新目录，命名为 `{当前最新标题}_v{versionNumber}.zip` 并附带平台保留快照清单 `report-snapshot.json`（含 `schemaVersion / title / slug / version / snapshotId / contentSha256 / publishedAt`，不与网页自带的 `manifest.json` 冲突）。
+- **[MUST] 快照版本标识（最新快照机制）**：服务端与 Mac 端均不保留历史文件版本。新建（`POST`）与存量汇报首次按快照流程替换文件（`PATCH` 携带 `file`）均建立 `v1`，后续替换文件逐次递增版本号，仅改元信息时保持版本号。每次发布文件时分配全局唯一的 Git 风格短十六进制 `snapshotId` 并写入规范化文件树 `contentSha256`。API 响应返回 `{ ok: true, slug, writeVersion, versionNumber, snapshotId, contentSha256 }`。分享链接与分享面板下载的离线 ZIP 实时流式打包当前最新目录，命名为 `{当前最新标题}_v{versionNumber}.zip` 并附带平台保留快照清单 `report-snapshot.json`（含 `schemaVersion / title / slug / version / snapshotId / contentSha256 / publishedAt`，不与网页自带的 `manifest.json` 冲突）。
 
 ---
 
@@ -32,6 +32,8 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 - **[MUST] 新建走 `POST`，更新走 `PATCH`**：
   - 新项目一律 `POST /api/v1/reports` 获取新 `slug`；**仅当明确更新同一既有项目时**才允许 `PATCH /api/v1/reports/{slug}`（PATCH 会无确认整体替换目标项目文件与元数据）。
   - 上传前必须先查本地台账 `workshop/upload.sqlite` 的 `reports` 表核对 `slug` 与路径归属（命令见第五节，按 `slug` 唯一约束防错）；禁止复用 `.local/deploy.env` 里残留的旧 slug 给其他报告做 PATCH。
+- **[MUST]** 每次独立发布生成 UUID，随 `Idempotency-Key` 提交。回执至少保留 7 天。结果未确认时，在此期间沿用编号、版本、目标与内容重试，超期先核对线上结果。收到 409 时核对编号与内容。
+- **[MUST]** 更新前通过 `GET /api/v1/reports/{slug}` 核对标题、快照并保存 `writeVersion`。用带双引号的原值提交 `If-Match`。缺少有效版本返回 428，版本冲突返回 412，核对差异后重新编辑。禁止自动获取最新版本覆盖他人修改。
 - **[MUST] 六字段一次填全，`<title>` 字面一致**：每次 POST/PATCH 必须随文件一次提交 `title`、`date`、`tag`、`tagColor`、`description`、`keywords`，禁止留空或套模板；`title` 与 HTML `<title>` 字面完全一致（平台硬上限 ≤ 20 计权长度，全角 1 / 半角 0.5；项目命名口径更严，必须大于 10、小于 16，见第四节）。
 
 | 字段 | 限制与约束 |
@@ -39,7 +41,7 @@ API 基址为当前实例的 `/api/v1/reports`，通过 `Authorization: Bearer <
 | `title` | 必填，平台上限 ≤ 20 字（全角 1 / 半角 0.5），项目口径 > 10 且 < 16，与 `<title>` 完全一致 |
 | `date` | 必填，`YYYY-MM-DD` |
 | `tag` | ≤ 6 字，只能是靶点或项目名（见下方标签维度约定） |
-| `tagColor` | 只能取色板标识：`#FEE2E2` 红、`#FFEDD5` 橙、`#FEF3C7` 黄、`#DCFCE7` 绿、`#DBEAFE` 蓝、`#F3E8FF` 紫、`#F3E8DD` 青绿。平台按标识显示标签色，上传和台账保留原标识。非法值会静默回退红色。 |
+| `tagColor` | 只能取色板标识：`#FEE2E2` 红、`#FFEDD5` 橙、`#FEF3C7` 黄、`#DCFCE7` 绿、`#DBEAFE` 蓝、`#F3E8FF` 紫、`#F3E8DD` 青绿。平台按标识显示标签色，上传和台账保留原标识。显式传入空值或非法颜色时拒绝写入。 |
 | `description` | ≤ 200 字，实质概括本份报告核心内容 |
 | `keywords` | ≤ 50 字，逗号分隔核心关键词 |
 
@@ -211,12 +213,18 @@ python3 workshop/upload-ledger.py add --path 2026-12-07/report-01 --at '2026-12-
 ```bash
 # 从本地部署配置（workshop/<日期>/.local/deploy.env）载入 GLENHE_API 和 GLENHE_TOKEN 后执行。
 # 新建项目（POST，返回新 slug）
-curl -s -X POST "$GLENHE_API" -H "Authorization: Bearer $GLENHE_TOKEN" \
+operation_id=$(uuidgen)
+curl --fail-with-body -sS -X POST "$GLENHE_API" -H "Idempotency-Key: $operation_id" -H "Authorization: Bearer $GLENHE_TOKEN" \
   -F "file=@<zip 路径>" -F "title=…" -F "date=YYYY-MM-DD" \
   -F "tag=…" -F "tagColor=#DBEAFE" -F "description=…" -F "keywords=…"
 
 # 更新既有项目（PATCH，先查台账 upload.sqlite 核对归属）
-curl -s -X PATCH "$GLENHE_API/<slug>" -H "Authorization: Bearer $GLENHE_TOKEN" \
+curl --fail-with-body -sS "$GLENHE_API/<slug>" -H "Authorization: Bearer $GLENHE_TOKEN"
+# 核对标题与快照。以下假设 GET 返回 writeVersion 为 3。
+write_version=3
+operation_id=$(uuidgen)
+curl --fail-with-body -sS -X PATCH "$GLENHE_API/<slug>" \
+  -H "Idempotency-Key: $operation_id" -H "If-Match: \"$write_version\"" -H "Authorization: Bearer $GLENHE_TOKEN" \
   -F "file=@<zip 路径>" -F "title=…" -F "date=…" \
   -F "tag=…" -F "tagColor=…" -F "description=…" -F "keywords=…"
 ```

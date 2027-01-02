@@ -20,6 +20,7 @@ export function validateReportMeta(meta: ReportMeta): UploadFailure | null {
   if (meta.displayMode !== undefined && !isDisplayMode(meta.displayMode)) {
     return uploadFailure("META_DISPLAY_MODE_INVALID");
   }
+  if (!isTagColor(meta.tagColor)) return uploadFailure("META_TAG_COLOR_INVALID");
   if (!meta.title || !meta.date) {
     return uploadFailure("META_TITLE_DATE_REQUIRED");
   }
@@ -54,15 +55,14 @@ export function validateReportMeta(meta: ReportMeta): UploadFailure | null {
   return null;
 }
 
-/** 从 FormData 提取并规范化元信息（非法 tagColor 回退默认色） */
+/** 从 FormData 提取并规范化元信息，仅在未指定颜色时使用默认色 */
 export function metaFromForm(form: FormData): ReportMeta {
-  const tagColorRaw = String(form.get("tagColor") ?? "").trim();
   return {
     displayMode: form.has("displayMode") ? String(form.get("displayMode")) : undefined,
     title: String(form.get("title") ?? "").trim(),
     date: String(form.get("date") ?? "").trim(),
     tag: String(form.get("tag") ?? "").trim(),
-    tagColor: isTagColor(tagColorRaw) ? tagColorRaw : DEFAULT_TAG_COLOR,
+    tagColor: String(form.get("tagColor") ?? DEFAULT_TAG_COLOR).trim(),
     description: String(form.get("description") ?? "").trim(),
     keywords: String(form.get("keywords") ?? "").trim(),
   };

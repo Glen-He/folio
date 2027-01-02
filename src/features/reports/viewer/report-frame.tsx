@@ -1,9 +1,13 @@
 "use client";
 
-import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
+import { type ReviewIframeEvent, parseReviewIframeMessage } from "@/features/report-protocol/review-event";
+import { useRouter } from "next/navigation";
+import type { HeaderActions } from "./report-header";
+import { overlayUpdate } from "@/features/report-protocol/overlay-sync";
+import { REPORT_MESSAGE } from "@/features/report-protocol/report-bridge-protocol";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { reportLoadCopy } from "./report-load-copy";
-import { REPORT_HEADER_ROLES } from "./report-header-theme";
+import { REPORT_HEADER_ROLES } from "@/features/report-protocol/report-header-theme";
 import { Modal } from "@/shared/ui/modal/modal";
 import {
   isReportPdfMessage,
@@ -12,20 +16,14 @@ import {
 } from "@/features/reports/viewer/report-pdf";
 import {
   REVIEW_THEME_ROLES,
-  isReviewIframeMessage,
-  type ReviewIframeEvent,
   type ReviewParentCommand,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import type { DisplayMode } from "@/features/reports/display-mode";
 import { REPORT_SANDBOX_TOKENS } from "@/features/reports/serving/report-security";
 
 export type ReportReviewChannel = {
   send: (cmd: ReviewParentCommand) => void;
 };
-
-// 系统头「分享」按钮与父页分享弹窗之间的请求事件名
-// （原独立文件 report-header.ts 仅含此常量，按内聚原则并入其主要消费方）
-export const REPORT_SHARE_REQUEST_EVENT = "report:share-request:v1";
 
 type PdfPreview = { url: URL; title: string };
 
@@ -38,13 +36,15 @@ type PdfPreview = { url: URL; title: string };
  */
 function FramedReport({
   src,
+  backHref,
+  onShare,
   title,
   bridgeToken,
   downloadUrl,
   downloadTitle,
   onReviewEvent,
   reviewChannelRef,
-}: {
+}: HeaderActions & {
   src: string;
   title: string;
   bridgeToken: string;
@@ -53,21 +53,19 @@ function FramedReport({
   onReviewEvent?: (event: ReviewIframeEvent) => void;
   reviewChannelRef?: MutableRefObject<ReportReviewChannel | null>;
 }) {
+  const router = useRouter();
   const [documentState, setDocumentState] = useState<
     "loading" | "unconfirmed" | "ready"
   >("loading");
   const [headerReserved, setHeaderReserved] = useState(false);
   const [pdfPreview, setPdfPreview] = useState<PdfPreview | null>(null);
+  const lastOverlay = useRef<Extract<ReviewParentCommand, {type:"sync-state"}> | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const sendReportHeaderConfig = useCallback((el: HTMLIFrameElement) => {
-    const shell = el.closest<HTMLElement>(".report-viewer-shell");
-    const header = shell?.querySelector<HTMLElement>(".rpt-sys-head");
-    if (!header || !el.contentWindow) return;
-    const share = header.querySelector("[data-report-share-trigger]") !== null;
-    const back = header.querySelector<HTMLAnchorElement>("a.rpt-sys-back");
+    if (!el.contentWindow) return;
     // 沙箱不继承父页样式，系统头仅接收白名单中的颜色和尺寸角色。
-    const styles = getComputedStyle(header);
+    const styles = getComputedStyle(el);
     const theme = Object.fromEntries(
       Object.keys(REPORT_HEADER_ROLES).map((name) => [
         name, styles.getPropertyValue(`--${name}`).trim(),
@@ -77,16 +75,16 @@ function FramedReport({
       {
         [REPORT_MESSAGE.headerConfig]: {
           theme,
-          title: header.querySelector(".rpt-sys-title")?.textContent?.trim() || title,
-          share,
+          title,
+          share: Boolean(onShare),
           download: Boolean(downloadUrl),
           downloadTitle: downloadTitle || "",
-          backLabel: back?.textContent?.trim() || "",
+          backLabel: backHref ? "返回" : "",
         },
       },
       "*",
     );
-  }, [downloadTitle, downloadUrl, title]);
+  }, [downloadTitle, downloadUrl, title, backHref, onShare]);
 
   // 跨域 iframe 即使收到错误页也可能触发 load。只有当前沙箱的握手能确认加载。
   useEffect(() => {
@@ -108,8 +106,10 @@ function FramedReport({
       send(cmd: ReviewParentCommand) {
         const win = iframeRef.current?.contentWindow;
         if (!win) return;
-        const message = cmd.type === "sync-state" ? { ...cmd, theme } : cmd;
-        win.postMessage({ [REPORT_MESSAGE.reviewCommand]: message }, "*");
+        const message = cmd.type === "sync-state" ? overlayUpdate(lastOverlay.current, cmd) : cmd;
+        if (!message) return;
+        win.postMessage({ [REPORT_MESSAGE.reviewCommand]: message.type === "sync-state" ? { ...message, theme } : message }, "*");
+        if (cmd.type === "sync-state") lastOverlay.current = cmd;
       },
     };
     return () => {
@@ -142,8 +142,9 @@ function FramedReport({
         else setHeaderReserved(true);
       }
 
-      const reviewEvent = data?.[REPORT_MESSAGE.reviewEvent];
-      if (onReviewEvent && isReviewIframeMessage(reviewEvent, bridgeToken)) {
+      const reviewEvent = parseReviewIframeMessage(data?.[REPORT_MESSAGE.reviewEvent],bridgeToken);
+      if (onReviewEvent && reviewEvent) {
+        if (reviewEvent.type === "ready") lastOverlay.current = null;
         onReviewEvent(reviewEvent);
       }
 
@@ -156,7 +157,7 @@ function FramedReport({
         headerAction.bridgeToken === bridgeToken
       ) {
         if (headerAction.action === "share") {
-          window.dispatchEvent(new Event(REPORT_SHARE_REQUEST_EVENT));
+          onShare?.();
         } else if (headerAction.action === "download" && downloadUrl) {
           const link = document.createElement("a");
           link.href = downloadUrl;
@@ -165,9 +166,7 @@ function FramedReport({
           link.click();
           link.remove();
         } else if (headerAction.action === "back") {
-          el.closest(".report-viewer-shell")
-            ?.querySelector<HTMLAnchorElement>("a.rpt-sys-back")
-            ?.click();
+          if (backHref) router.push(backHref);
         }
       }
 
@@ -196,6 +195,9 @@ function FramedReport({
     return () => window.removeEventListener("message", onMessage);
   }, [
     bridgeToken,
+    onShare,
+    backHref,
+    router,
     downloadUrl,
     headerReserved,
     onReviewEvent,
@@ -277,7 +279,7 @@ function FramedReport({
 }
 
 /** 根据展示模式选择网页原生视口或带平台交互桥接的汇报视口。 */
-export function ReportFrame(props: {
+export function ReportFrame(props: HeaderActions & {
   src: string;
   title: string;
   bridgeToken: string;

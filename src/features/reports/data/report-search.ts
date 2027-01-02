@@ -1,11 +1,14 @@
-import { excludedTextTags, textBlockTags } from "./report-text";
+import type { PoolClient } from "pg";
+import { db } from "@/infrastructure/database/client";
+import { acquireArtifactReadLease } from "../storage/artifact-leases";
+import { excludedTextTags, textBlockTags } from "@/features/report-protocol/report-text";
 import { remainingTerms, reportTerms, type ReportMatch } from "./report-query";
 import { createReadStream } from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { Parser } from "htmlparser2";
 import { reportContentDir } from "../storage/report-storage";
-import { getReportsByUser, type DbReport } from "./reports-db";
+import type { DbReport } from "./reports-db";
 
 // 按块读入口文件，不执行汇报脚本。行内元素保留原有断词，表格单元格和段落之间断开。
 const excluded = new Set(excludedTextTags);
@@ -19,17 +22,13 @@ type Index = {
     code?: string;
     name?: string;
   }[];
-  size: number;
 };
 
-export async function extractReportIndex(
-  parts: AsyncIterable<string>,
-): Promise<Index> {
+export async function extractReportIndex(parts: AsyncIterable<string>): Promise<Index> {
   const sources: Index["sources"] = [];
   let meta: Partial<Index["sources"][number]> = {};
   let sourceId = "",
-    before = "",
-    size = 0;
+    before = "";
   const normalize = (s: string) => s.replace(/ +/g, " ").trim();
   let text = "",
     skip = 0;
@@ -74,7 +73,6 @@ export async function extractReportIndex(
       }
       if (sourceId && tag === "template") {
         sources.push({ ...meta, id: sourceId, text: normalize(text) });
-        size += text.length + sourceId.length + 64;
         text = before;
         sourceId = "";
         return;
@@ -87,56 +85,102 @@ export async function extractReportIndex(
   });
   for await (const part of parts) parser.write(part);
   parser.end();
-  return { body: normalize(text), sources, size: size + text.length };
+  return { body: normalize(text), sources };
 }
 
-// 只复用同一账号、同一内容版本的解析结果，每次查询都重新获取可见汇报。
-const cache = new Map<string, Index>();
-const limit = 8 * 1024 * 1024;
-// 空正文也占用键与索引对象，另限条目总数，防止小文件版本无限积累。
-const maxCachedReports = 512;
-let size = 0;
-async function bodyFor(row: DbReport, signal: AbortSignal) {
-  const key = JSON.stringify([row.user_id, row.id, row.revision_id]);
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
-  const root = await realpath(
-    /* turbopackIgnore: true */ reportContentDir({
-      userId: row.user_id,
-      templateKey: row.template_key,
-      storageKey: row.storage_key,
-    }),
+const FORMAT = 1;
+type SearchRow = Pick<
+  DbReport,
+  | "user_id"
+  | "id"
+  | "slug"
+  | "revision_id"
+  | "title"
+  | "description"
+  | "tag"
+  | "keywords"
+  | "date"
+  | "display_mode"
+  | "storage_key"
+  | "template_key"
+> & { document: string | null };
+
+export async function readSearchIndex(file: string, signal?: AbortSignal) {
+  return extractReportIndex(
+    createReadStream(/* turbopackIgnore: true */ file, { encoding: "utf8", signal }),
   );
-  const file = path.join(root, "report.html");
-  if ((await realpath(/* turbopackIgnore: true */ file)) !== file)
-    throw new Error("Invalid report entry");
-  const body = await extractReportIndex(
-    createReadStream(/* turbopackIgnore: true */ file, {
-      encoding: "utf8",
-      signal,
-    }),
-  );
-  if (!signal.aborted && !cache.has(key) && body.size <= limit) {
-    while (cache.size >= maxCachedReports || size + body.size > limit) {
-      const oldest = cache.keys().next().value!;
-      size -= cache.get(oldest)!.size;
-      cache.delete(oldest);
-    }
-    size += body.size;
-    cache.set(key, body);
-  }
-  return body;
 }
 
-export async function searchReportBodies(
-  userId: string,
-  query: string,
-  signal: AbortSignal,
+/** 只允许当前版本写入派生数据。回填与发布按相同顺序锁定汇报和索引。 */
+export async function saveSearchIndex(
+  client: Pick<PoolClient, "query">,
+  id: string,
+  revision: string,
+  index: Index,
 ) {
+  const terms = [index.body, ...index.sources.map((source) => source.text)]
+    .map((text) => text.toLowerCase().replaceAll("\0", " "))
+    .join("\n");
+  await client.query(
+    `INSERT INTO report_search_index (report_id, revision_id, format, terms, document)
+       SELECT id, revision_id, $3, $4, $5 FROM reports
+       WHERE id = $1 AND revision_id = $2 FOR SHARE
+     ON CONFLICT (report_id) DO UPDATE SET revision_id = excluded.revision_id,
+       format = excluded.format, terms = excluded.terms, document = excluded.document`,
+    [id, revision, FORMAT, terms, JSON.stringify(index)],
+  );
+}
+
+async function bodyFor(row: SearchRow, signal: AbortSignal): Promise<Index> {
+  if (row.document !== null) return JSON.parse(row.document);
+  const dir = reportContentDir({
+    userId: row.user_id,
+    templateKey: row.template_key,
+    storageKey: row.storage_key,
+  });
+  const release = acquireArtifactReadLease(dir);
+  try {
+    const current = await db.query("SELECT 1 FROM reports WHERE id=$1 AND revision_id=$2", [
+      row.id,
+      row.revision_id,
+    ]);
+    if (!current.rowCount) throw new Error("report changed during indexing");
+    const root = await realpath(/* turbopackIgnore: true */ dir);
+    const file = path.join(root, "report.html");
+    if ((await realpath(/* turbopackIgnore: true */ file)) !== file)
+      throw new Error("invalid report entry");
+    const index = await readSearchIndex(file, signal);
+    if (!signal.aborted) await saveSearchIndex(db, row.id, row.revision_id, index);
+    return index;
+  } finally {
+    release();
+  }
+}
+
+async function* candidates(userId: string, terms: string[], signal: AbortSignal) {
+  let cursor = "";
+  while (!signal.aborted) {
+    const result = await db.query<SearchRow>(
+      `SELECT r.id, r.user_id, r.slug, r.revision_id, r.title, r.description,
+              r.tag, r.keywords, r.date, r.display_mode, r.storage_key, r.template_key, i.document
+         FROM reports r LEFT JOIN report_search_index i
+           ON i.report_id = r.id AND i.revision_id = r.revision_id AND i.format = $2
+        WHERE r.user_id = $1 AND r.id > $3 AND (i.report_id IS NULL OR
+          EXISTS (SELECT FROM unnest($4::text[]) term WHERE strpos(i.terms, term) > 0))
+        ORDER BY r.id LIMIT 8`,
+      [userId, FORMAT, cursor, terms],
+    );
+    yield* result.rows;
+    if (result.rows.length < 8) return;
+    cursor = result.rows.at(-1)!.id;
+  }
+}
+
+export async function searchReportBodies(userId: string, query: string, signal: AbortSignal) {
   const matches: Record<string, ReportMatch[]> = {};
-  const terms = reportTerms(query);
+  const terms = reportTerms(query.replaceAll("\0", " "));
   let partial = false;
-  for (const row of await getReportsByUser(userId)) {
+  for await (const row of candidates(userId, terms, signal)) {
     if (signal.aborted) break;
     try {
       const { body, sources } = await bodyFor(row, signal);
@@ -162,12 +206,7 @@ export async function searchReportBodies(
   return { matches, partial };
 }
 
-export function matchReport(
-  body: string,
-  sources: Index["sources"],
-  rest: string[],
-  terms: string[],
-) {
+export function matchReport(body: string, sources: Index["sources"], rest: string[], terms: string[]) {
   const text = body.toLowerCase();
   const snippets: ReportMatch[] = [];
   const required = rest.length ? rest : terms;
@@ -176,9 +215,7 @@ export function matchReport(
   const excerpt = (value: string, start: number, term: string) => {
     const from = Math.max(0, start - 12),
       to = start + term.length + 30;
-    return (
-      (from ? "…" : "") + value.slice(from, to) + (to < value.length ? "…" : "")
-    );
+    return (from ? "…" : "") + value.slice(from, to) + (to < value.length ? "…" : "");
   };
   const missing = rest.filter((term) => !text.includes(term));
   const candidates = sources.map((source) => {
@@ -200,8 +237,7 @@ export function matchReport(
           : 4;
     return { ...source, lower, hits, rank };
   });
-  if (!missing.every((term) => candidates.some((s) => s.lower.includes(term))))
-    return snippets;
+  if (!missing.every((term) => candidates.some((s) => s.lower.includes(term)))) return snippets;
   // 多词优先显示同条来源，其余按文中顺序。正文跳转的序号只按正文计。
   const records = candidates
     .filter((s) => s.hits.length)
@@ -211,9 +247,7 @@ export function matchReport(
     return {
       ...(s.entry ? { entryId: s.id } : { sourceId: s.id }),
       rank: s.rank,
-      snippet:
-        (s.entry ? "条目 · " : "来源 · ") +
-        excerpt(s.text, s.lower.indexOf(term), term),
+      snippet: (s.entry ? "条目 · " : "来源 · ") + excerpt(s.text, s.lower.indexOf(term), term),
     };
   });
   const index = text.indexOf(needle);
@@ -228,10 +262,5 @@ export function matchReport(
   if (!sourceHits.length) return snippets;
   if (missing.length || !snippets.length || (sourceHits[0].rank ?? 5) <= 2)
     return [...sourceHits, ...snippets].slice(0, 8);
-  return [
-    snippets[0],
-    sourceHits[0],
-    ...snippets.slice(1),
-    ...sourceHits.slice(1),
-  ].slice(0, 8);
+  return [snippets[0], sourceHits[0], ...snippets.slice(1), ...sourceHits.slice(1)].slice(0, 8);
 }

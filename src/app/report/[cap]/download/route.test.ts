@@ -72,6 +72,7 @@ describe("GET /report/[cap]/download 分享快照下载路由", () => {
 
   it("分享或面板凭证授权通过时返回流式 ZIP 与 UTF-8 文件名头", async () => {
     mocked.authorize.mockResolvedValue({
+      contentDir: reportArtifactDir(userId,storageKey), releaseLease:vi.fn(),
       display_mode: "frame",
       user_id: userId,
       slug: "r_12345678",

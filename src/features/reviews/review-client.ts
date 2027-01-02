@@ -1,11 +1,13 @@
 import { REVIEW_ACCESS_HEADER } from "./review-protocol";
-import type {
-  ProposedReviewAnchor,
-  ReviewAnchorPayload,
-  ReviewAnchorType,
-} from "@/features/reports/viewer/report-review-protocol";
+import {
+  sanitizeReviewAnchor,
+  type ProposedReviewAnchor,
+  type ReviewAnchorPayload,
+  type ReviewAnchorType,
+} from "@/features/report-protocol/report-review-protocol";
 import { REVIEW_CLIENT_FALLBACK_COPY } from "./review-errors";
 import type {
+  PendingReview,
   ReviewCategory,
   ReviewDetailView,
   ReviewItemView,
@@ -15,41 +17,82 @@ import type {
   ReviewVerdict,
 } from "./review-types";
 
-type ClientResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; code?: string };
+type ClientResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
+
+// 只保留不透明操作编号。未确认的请求可在同一标签页安全重试，不落盘凭据或输入。
+const pending = new Map<string, { id: string; until: number }>();
+const operationPrefix = "workspace:v1:operation:";
+async function pendingOperation(revision: string, url: string, body: string) {
+  const fingerprint = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify([revision, location.pathname, url, body])),
+  );
+  const key =
+    operationPrefix +
+    Array.from(new Uint8Array(fingerprint), (b) => b.toString(16).padStart(2, "0")).join("");
+  const now = Date.now();
+  for (const [name, op] of pending) if (op.until <= now) pending.delete(name);
+  let op = pending.get(key);
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (!op && typeof stored?.id === "string" && Number.isFinite(stored.until) && stored.until > now)
+      op = { id: stored.id, until: stored.until };
+  } catch {}
+  op ??= { id: crypto.randomUUID(), until: now + 86400000 };
+  pending.set(key, op);
+  try {
+    sessionStorage.setItem(key, JSON.stringify(op));
+  } catch {}
+  return {
+    id: op.id,
+    confirm() {
+      if (pending.get(key) !== op) return;
+      pending.delete(key);
+      try {
+        sessionStorage.removeItem(key);
+      } catch {}
+    },
+  };
+}
 
 async function requestJson<T>(
   accessToken: string,
   url: string,
-  init: RequestInit,
+  { revisionId, ...init }: RequestInit & { revisionId?: string },
   fallbackError: string,
   accepted: (data: T) => boolean,
 ): Promise<ClientResult<T>> {
+  const creating = revisionId !== undefined;
+  const unknown = { ok: false as const, error: REVIEW_CLIENT_FALLBACK_COPY.unknownResult };
+  let operation: Awaited<ReturnType<typeof pendingOperation>> | undefined;
   try {
+    if (creating) operation = await pendingOperation(revisionId, url, String(init.body));
     const timeout = AbortSignal.timeout(30_000);
     const res = await fetch(url, {
       ...init,
       headers: {
         ...(init.body ? { "Content-Type": "application/json" } : {}),
         [REVIEW_ACCESS_HEADER]: accessToken,
+        ...(operation && { "Idempotency-Key": operation.id }),
         ...(init.headers ?? {}),
       },
       cache: "no-store",
       signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
-    const data = (await res.json().catch(() => null)) as
-      (T & { error?: string; code?: string }) | null;
+    const data = (await res.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
+    if (creating && (res.status >= 500 || !data || (res.ok && !accepted(data)))) return unknown;
     if (!res.ok || !data || !accepted(data)) {
+      // 本次拒绝不能证明上次断线前没有提交。凭据恢复后仍需沿用原编号。
       return {
         ok: false,
         error: typeof data?.error === "string" ? data.error : fallbackError,
         code: typeof data?.code === "string" ? data.code : undefined,
       };
     }
+    operation?.confirm();
     return { ok: true, data };
   } catch {
-    return { ok: false, error: REVIEW_CLIENT_FALLBACK_COPY.networkError };
+    return creating ? unknown : { ok: false, error: REVIEW_CLIENT_FALLBACK_COPY.networkError };
   }
 }
 
@@ -74,14 +117,25 @@ export async function fetchReviewList(
   );
 }
 
+export function fetchPendingReviews(accessToken: string, signal: AbortSignal) {
+  return requestJson<{ reviews: PendingReview[] }>(
+    accessToken,
+    "/api/reviews/pending",
+    { method: "GET", signal },
+    REVIEW_CLIENT_FALLBACK_COPY.loadFailed,
+    (data) =>
+      Array.isArray(data.reviews) &&
+      data.reviews.every((review) => !!review?.code && Array.isArray(review.items)),
+  );
+}
+
 export async function fetchReviewDetail(
   accessToken: string,
   code: string,
   signal: AbortSignal,
 ): Promise<
   ClientResult<
-    | { status: "ok"; review: ReviewDetailView }
-    | { status: "locked"; review: ReviewSummaryView }
+    { status: "ok"; review: ReviewDetailView } | { status: "locked"; review: ReviewSummaryView }
   >
 > {
   return requestJson(
@@ -89,44 +143,51 @@ export async function fetchReviewDetail(
     `/api/reviews/${encodeURIComponent(code)}`,
     { method: "GET", signal },
     REVIEW_CLIENT_FALLBACK_COPY.loadFailed,
-    (data) => data.status === "ok" ? hasDetail(data) : data.status === "locked" && !!data.review?.code,
+    (data) =>
+      data.status === "ok" ? hasDetail(data) : data.status === "locked" && !!data.review?.code,
   );
+}
+
+type NewItem = {
+  anchor: ProposedReviewAnchor;
+  category: ReviewCategory;
+  body: string;
+};
+
+// 草稿从存储恢复时会规范化锚点。首次发送也使用同一表示，避免重试时指纹变化。
+function itemBody({ anchor, category, body }: NewItem) {
+  const clean = sanitizeReviewAnchor(anchor.anchorType, anchor.anchorPayload);
+  if (!clean) return null;
+  return { ...clean, category, body: body.trim() };
 }
 
 export async function postCreateReview(
   accessToken: string,
+  revisionId: string,
   payload: {
-    title?: string;
+    title: string;
     passcode?: string;
     ownerOnly?: boolean;
     summary?: string;
     verdict?: ReviewVerdict;
-    initialItem?: {
-      anchor: ProposedReviewAnchor;
-      category: ReviewCategory;
-      body: string;
-    };
+    initialItem?: NewItem;
   },
 ): Promise<ClientResult<{ review: ReviewDetailView }>> {
+  const initialItem = payload.initialItem && itemBody(payload.initialItem);
+  if (initialItem === null) return { ok: false, error: REVIEW_CLIENT_FALLBACK_COPY.saveFailed };
   return requestJson(
     accessToken,
     "/api/reviews",
     {
       method: "POST",
+      revisionId,
       body: JSON.stringify({
-        title: payload.title,
-        passcode: payload.passcode,
-        ownerOnly: payload.ownerOnly,
-        summary: payload.summary,
-        verdict: payload.verdict,
-        initialItem: payload.initialItem
-          ? {
-              anchorType: payload.initialItem.anchor.anchorType,
-              anchorPayload: payload.initialItem.anchor.anchorPayload,
-              category: payload.initialItem.category,
-              body: payload.initialItem.body,
-            }
-          : undefined,
+        title: payload.title.trim(),
+        passcode: payload.passcode?.trim().toUpperCase(),
+        ownerOnly: payload.ownerOnly ?? false,
+        summary: payload.summary?.trim() ?? "",
+        verdict: payload.verdict ?? "none",
+        initialItem,
       }),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
@@ -192,24 +253,19 @@ export async function postUnlockReview(
 
 export async function postCreateReviewItem(
   accessToken: string,
+  revisionId: string,
   code: string,
-  payload: {
-    anchor: ProposedReviewAnchor;
-    category: ReviewCategory;
-    body: string;
-  },
+  payload: NewItem,
 ): Promise<ClientResult<{ item: ReviewItemView }>> {
+  const body = itemBody(payload);
+  if (!body) return { ok: false, error: REVIEW_CLIENT_FALLBACK_COPY.saveFailed };
   return requestJson(
     accessToken,
     `/api/reviews/${encodeURIComponent(code)}/items`,
     {
       method: "POST",
-      body: JSON.stringify({
-        anchorType: payload.anchor.anchorType,
-        anchorPayload: payload.anchor.anchorPayload,
-        category: payload.category,
-        body: payload.body,
-      }),
+      revisionId,
+      body: JSON.stringify(body),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
     hasItem,
@@ -228,7 +284,7 @@ export async function patchReviewItem(
     anchorPayload?: ReviewAnchorPayload;
     reanchor?: boolean;
     undoReanchor?: boolean;
-    expectedUpdate?: string;
+    expectedUpdate: string;
   },
 ): Promise<ClientResult<{ item: ReviewItemView }>> {
   return requestJson(
@@ -259,6 +315,7 @@ export async function requestDeleteReviewItem(
 
 export async function postCreateReviewReply(
   accessToken: string,
+  revisionId: string,
   code: string,
   itemId: string,
   payload: { body: string },
@@ -268,7 +325,8 @@ export async function postCreateReviewReply(
     `/api/reviews/${encodeURIComponent(code)}/items/${encodeURIComponent(itemId)}/replies`,
     {
       method: "POST",
-      body: JSON.stringify(payload),
+      revisionId,
+      body: JSON.stringify({ body: payload.body.trim() }),
     },
     REVIEW_CLIENT_FALLBACK_COPY.saveFailed,
     (data) => !!data.reply?.id,

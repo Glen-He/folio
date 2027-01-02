@@ -1,5 +1,5 @@
 /**
- * 汇报审阅 iframe ↔ 可信父页协议契约（放在 reports/viewer 以避免跨 feature 反向依赖）。
+ * 汇报审阅 iframe ↔ 可信父页协议契约。
  *
  * 安全原则：
  * - 上传汇报运行于无 allow-same-origin 的双重沙箱；
@@ -51,29 +51,6 @@ export const REVIEW_THEME_ROLES = [
 
 export type ReviewDrawTool =
   "pointer" | "rect" | "ellipse" | "arrow" | "freehand" | "pin";
-
-export type ReviewShortcutAction =
-  | "undo"
-  | "redo"
-  | "delete-selected"
-  | "cancel"
-  | "prev-item"
-  | "next-item"
-  | "toggle-collapse"
-  | "nudge:up"
-  | "nudge:down"
-  | "nudge:left"
-  | "nudge:right"
-  | "nudge:up-lg"
-  | "nudge:down-lg"
-  | "nudge:left-lg"
-  | "nudge:right-lg"
-  | "tool:pointer"
-  | "tool:rect"
-  | "tool:ellipse"
-  | "tool:arrow"
-  | "tool:freehand"
-  | "tool:pin";
 
 /** 色板、标注线和编号底色共用同一色值，状态色仅供展示。 */
 export const REVIEW_MARK_COLORS = {
@@ -177,12 +154,10 @@ export type ReviewSectionOutline = {
 };
 
 /** 父页下发给 iframe 覆盖层渲染的脱敏批注条目。 */
-export type ReviewOverlayItem = {
+export type ReviewOverlayItem = ProposedReviewAnchor & {
   id: string;
   pinNumber: number;
   badgeText: string;
-  anchorType: ReviewAnchorType;
-  anchorPayload: ReviewAnchorPayload;
   resolved: boolean;
   preview: string;
   authorName?: string;
@@ -325,116 +300,6 @@ export type PresentationRect = {
   right: number;
   bottom: number;
 };
-
-export type ReviewIframeEvent =
-  | {
-      type: "present-pointer";
-      x: number;
-      y: number;
-      altKey: boolean;
-      shiftKey: boolean;
-    }
-  | {
-      type: "present-scroll";
-      x: number;
-      y: number;
-    }
-  | {
-      type: "focus-target";
-      commit: boolean;
-      rect: PresentationRect | null;
-      scrollX: number;
-      scrollY: number;
-    }
-  | {
-      type: "presentation-cards";
-      current: number;
-      total: number;
-    }
-  | {
-      type: "present-key";
-      key: string;
-      shiftKey: boolean;
-      metaKey: boolean;
-      ctrlKey: boolean;
-      altKey: boolean;
-      kind: "down" | "up";
-    }
-  | {
-      type: "reading-position";
-      position: ReadingPosition;
-      jumped: boolean;
-      scrollScreens: number | null;
-      depth: number;
-    }
-  | {
-      type: "find-result";
-      query: string;
-      rows: string[];
-      current: number;
-      total: number;
-      filtersChanged: boolean;
-    }
-  | { type: "find-page"; query: string; page: number; rows: string[] }
-  | { type: "chapter-key"; key: string }
-  | { type: "source-missing" }
-  | { type: "preflight-result"; issues: string[] }
-  | { type: "talk-step"; step: 1 | -1 }
-  | { type: "open-find" }
-  | { type: "close-find" }
-  | { type: "reading-dismiss" }
-  | { type: "reading-enter" }
-  | { type: "back-to-top-visibility"; visible: boolean }
-  | { type: "ready" }
-  | { type: "sections"; sections: ReviewSectionOutline[] }
-  | { type: "propose-anchor"; anchor: ProposedReviewAnchor }
-  | { type: "update-draft-anchor"; anchor: ProposedReviewAnchor }
-  | {
-      type: "update-item-anchor";
-      itemId: string;
-      anchorPayload: AnnotationShapePayload;
-    }
-  | { type: "draft-body-change"; body: string }
-  | { type: "submit-draft"; body?: string }
-  | { type: "cancel-draft" }
-  | { type: "select-item"; itemId: string }
-  | { type: "hover-item"; itemId: string | null }
-  | { type: "edit-item"; itemId: string }
-  | {
-      type: "select-shape";
-      targetKind: "draft" | "item";
-      itemId: string | null;
-      shapeIndex: number;
-    }
-  | { type: "shortcut"; action: ReviewShortcutAction }
-  | { type: "pan-x"; deltaX: number }
-  | { type: "reveal-x"; x: number }
-  | { type: "cancel-tool" }
-  | { type: "anchor-status"; matchedIds: string[]; orphanedIds: string[] };
-
-const VALID_SHORTCUT_ACTIONS = new Set<ReviewShortcutAction>([
-  "undo",
-  "redo",
-  "delete-selected",
-  "cancel",
-  "prev-item",
-  "next-item",
-  "toggle-collapse",
-  "nudge:up",
-  "nudge:down",
-  "nudge:left",
-  "nudge:right",
-  "nudge:up-lg",
-  "nudge:down-lg",
-  "nudge:left-lg",
-  "nudge:right-lg",
-  "tool:pointer",
-  "tool:rect",
-  "tool:ellipse",
-  "tool:arrow",
-  "tool:freehand",
-  "tool:pin",
-]);
 
 function clampCoord(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
@@ -650,7 +515,7 @@ export function sanitizeReviewAnchor(
           color: sanitizeReviewColor(payload.color),
           container: sanitizeContainerFingerprint(payload.container),
           shapes,
-          ...(payload.thumbnail ? { thumbnail: payload.thumbnail } : {}),
+          ...(typeof payload.thumbnail === "string" && payload.thumbnail ? { thumbnail: payload.thumbnail } : {}),
         },
       };
     }
@@ -691,206 +556,6 @@ export function sanitizeReviewAnchor(
     default:
       return null;
   }
-}
-
-export function isReviewIframeMessage(
-  value: unknown,
-  bridgeToken: string,
-): value is ReviewIframeEvent & { bridgeToken: string } {
-  if (!value || typeof value !== "object") return false;
-  const obj = value as Record<string, unknown>;
-  if (obj.bridgeToken !== bridgeToken || typeof obj.type !== "string") {
-    return false;
-  }
-  if (obj.type === "update-draft-anchor" || obj.type === "propose-anchor") {
-    const anchor = obj.anchor as ProposedReviewAnchor | undefined;
-    return (
-      !!anchor &&
-      !!sanitizeReviewAnchor(anchor.anchorType, anchor.anchorPayload)
-    );
-  }
-  if (obj.type === "update-item-anchor") {
-    return (
-      typeof obj.itemId === "string" &&
-      !!sanitizeReviewAnchor("annotation_shape", obj.anchorPayload)
-    );
-  }
-  if (obj.type === "sections") {
-    return (
-      Array.isArray(obj.sections) &&
-      obj.sections.length <= 2000 &&
-      obj.sections.every(
-        (s, i) =>
-          s?.sectionIndex === i &&
-          typeof s.sectionTitle === "string" &&
-          s.sectionTitle.length <= 120 &&
-          typeof s.elementId === "string",
-      )
-    );
-  }
-  if (obj.type === "chapter-key")
-    return (
-      typeof obj.key === "string" &&
-      /^(?:[0-9]|Enter|Escape|Backspace)$/.test(obj.key)
-    );
-  if (obj.type === "find-result" || obj.type === "find-page") {
-    if (
-      typeof obj.query !== "string" || obj.query.length > 120 ||
-      !Array.isArray(obj.rows) ||
-      obj.rows.length > 40 ||
-      !obj.rows.every((v) => typeof v === "string" && v.length <= 120)
-    )
-      return false;
-    if (obj.type === "find-page")
-      return Number.isSafeInteger(obj.page) && Number(obj.page) >= 0;
-  }
-  if (obj.type === "find-result")
-    return (
-      typeof obj.filtersChanged === "boolean" &&
-      Number.isSafeInteger(obj.current) &&
-      Number.isSafeInteger(obj.total) &&
-      Number(obj.current) >= 0 &&
-      Number(obj.total) >= Number(obj.current)
-    );
-  if (obj.type === "source-missing") return true;
-  if (obj.type === "preflight-result")
-    return (
-      Array.isArray(obj.issues) &&
-      obj.issues.length <= 60 &&
-      obj.issues.every((k) => typeof k === "string" && k.length <= 72)
-    );
-  if (obj.type === "talk-step") return obj.step === 1 || obj.step === -1;
-  if (obj.type === "open-find" || obj.type === "close-find") return true;
-  if (obj.type === "back-to-top-visibility") return typeof obj.visible === "boolean";
-  if (obj.type === "reading-dismiss" || obj.type === "reading-enter")
-    return true;
-  if (obj.type === "present-pointer") {
-    return (
-      typeof obj.x === "number" &&
-      Number.isFinite(obj.x) &&
-      typeof obj.y === "number" &&
-      Number.isFinite(obj.y) &&
-      typeof obj.altKey === "boolean" &&
-      typeof obj.shiftKey === "boolean"
-    );
-  }
-  if (obj.type === "present-scroll") {
-    return (
-      typeof obj.x === "number" &&
-      Number.isFinite(obj.x) &&
-      typeof obj.y === "number" &&
-      Number.isFinite(obj.y)
-    );
-  }
-  if (obj.type === "focus-target") {
-    const rect = obj.rect as PresentationRect | null | undefined;
-    const validRect =
-      rect === null ||
-      (typeof rect === "object" &&
-        rect !== null &&
-        typeof rect.left === "number" &&
-        Number.isFinite(rect.left) &&
-        typeof rect.top === "number" &&
-        Number.isFinite(rect.top) &&
-        typeof rect.right === "number" &&
-        Number.isFinite(rect.right) &&
-        typeof rect.bottom === "number" &&
-        Number.isFinite(rect.bottom));
-    return (
-      validRect &&
-      typeof obj.commit === "boolean" &&
-      typeof obj.scrollX === "number" &&
-      Number.isFinite(obj.scrollX) &&
-      typeof obj.scrollY === "number" &&
-      Number.isFinite(obj.scrollY)
-    );
-  }
-  if (obj.type === "presentation-cards") {
-    return (
-      Number.isInteger(obj.current) &&
-      Number(obj.current) >= 0 &&
-      Number.isInteger(obj.total) &&
-      Number(obj.total) >= 0 &&
-      Number(obj.total) <= 2000
-    );
-  }
-  if (obj.type === "present-key") {
-    return (
-      typeof obj.key === "string" &&
-      obj.key.length > 0 &&
-      obj.key.length <= 24 &&
-      typeof obj.shiftKey === "boolean" &&
-      typeof obj.metaKey === "boolean" &&
-      typeof obj.ctrlKey === "boolean" &&
-      typeof obj.altKey === "boolean" &&
-      (obj.kind === "down" || obj.kind === "up")
-    );
-  }
-  if (obj.type === "reading-position") {
-    return Boolean(
-      isReadingPosition(obj.position) &&
-      typeof obj.jumped === "boolean" &&
-      (obj.scrollScreens === null ||
-        (typeof obj.scrollScreens === "number" &&
-          Number.isFinite(obj.scrollScreens) &&
-          obj.scrollScreens >= 0)) &&
-      Number.isInteger(obj.depth) &&
-      Number(obj.depth) >= 0 &&
-      Number(obj.depth) <= 20,
-    );
-  }
-  if (obj.type === "shortcut") {
-    return (
-      typeof obj.action === "string" &&
-      VALID_SHORTCUT_ACTIONS.has(obj.action as ReviewShortcutAction)
-    );
-  }
-  if (obj.type === "select-shape") {
-    return (
-      (obj.targetKind === "draft" || obj.targetKind === "item") &&
-      typeof obj.shapeIndex === "number" &&
-      Number.isInteger(obj.shapeIndex) &&
-      obj.shapeIndex >= 0 &&
-      obj.shapeIndex < 12
-    );
-  }
-  if (obj.type === "hover-item") {
-    return obj.itemId === null || typeof obj.itemId === "string";
-  }
-  if (obj.type === "edit-item") {
-    return typeof obj.itemId === "string" && obj.itemId.length > 0;
-  }
-  if (obj.type === "pan-x") {
-    return (
-      typeof obj.deltaX === "number" &&
-      Number.isFinite(obj.deltaX) &&
-      Math.abs(obj.deltaX) <= 4000
-    );
-  }
-  if (obj.type === "reveal-x") {
-    return (
-      typeof obj.x === "number" &&
-      Number.isFinite(obj.x) &&
-      obj.x >= -200 &&
-      obj.x <= 8000
-    );
-  }
-  if (obj.type === "draft-body-change") {
-    return typeof obj.body === "string" && obj.body.length <= 2500;
-  }
-  if (obj.type === "submit-draft") {
-    return (
-      obj.body === undefined ||
-      (typeof obj.body === "string" && obj.body.length <= 2500)
-    );
-  }
-  return (
-    obj.type === "ready" ||
-    obj.type === "cancel-draft" ||
-    obj.type === "select-item" ||
-    obj.type === "cancel-tool" ||
-    obj.type === "anchor-status"
-  );
 }
 
 /** 根据锚点中图形类型生成简洁中文摘要标签。 */

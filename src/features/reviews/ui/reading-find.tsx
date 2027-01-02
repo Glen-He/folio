@@ -7,7 +7,7 @@ import {
 } from "@/shared/ui/icons";
 import { SearchPopup } from "@/shared/ui/popover";
 import { NO_AUTOFILL_INPUT_PROPS } from "@/shared/ui/no-autofill";
-import type { ReviewParentCommand } from "@/features/reports/viewer/report-review-protocol";
+import type { ReviewParentCommand } from "@/features/report-protocol/report-review-protocol";
 
 export function ReadingFind({
   send,

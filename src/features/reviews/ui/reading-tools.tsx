@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReviewIframeEvent } from "@/features/report-protocol/review-event";
 import { Choice, ChoiceGroup } from "@/shared/ui/choice-group";
 import { HintButton } from "@/shared/ui/hint-button";
 import {
@@ -7,7 +8,6 @@ import {
   writeClipboardText,
 } from "@/shared/ui/copy-feedback-button";
 import { StableButtonLabel } from "@/shared/ui/stable-button-label";
-import { REPORT_SHARE_REQUEST_EVENT } from "@/features/reports/viewer/report-frame";
 import { toast } from "sonner";
 import { showReviewUndo } from "./review-undo";
 import { ReadingFind } from "./reading-find";
@@ -41,15 +41,14 @@ import {
   useState,
   type Ref,
 } from "react";
-import { isReadingPosition } from "@/features/reports/viewer/report-review-protocol";
+import { isReadingPosition } from "@/features/report-protocol/report-review-protocol";
 import type {
   PresentationRect,
   ProjectReport,
   ReadingPosition,
-  ReviewIframeEvent,
   ReviewParentCommand,
   ReviewSectionOutline,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 
 const checkLabels: Record<string, string> = {
   resource: "资源缺失",
@@ -121,6 +120,7 @@ function savedReadingPosition(key: string): ReadingPosition | null {
 export function ReadingTools({
   ref,
   owner,
+  onShare,
   revisionId,
   sections,
   reports,
@@ -134,6 +134,7 @@ export function ReadingTools({
 }: {
   ref: Ref<ReadingHandle>;
   owner: boolean;
+  onShare?: (position: string) => void;
   revisionId: string;
   sections: ReviewSectionOutline[];
   reports: ProjectReport[];
@@ -924,11 +925,9 @@ export function ReadingTools({
       pos.y,
       pos.state ?? "",
     ].join(":");
-    if (owner && location.pathname.startsWith("/view/")) {
+    if (onShare) {
       setOpen(false);
-      window.dispatchEvent(
-        new CustomEvent(REPORT_SHARE_REQUEST_EVENT, { detail: at }),
-      );
+      onShare(at);
       return;
     }
     try {

@@ -12,7 +12,7 @@ describe("公开健康检查", () => {
     mocks.available.mockResolvedValue(100);
   });
   it("失败详情不对外返回，仍正确报告降级状态", async () => {
-    mocks.query.mockResolvedValue({ rows: [{ last_succeeded_at: new Date(), last_error: "private-maintenance-detail" }] });
+    mocks.query.mockResolvedValue({ rows: [{ name:"full",last_succeeded_at: new Date(), last_error: "private-maintenance-detail" }] });
     const response = await GET();
     expect(response.status).toBe(503);
     const body = await response.json();

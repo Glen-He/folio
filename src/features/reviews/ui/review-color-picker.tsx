@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import {
   REVIEW_MARK_COLORS,
   type ReviewMarkColor,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import { ActionChoice, ActionChoices } from "@/shared/ui/action-menu";
 import { DockMenu } from "./dock-menu";
 import { IconCheck } from "@/shared/ui/icons";

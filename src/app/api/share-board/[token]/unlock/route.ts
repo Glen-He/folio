@@ -1,3 +1,5 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { unlockInput } from "@/features/sharing/share-input";
 import { readJsonObject } from "@/app/api/json-object";
 import { checkShareLookupRate } from "@/features/sharing/share-lookup-rate";
 import { cookies, headers } from "next/headers";
@@ -10,49 +12,53 @@ import {
 } from "@/features/sharing/public-share-board";
 import { verifyShareUnlockAttempt } from "@/features/sharing/unlock-shared-content";
 
-export async function POST(
-  req: Request,
-  { params }: { params: Promise<{ token: string }> },
-) {
-  const { token } = await params;
-  const ip = clientIp(await headers());
-  const lookupRate = await checkShareLookupRate(ip, token);
-  if (!lookupRate.allowed) return Response.json(
-    { error: `访问过于频繁，请 ${lookupRate.retryAfter} 秒后再试` },
-    { status: 429, headers: { "Retry-After": String(lookupRate.retryAfter), "Cache-Control": "no-store" } },
-  );
-  const board = await findPublicShareBoard(token);
-  if (!board) return Response.json({ error: "面板无效或已停用" }, { status: 404 });
+export const POST = traceRoute(
+  "POST /api/share-board/[token]/unlock",
+  async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
+    const { token } = await params;
+    const ip = clientIp(await headers());
+    const lookupRate = await checkShareLookupRate(ip, token);
+    if (!lookupRate.allowed)
+      return Response.json(
+        { error: `访问过于频繁，请 ${lookupRate.retryAfter} 秒后再试` },
+        {
+          status: 429,
+          headers: { "Retry-After": String(lookupRate.retryAfter), "Cache-Control": "no-store" },
+        },
+      );
+    const board = await findPublicShareBoard(token);
+    if (!board) return Response.json({ error: "面板无效或已停用" }, { status: 404 });
 
-  const body = await readJsonObject(req);
-  if (body instanceof Response) return body;
-  const attempt = await verifyShareUnlockAttempt({
-    token,
-    ip,
-    password: body.password,
-    passwordHash: board.passwordHash,
-    rateKey: `board:${token}`,
-  });
-  if (attempt.kind === "unlock-rate") {
-    return Response.json(
-      { error: `尝试次数过多，请 ${attempt.retryAfter} 秒后再试` },
-      { status: 429 },
-    );
-  }
-  if (attempt.kind === "wrong-passcode") {
-    return Response.json({ error: "提取码不正确" }, { status: 401 });
-  }
-  if (attempt.kind === "no-password") {
+    const body = await readJsonObject(req, unlockInput);
+    if (body instanceof Response) return body;
+    const attempt = await verifyShareUnlockAttempt({
+      token,
+      ip,
+      password: body.password,
+      passwordHash: board.passwordHash,
+      rateKey: `board:${token}`,
+    });
+    if (attempt.kind === "unlock-rate") {
+      return Response.json(
+        { error: `尝试次数过多，请 ${attempt.retryAfter} 秒后再试` },
+        { status: 429 },
+      );
+    }
+    if (attempt.kind === "wrong-passcode") {
+      return Response.json({ error: "提取码不正确" }, { status: 401 });
+    }
+    if (attempt.kind === "no-password") {
+      return Response.json({ ok: true });
+    }
+
+    const jar = await cookies();
+    jar.set(boardUnlockCookieName(token), boardUnlockProof(token, board.accessEpoch), {
+      httpOnly: true,
+      secure: new URL(serverEnv.BETTER_AUTH_URL ?? req.url).protocol === "https:",
+      sameSite: "lax",
+      // 同一面板凭证供 /board/ 与 /share/ 网页落地页使用；HMAC 仍绑定 token 与访问纪元。
+      path: "/",
+    });
     return Response.json({ ok: true });
-  }
-
-  const jar = await cookies();
-  jar.set(boardUnlockCookieName(token), boardUnlockProof(token, board.accessEpoch), {
-    httpOnly: true,
-    secure: new URL(serverEnv.BETTER_AUTH_URL ?? req.url).protocol === "https:",
-    sameSite: "lax",
-    // 同一面板凭证供 /board/ 与 /share/ 网页落地页使用；HMAC 仍绑定 token 与访问纪元。
-    path: "/",
-  });
-  return Response.json({ ok: true });
-}
+  },
+);

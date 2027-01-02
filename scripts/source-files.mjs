@@ -4,7 +4,7 @@ import path from "node:path";
 
 export const ROOT = process.cwd();
 export const SRC = path.join(ROOT, "src");
-export const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"];
+export const SOURCE_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
 
 export function sourceFiles() {
   const files = [];
@@ -14,7 +14,10 @@ export function sourceFiles() {
       const file = path.join(dir, entry.name);
       if (entry.name === ".DS_Store") artifacts.push(file);
       else if (entry.isDirectory()) visit(file);
-      else if (SOURCE_EXTENSIONS.includes(path.extname(entry.name)) && !/\.(test|spec)\.[^.]+$/.test(entry.name)) {
+      else if (
+        SOURCE_EXTENSIONS.includes(path.extname(entry.name)) &&
+        !/\.(test|spec)\.[^.]+$/.test(entry.name)
+      ) {
         files.push(file);
       }
     }
@@ -25,6 +28,7 @@ export function sourceFiles() {
 
 export function absoluteModule(specifier, fromFile) {
   if (specifier.startsWith("@/")) return path.join(SRC, specifier.slice(2));
-  if (specifier.startsWith("./") || specifier.startsWith("../")) return path.resolve(path.dirname(fromFile), specifier);
+  if (specifier.startsWith("./") || specifier.startsWith("../"))
+    return path.resolve(path.dirname(fromFile), specifier);
   return null;
 }

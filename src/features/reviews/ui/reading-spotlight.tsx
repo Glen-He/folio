@@ -4,7 +4,7 @@ import { HintButton } from "@/shared/ui/hint-button";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useSpotlightPosition } from "./use-spotlight-position";
 import { IconClose, IconRefresh } from "@/shared/ui/icons";
-import type { PresentationRect } from "@/features/reports/viewer/report-review-protocol";
+import type { PresentationRect } from "@/features/report-protocol/report-review-protocol";
 
 export type SpotlightMode = "area" | "follow";
 

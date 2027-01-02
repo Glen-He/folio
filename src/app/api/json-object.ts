@@ -1,8 +1,7 @@
-/** 解析写请求的最外层。无效正文不能按默认设置执行写入。 */
-export async function readJsonObject(request: Request): Promise<Record<string, unknown> | Response> {
-  const body: unknown = await request.json().catch(() => null);
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return Response.json({ error: "请求内容格式不正确" }, { status: 400 });
-  }
-  return body as Record<string, unknown>;
+import type { ZodType } from "zod";
+
+/** 未知字段、错误类型和异常正文都在调用业务前拒绝。 */
+export async function readJsonObject<T>(request: Request, schema: ZodType<T>): Promise<T | Response> {
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  return parsed.success ? parsed.data : Response.json({ error: "请求内容格式不正确" }, { status: 400 });
 }

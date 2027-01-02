@@ -1,3 +1,4 @@
+import { currentExecution } from "./context";
 import { deriveKey } from "@/infrastructure/security/derive-key";
 import { createHmac } from "node:crypto";
 import { serverEnv, frameworkEnv } from "@/infrastructure/environment/server";
@@ -32,6 +33,11 @@ function fingerprint(value: string): string {
   const root = serverEnv.LOG_REDACTION_SECRET ?? serverEnv.BETTER_AUTH_SECRET;
   const key = deriveKey(root, "log-redaction:v1");
   return createHmac("sha256", key).update(value).digest("hex").slice(0, 12);
+}
+
+export function correlateOperation(id:string) {
+  const context=currentExecution();
+  if(context) context.operationFingerprint=fingerprint(id.toLowerCase());
 }
 
 function sanitizeText(value: string): string {
@@ -87,6 +93,7 @@ function emit(level: Level, scope: string, msg: string, a?: unknown, b?: unknown
     msg,
   };
   if (ctx && typeof ctx === "object") Object.assign(line, sanitizeValue("context", ctx));
+  Object.assign(line, currentExecution());
   if (err) {
     line.error = sanitizeText(err.message);
     if (frameworkEnv.NODE_ENV !== "production" || minLevel() <= ORDER.debug) {

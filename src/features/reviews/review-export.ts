@@ -3,7 +3,7 @@ import {
   type AnnotationShapePayload,
   type SectionAnchorPayload,
   type TextQuotePayload,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import {
   REVIEW_RESOLUTION_META,
   REVIEW_VERDICT_META,

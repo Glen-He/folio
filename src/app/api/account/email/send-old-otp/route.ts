@@ -1,3 +1,4 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
 import { getApiSession } from "@/features/session/api-session";
 import {
   AccountVerificationError,
@@ -5,7 +6,7 @@ import {
 } from "@/features/account/account-verification-errors";
 import { sendCurrentAccountOtp } from "@/features/account/send-account-otp";
 
-export async function POST() {
+export const POST = traceRoute("POST /api/account/email/send-old-otp", async function POST() {
   const session = await getApiSession();
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
   try {
@@ -19,4 +20,4 @@ export async function POST() {
     if (error instanceof AccountVerificationError) return accountVerificationErrorResponse(error);
     throw error;
   }
-}
+});

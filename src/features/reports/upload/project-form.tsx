@@ -1,5 +1,6 @@
 "use client";
 
+import {z} from "zod";
 import { Choice, ChoiceGroup } from "@/shared/ui/choice-group";
 import { uploadFileKind } from "./upload-file";
 import { MAX_ZIP_BYTES } from "../storage/storage-limits";
@@ -73,9 +74,19 @@ function readDraft(key: string, original: string, creating: boolean) {
       ![data.title, data.date, data.tag, data.keywords, data.description]
         .every((value) => typeof value === "string")
     ) return null;
-    return { values: data as ProjectFormValues, file: raw.file === true };
+    return { values: data as ProjectFormValues, file: raw.file === true, operation:z.uuid().safeParse(raw.operation).data };
   } catch {
     return null;
+  }
+}
+
+// 表单与未确认的操作编号属于同一个草稿，必须同时恢复、过期与清除。
+function persistDraft(key:string,base:string,values:string,file:boolean,operation?:string){
+  try{
+    if(base===values && !file && !operation)sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key,JSON.stringify({base,values,at:Date.now(),file,operation}));
+  }catch{
+    // 存储不可用时，本次挂载仍可沿用内存中的编号。
   }
 }
 
@@ -132,6 +143,7 @@ export function ProjectForm({
   impact,
   account,
   heading,
+  version,
   initial,
   requireFile,
   submitLabel,
@@ -140,6 +152,7 @@ export function ProjectForm({
 }: {
   account: string;
   heading: string;
+  version?: number;
   impact?: { links: number; boards: number; open: number };
   initial?: Partial<ProjectFormValues>;
   requireFile: boolean;
@@ -148,10 +161,12 @@ export function ProjectForm({
   onSubmit: (
     values: ProjectFormValues,
     file: File | null,
+    operationId: string,
   ) => Promise<string | null>;
 }) {
   const pathname = usePathname();
-  const key = "workspace:v1:form:" + account + ":" + pathname;
+  const key = "workspace:v3:form:" + account + ":" + pathname + ":" + (version ?? "new");
+  const operation = useRef<string | null>(null);
   const [base] = useState<ProjectFormValues>(() => ({
     displayMode: initial?.displayMode ?? "frame",
     title: initial?.title ?? "",
@@ -165,7 +180,7 @@ export function ProjectForm({
     const values = { ...base, date: base.date || localDateIso() };
     const original = JSON.stringify(values);
     const draft = readDraft(key, original, requireFile);
-    return { original, values: draft?.values ?? values, file: draft?.file ?? false };
+    return { original, values: draft?.values ?? values, file: draft?.file ?? false, operation:draft?.operation };
   });
   const ready = session !== undefined;
   const original = session?.original;
@@ -197,7 +212,8 @@ export function ProjectForm({
     keywords,
     description,
   });
-  const dirty = ready && (serialized !== original || !!file || missingFile);
+  const hasFile = !!file || missingFile;
+  const dirty = ready && (serialized !== original || hasFile);
   const done = useRef(false);
   function resetDraft() {
     done.current = true;
@@ -207,19 +223,7 @@ export function ProjectForm({
   }
   useEffect(() => {
     if (!ready || done.current) return;
-    try {
-      if (dirty)
-        sessionStorage.setItem(
-          key,
-          JSON.stringify({
-            base: original,
-            values: serialized,
-            at: Date.now(),
-            file: !!file || missingFile,
-          }),
-        );
-      else sessionStorage.removeItem(key);
-    } catch {}
+    persistDraft(key,session.original,serialized,hasFile,operation.current ?? session.operation);
     if (!dirty) return;
     const protect = (e: BeforeUnloadEvent) => {
       if (!done.current) {
@@ -229,7 +233,7 @@ export function ProjectForm({
     };
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
-  }, [serialized, ready, dirty, key, file, missingFile, original]);
+  }, [ready,dirty,key,serialized,hasFile,session]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   function acceptFile(f: File | null | undefined) {
@@ -283,6 +287,9 @@ export function ProjectForm({
     setDrag(false);
     setLoading(true);
     try {
+      // 未收到明确结果时，刷新并重新选文件也沿用同一操作。内容不符由服务端摘要拒绝。
+      const id = operation.current ??= session.operation ?? crypto.randomUUID();
+      persistDraft(key,session.original,serialized,hasFile,id);
       const err = await onSubmit(
         {
           displayMode,
@@ -294,6 +301,7 @@ export function ProjectForm({
           description: description.trim(),
         },
         file,
+        id,
       );
       if (err) setSubmitError(err);
       else resetDraft();

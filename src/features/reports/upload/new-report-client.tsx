@@ -13,8 +13,8 @@ export function NewReportClient({
 }) {
   const router = useRouter();
 
-  async function submit(values: ProjectFormValues, file: File | null) {
-    const result = await createReport(values, file);
+  async function submit(values: ProjectFormValues, file: File | null, id: string) {
+    const result = await createReport(values, file, id);
     if (!result.ok) return result.message;
     router.replace("/view/" + result.slug);
     return null;

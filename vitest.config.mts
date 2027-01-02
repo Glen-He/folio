@@ -1,3 +1,4 @@
+import { reportRuntimeModule } from "./scripts/build-report-runtime.mjs";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
@@ -12,13 +13,20 @@ import { defineConfig } from "vitest/config";
  */
 const seededEnv = {
   BETTER_AUTH_SECRET: "vitest-better-auth-secret-at-least-32-characters",
-  API_TOKEN_ENCRYPTION_KEY:
-    "vitest-api-token-encryption-key-at-least-32-characters",
+  API_TOKEN_ENCRYPTION_KEY: "vitest-api-token-encryption-key-at-least-32-characters",
   SHARE_SECRET: "vitest-share-secret-at-least-32-characters",
-  SHARE_TOKEN_ENCRYPTION_KEY:
-    "vitest-share-token-encryption-key-at-least-32-characters",
+  SHARE_TOKEN_ENCRYPTION_KEY: "vitest-share-token-encryption-key-at-least-32-characters",
   INVITE_CODE_SECRET: "vitest-invite-code-secret-at-least-32-characters",
 };
+
+function reportRuntimePlugin() {
+  return {
+    name: "report-runtime",
+    load(this: { addWatchFile(file: string): void }, id: string) {
+      if (id.endsWith("/report.runtime")) return reportRuntimeModule((file) => this.addWatchFile(file));
+    },
+  };
+}
 
 const alias = { "@": path.resolve(process.cwd(), "src") };
 
@@ -28,6 +36,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
+        plugins: [reportRuntimePlugin()],
         test: {
           name: "unit",
           setupFiles: ["./tests/isolated-storage.ts"],
@@ -38,15 +47,13 @@ export default defineConfig({
       },
       {
         resolve: { alias },
+        plugins: [reportRuntimePlugin()],
         test: {
           name: "integration",
           setupFiles: ["./tests/integration/database-env.ts", "./tests/isolated-storage.ts"],
           // 集成用例共享数据库中的注册策略等全局状态，文件间串行避免相互污染。
           fileParallelism: false,
-          include: [
-            "src/**/*.integration.test.ts",
-            "tests/**/*.integration.test.ts",
-          ],
+          include: ["src/**/*.integration.test.ts", "tests/**/*.integration.test.ts"],
           env: seededEnv,
         },
       },

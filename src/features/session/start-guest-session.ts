@@ -1,5 +1,4 @@
 import { AUTH_PROOF_HEADER } from "@/infrastructure/security/internal-auth-proof";
-import { randomUUID } from "node:crypto";
 import { consumeSharedRateLimit } from "@/infrastructure/database/rate-limit";
 import {
   internalAuthBaseUrl,
@@ -34,7 +33,6 @@ export async function startGuestSession(input: {
   headers: Headers;
 }): Promise<GuestSessionResult> {
   const startedAt = Date.now();
-  const requestId = randomUUID();
   let guestId: string | null = null;
   let stage = "rate-limit";
 
@@ -47,7 +45,6 @@ export async function startGuestSession(input: {
     );
     if (!rate.allowed) {
       logger.warn("guest-login", "guest login rate limited", {
-        requestId,
         durationMs: Date.now() - startedAt,
       });
       throw new GuestLoginError("GUEST_LOGIN_RATE_LIMIT");
@@ -68,7 +65,6 @@ export async function startGuestSession(input: {
       | null;
     if (!authResponse.ok) {
       logger.warn("guest-login", "better-auth anonymous session creation failed", {
-        requestId,
         status: authResponse.status,
         code: authData?.code,
         durationMs: Date.now() - startedAt,
@@ -90,7 +86,6 @@ export async function startGuestSession(input: {
     stage = "sandbox-init";
     const expiresAt = await initializeGuestSandbox(userId, GUEST_TTL_MINUTES);
     logger.info("guest-login", "guest login completed", {
-      requestId,
       durationMs: Date.now() - startedAt,
     });
     return {
@@ -107,13 +102,12 @@ export async function startGuestSession(input: {
           "guest-login",
           "failed to destroy temporary account after initialization failure",
           cleanupError as Error,
-          { requestId, guestId },
+          { guestId },
         );
       }
     }
     if (error instanceof GuestLoginError) throw error;
     logger.error("guest-login", "guest login failed", error as Error, {
-      requestId,
       stage,
       durationMs: Date.now() - startedAt,
     });

@@ -1,3 +1,6 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { registration } from "@/features/auth/registration-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { NextResponse } from "next/server";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
@@ -9,24 +12,15 @@ import {
   registrationErrorCopy,
   registrationErrorResponse,
 } from "@/features/auth/registration-errors";
-import {
-  inviteCodeHasValidFormat,
-  normalizeInviteCode,
-} from "@/features/auth/invite-code";
+import { inviteCodeHasValidFormat, normalizeInviteCode } from "@/features/auth/invite-code";
 
-export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as {
-    email?: unknown;
-    otp?: unknown;
-    password?: unknown;
-    inviteCode?: unknown;
-  } | null;
-  const email = typeof body?.email === "string" ? body.email.trim() : "";
-  const otp = typeof body?.otp === "string" ? body.otp.trim() : "";
-  const password = typeof body?.password === "string" ? body.password : "";
-  const inviteCode = normalizeInviteCode(
-    typeof body?.inviteCode === "string" ? body.inviteCode : "",
-  );
+export const POST = traceRoute("POST /api/auth/register", async function POST(request: Request) {
+  const body = await readJsonObject(request, registration);
+  if (body instanceof Response) return body;
+  const email = body.email.trim();
+  const otp = body.otp.trim();
+  const password = body.password;
+  const inviteCode = normalizeInviteCode(body.inviteCode ?? "");
 
   if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ error: "邮箱格式不正确" }, { status: 400 });
@@ -66,4 +60,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

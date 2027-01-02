@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   describeShapesLabel,
   isReadingPosition,
-  isReviewIframeMessage,
   REVIEW_DISPLAY_COLORS,
   REVIEW_MARK_COLORS,
   sanitizeContainerFingerprint,
@@ -11,13 +10,25 @@ import {
   sanitizeVectorShape,
 } from "./report-review-protocol";
 
+import {parseReviewIframeMessage} from "./review-event";
+
 describe("report-review-protocol", () => {
+  it("只交付已规范化的锚点，拒绝缺字段或错误类型的交互消息",()=>{
+    const parse=(data:object)=>parseReviewIframeMessage({...data,bridgeToken:"test"},"test");
+    expect(parse({type:"select-item"})).toBeNull();
+    expect(parse({type:"select-shape",targetKind:"item",itemId:null,shapeIndex:0})).toBeNull();
+    expect(parse({type:"anchor-status",matchedIds:[],orphanedIds:12})).toBeNull();
+    expect(parse({type:"anchor-status",matchedIds:[1],orphanedIds:[]})).toBeNull();
+    expect(parse({type:"propose-anchor",anchor:{anchorType:"section",anchorPayload:{sectionTitle:"  标题 ",sectionIndex:1,extra:42}}})).toEqual({
+      type:"propose-anchor",anchor:{anchorType:"section",anchorPayload:{sectionTitle:"标题",sectionIndex:1,elementId:""}}
+    });
+  });
   it("回顶开关只接受当前文档的布尔值", () => {
     const event = { type: "back-to-top-visibility", bridgeToken: "current", visible: false };
-    expect(isReviewIframeMessage(event, "current")).toBe(true);
-    expect(isReviewIframeMessage({ ...event, visible: true }, "current")).toBe(true);
-    expect(isReviewIframeMessage(event, "other")).toBe(false);
-    expect(isReviewIframeMessage({ ...event, visible: 1 }, "current")).toBe(false);
+    expect(parseReviewIframeMessage(event, "current")).not.toBeNull();
+    expect(parseReviewIframeMessage({ ...event, visible: true }, "current")).not.toBeNull();
+    expect(parseReviewIframeMessage(event, "other")).toBeNull();
+    expect(parseReviewIframeMessage({ ...event, visible: 1 }, "current")).toBeNull();
   });
 
   it("本机进度和跨窗口位置共用坐标、状态与搜索词限制", () => {
@@ -148,28 +159,28 @@ describe("report-review-protocol", () => {
   it("严格校验 bridgeToken 与消息事件类型", () => {
     const token = "T".repeat(43);
     expect(
-      isReviewIframeMessage({ bridgeToken: token, type: "ready" }, token),
-    ).toBe(true);
+      parseReviewIframeMessage({ bridgeToken: token, type: "ready" }, token),
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage({ bridgeToken: "wrong", type: "ready" }, token),
-    ).toBe(false);
+      parseReviewIframeMessage({ bridgeToken: "wrong", type: "ready" }, token),
+    ).toBeNull();
     expect(
-      isReviewIframeMessage({ bridgeToken: token, type: "evil-action" }, token),
-    ).toBe(false);
+      parseReviewIframeMessage({ bridgeToken: token, type: "evil-action" }, token),
+    ).toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "shortcut", action: "undo" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "shortcut", action: "drop-db" },
         token,
       ),
-    ).toBe(false);
+    ).toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         {
           bridgeToken: token,
           type: "select-shape",
@@ -179,45 +190,45 @@ describe("report-review-protocol", () => {
         },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "pan-x", deltaX: 48 },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "pan-x", deltaX: Number.NaN },
         token,
       ),
-    ).toBe(false);
+    ).toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "reveal-x", x: 960 },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "hover-item", itemId: "item-1" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "hover-item", itemId: null },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "draft-body-change", body: "修正视角" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         {
           bridgeToken: token,
           type: "draft-body-change",
@@ -225,43 +236,43 @@ describe("report-review-protocol", () => {
         },
         token,
       ),
-    ).toBe(false);
+    ).toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "submit-draft" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "cancel-draft" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "edit-item", itemId: "item-1" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "shortcut", action: "next-item" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "shortcut", action: "toggle-collapse" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
     expect(
-      isReviewIframeMessage(
+      parseReviewIframeMessage(
         { bridgeToken: token, type: "shortcut", action: "nudge:right-lg" },
         token,
       ),
-    ).toBe(true);
+    ).not.toBeNull();
   });
 
   it("保留合法的 3Dmol 相机视角与分页状态并过滤畸形快照", () => {

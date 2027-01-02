@@ -1,3 +1,6 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { passwordInput } from "@/features/account/account-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { auth } from "@/features/auth/auth";
 import { getApiSession } from "@/features/session/api-session";
 import { passwordPolicyError } from "@/features/auth/password-policy";
@@ -6,15 +9,16 @@ import { logSecurity } from "@/features/security-audit/security-log";
 
 // 设置新密码：必须携带 password_change_token
 // 成功后撤销其他设备的会话（当前设备保持登录）
-export async function POST(req: Request) {
+export const POST = traceRoute("POST /api/account/password/change", async function POST(req: Request) {
   const session = await getApiSession();
   if (!session) {
     return Response.json({ error: "未登录" }, { status: 401 });
   }
 
-  const body = await req.json().catch(() => null);
-  const token = typeof body?.passwordChangeToken === "string" ? body.passwordChangeToken : "";
-  const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
+  const body = await readJsonObject(req, passwordInput);
+  if (body instanceof Response) return body;
+  const token = body.passwordChangeToken;
+  const newPassword = body.newPassword;
 
   if (!token) {
     return Response.json({ error: "请先验证身份" }, { status: 400 });
@@ -42,4 +46,4 @@ export async function POST(req: Request) {
   await logSecurity({ userId: session.user.id, action: "PASSWORD_CHANGED" });
 
   return Response.json({ success: true });
-}
+});

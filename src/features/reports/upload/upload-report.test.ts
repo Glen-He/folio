@@ -12,8 +12,8 @@ const mocked = vi.hoisted(() => {
 vi.mock("@/infrastructure/database/client", () => ({
   db: { query: vi.fn() },
   withStorageLocks: vi.fn(
-    async (_userId: string, fn: (client: { query: typeof mocked.query }) => unknown) =>
-      fn({ query: mocked.query }),
+    async (_userId: string, fn: (client: { query: typeof mocked.query; getTransactionStatus: () => string }) => unknown) =>
+      fn({ query: mocked.query, getTransactionStatus: () => "I" }),
   ),
 }));
 
@@ -25,6 +25,7 @@ import {
 } from "@/features/reports/storage/report-storage";
 
 describe("不可变报告替换", () => {
+  const operation = { version: 1, id: crypto.randomUUID() };
   const userId = "atomic-user";
   const slug = "r_atomic";
   const oldStorageKey = "a_11111111111111111111111111111111";
@@ -47,11 +48,13 @@ describe("不可变报告替换", () => {
 
   function baseQueries(update: () => unknown, verify: () => unknown = () => ({ rows: [] })) {
     mocked.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { command: sql };
+      if (sql.includes("report_operations") || sql.includes("report_search_index")) return { rows: [] };
       if (sql.includes("SELECT size_bytes::text")) {
         return {
           rows: [
             {
-              size_bytes: "3",
+              size_bytes: "3", write_version: 1,
               template_key: null,
               storage_key: oldStorageKey,
               date: "2026-08-25",
@@ -81,7 +84,7 @@ describe("不可变报告替换", () => {
       type: "text/html",
       path: uploadPath,
       size: 3,
-    });
+    }, operation);
 
     expect(result).toMatchObject({ ok: false, code: "REPLACE_FAILED" });
     await expect(
@@ -105,8 +108,8 @@ describe("不可变报告替换", () => {
       throw new Error("response lost");
     }, () => ({ rows: [{ version_number: 2, snapshot_id: "1234abcd" }] }));
     const result = kind === "create"
-      ? await createReport(userId, meta, file)
-      : await replaceReportFile(userId, slug, file);
+      ? await createReport(userId, meta, file, operation.id)
+      : await replaceReportFile(userId, slug, file, operation);
     expect(result).toMatchObject({ ok: true, versionNumber: 2, snapshotId: "1234abcd" });
     expect(mocked.query).toHaveBeenLastCalledWith(expect.stringContaining("storage_key = $2"), [userId, key]);
     expect(await fs.readFile(path.join(reportArtifactDir(userId, key), "report.html"), "utf8")).toBe("new");
@@ -115,7 +118,7 @@ describe("不可变报告替换", () => {
   it("无法判断指针是否已切换时保留两份数据，不重放写入", async () => {
     const fail = () => { throw new Error("connection lost"); };
     baseQueries(fail, fail);
-    expect(await replaceReportFile(userId, slug, file)).toMatchObject({ code: "REPLACE_FAILED" });
+    expect(await replaceReportFile(userId, slug, file, operation)).toMatchObject({ code: "UNKNOWN_RESULT" });
     expect(await fs.readdir(reportArtifactsDir(userId))).toHaveLength(2);
     expect(mocked.query.mock.calls.filter(([sql]) => sql.includes("UPDATE reports"))).toHaveLength(1);
   });
@@ -133,7 +136,7 @@ describe("不可变报告替换", () => {
       type: "text/html",
       path: uploadPath,
       size: 3,
-    });
+    }, operation);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -160,7 +163,7 @@ describe("不可变报告替换", () => {
       type: "text/html",
       path: uploadPath,
       size: 72,
-    });
+    }, operation);
 
     expect(result).toMatchObject({
       ok: false,
@@ -200,7 +203,7 @@ describe("不可变报告替换", () => {
       type: "application/zip",
       path: zipPath,
       size: stat.size,
-    });
+    }, operation);
 
     expect(result).toMatchObject({
       ok: false,

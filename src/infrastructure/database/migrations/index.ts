@@ -6,7 +6,7 @@
 // - pg_advisory_lock 防止多实例并发迁移（同库多进程同时启动的场景）
 //
 // 新增迁移示例：
-//   1. 新建 040-xxx.ts 导出 Migration；2. 在下方 MIGRATIONS 按版本序追加。
+//   1. 新建下一版本的迁移文件 导出 Migration；2. 在下方 MIGRATIONS 按版本序追加。
 //   statements 一经发布不可修改（schema_migrations.checksum 会拒绝）。
 // 历史版本 018、019 已从代码中移除：数据库若留有这两条记录，启动时按未知版本告警并忽略。
 
@@ -52,6 +52,9 @@ import { TAG_COLOR_BROWN } from "./035-tag-color-brown";
 import { REPORT_REVIEWS } from "./036-report-reviews";
 import { REVIEW_ITEM_CHANGES } from "./037-review-item-changes";
 import { REVIEW_MARK_COLORS } from "./039-review-mark-colors";
+import { REPORT_OPERATION_TARGET } from "./042-report-operation-target";
+import { REVIEW_OPERATIONS } from "./041-review-operations";
+import { WRITE_OPERATIONS } from "./040-write-operations";
 import { SHARE_NOTE } from "./038-share-note";
 
 // 按版本全序执行，不能为主题分组而重排。API 令牌终态见 v26，
@@ -94,6 +97,9 @@ const MIGRATIONS: Migration[] = [
   REVIEW_ITEM_CHANGES,
   SHARE_NOTE,
   REVIEW_MARK_COLORS,
+  WRITE_OPERATIONS,
+  REVIEW_OPERATIONS,
+  REPORT_OPERATION_TARGET,
 ];
 
 // 迁移列表必须在模块加载时保持严格递增：版本重复或乱序会让已发布的

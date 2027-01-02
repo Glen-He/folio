@@ -68,7 +68,9 @@ pnpm start
 在账号设置中创建 API 令牌，并通过 `Authorization: Bearer` 请求头认证。`POST /api/v1/reports` 接受 `multipart/form-data`；必填字段为 `title`、`date` 和 `file`，其中 `file` 可以是 HTML 或 ZIP。可选的 `displayMode` 接受 `frame`（汇报展示）或 `bare`（网页发布）。
 
 ```bash
+operation_id=$(uuidgen)
 curl -X POST "https://your-folio.example/api/v1/reports" \
+  -H "Idempotency-Key: $operation_id" \
   -H "Authorization: Bearer pat_v1_your_api_token" \
   -F "title=项目周报" \
   -F "date=2026-09-27" \
@@ -76,7 +78,9 @@ curl -X POST "https://your-folio.example/api/v1/reports" \
   -F "file=@./report.html;type=text/html"
 ```
 
-成功响应包含新报告的 `slug`。使用 `PATCH /api/v1/reports/{slug}` 更新报告文件或元信息；请求仍必须是 `multipart/form-data`，且 `title`、`date` 必填，省略 `file` 时只更新元信息。API 上传与网页上传遵循相同的权限、配额和文件校验规则。
+每次新发布生成一个 UUID，用 `Idempotency-Key` 发送。结果不明时，7 天内仅重发相同请求，保留原编号。成功响应包含 `slug` 和 `writeVersion`。
+
+更新前用同一令牌调用 `GET /api/v1/reports/{slug}`，核对标题和快照并保存编辑版本。若 `writeVersion` 为 3，请携带 `If-Match: "3"`。收到 412 时核对差异后重新编辑。使用 `PATCH /api/v1/reports/{slug}` 更新报告文件或元信息；请求仍必须是 `multipart/form-data`，且 `title`、`date` 必填，省略 `file` 时只更新元信息。API 上传与网页上传遵循相同的权限、配额和文件校验规则。
 
 ## 本地开发
 

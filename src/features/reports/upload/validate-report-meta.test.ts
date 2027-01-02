@@ -11,6 +11,17 @@ const base: ReportMeta = {
 };
 
 describe("validateReportMeta date", () => {
+  it("只有缺省色使用默认值，显式非法颜色不能覆盖原标签",()=>{
+    const form=new FormData();
+    form.set("title",base.title);
+    form.set("date",base.date);
+    expect(validateReportMeta(metaFromForm(form))).toBeNull();
+    for(const value of ["","#000000","red"]){
+      form.set("tagColor",value);
+      expect(validateReportMeta(metaFromForm(form))).toMatchObject({code:"META_TAG_COLOR_INVALID"});
+    }
+  });
+
   it("接受真实 ISO 日期", () => {
     expect(validateReportMeta(base)).toBeNull();
     expect(validateReportMeta({ ...base, date: "2024-02-29" })).toBeNull();

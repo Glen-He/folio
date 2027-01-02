@@ -1,3 +1,4 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
 import { getApiSession } from "@/features/session/api-session";
 import { clientIp } from "@/infrastructure/security/client-ip";
 import { getApiToken } from "@/features/account/api-tokens";
@@ -8,7 +9,7 @@ import {
 } from "@/features/account/api-token-errors";
 import { mutateApiToken } from "@/features/account/manage-api-token";
 
-export async function GET() {
+export const GET = traceRoute("GET /api/account/tokens", async function GET() {
   const session = await getApiSession();
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
 
@@ -20,12 +21,9 @@ export async function GET() {
     },
     { headers: { "Cache-Control": "no-store" } },
   );
-}
+});
 
-async function mutate(
-  request: Request,
-  mutation: "create" | "rotate" | "revoke",
-) {
+async function mutate(request: Request, mutation: "create" | "rotate" | "revoke") {
   const session = await getApiSession();
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
   try {
@@ -36,10 +34,7 @@ async function mutate(
       mutation,
     });
     if (mutation === "revoke") return Response.json({ ok: true });
-    return Response.json(
-      { token },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return Response.json({ token }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof ApiTokenManagementError) {
       return apiTokenErrorResponse(error);
@@ -48,14 +43,14 @@ async function mutate(
   }
 }
 
-export function POST(request: Request) {
+export const POST = traceRoute("POST /api/account/tokens", function POST(request: Request) {
   return mutate(request, "create");
-}
+});
 
-export function PATCH(request: Request) {
+export const PATCH = traceRoute("PATCH /api/account/tokens", function PATCH(request: Request) {
   return mutate(request, "rotate");
-}
+});
 
-export function DELETE(request: Request) {
+export const DELETE = traceRoute("DELETE /api/account/tokens", function DELETE(request: Request) {
   return mutate(request, "revoke");
-}
+});

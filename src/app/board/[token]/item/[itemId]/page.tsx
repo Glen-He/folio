@@ -56,7 +56,7 @@ export default async function ShareBoardReportPage({
             bridgeToken={props.bridgeToken}
             downloadUrl={props.downloadUrl}
             downloadTitle={props.downloadTitle}
-            headerSlot={props.headerSlot}
+            backHref={props.backHref}
             reviewAccessToken={reviewAccessToken}
             isOwner={props.isOwner}
             initialReviewCode={initialReviewCode}

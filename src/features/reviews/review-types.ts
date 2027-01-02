@@ -1,7 +1,6 @@
 import type {
-  ReviewAnchorPayload,
-  ReviewAnchorType,
-} from "@/features/reports/viewer/report-review-protocol";
+  ProposedReviewAnchor,
+} from "@/features/report-protocol/report-review-protocol";
 
 export type ReviewVerdict =
   "none" | "approved" | "changes_requested" | "commented";
@@ -32,13 +31,11 @@ export type ReviewChange = {
   )[];
 };
 
-export type ReviewItemView = {
+export type ReviewItemView = ProposedReviewAnchor & {
   changes?: ReviewChange[];
   id: string;
   reviewId: string;
   pinNumber: number;
-  anchorType: ReviewAnchorType;
-  anchorPayload: ReviewAnchorPayload;
   preview?: { url: string; version: number };
   category: ReviewCategory;
   body: string;
@@ -81,6 +78,11 @@ export type ReviewDetailView = ReviewSummaryView & {
   reportVersionNumber: number;
   items: ReviewItemView[];
 };
+
+/** 仅汇总当前可见的待处理项，不声明全量计数和审阅详情。 */
+export type PendingReview = Pick<ReviewDetailView,
+  "id" | "code" | "title" | "createdAt" | "locked" | "reportVersionNumber" | "items"
+>;
 
 export const REVIEW_VERDICT_META: Record<
   ReviewVerdict,

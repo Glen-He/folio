@@ -1,3 +1,4 @@
+import { ACTIVE_SOURCE_SQL } from "@/features/report-access/active-source";
 import { deriveKey } from "@/infrastructure/security/derive-key";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/infrastructure/database/client";
@@ -10,10 +11,7 @@ import {
 } from "@/infrastructure/database/rate-limit";
 import { resolveCustomDisplayName } from "@/features/identity/display-name";
 import { getOptionalSession } from "@/features/session/session";
-import {
-  isValidSharePasscode,
-  verifySharePassword,
-} from "@/features/sharing/report-share";
+import { isValidSharePasscode, verifySharePassword } from "@/features/sharing/report-share";
 import { ReviewError } from "./review-errors";
 import type { ReviewSourceKind } from "./review-types";
 
@@ -85,14 +83,8 @@ export function issueReviewAccessToken(
 }
 
 /** 验签审阅访问令牌（恒时比较）；格式错误、签名不符或已过期返回 null。 */
-export function verifyReviewAccessToken(
-  token: string | null | undefined,
-): ReviewAccessGrant | null {
-  if (
-    !token ||
-    token.length > 512 ||
-    !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)
-  ) {
+export function verifyReviewAccessToken(token: string | null | undefined): ReviewAccessGrant | null {
+  if (!token || token.length > 512 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
     return null;
   }
   const dot = token.indexOf(".");
@@ -189,21 +181,7 @@ export async function authorizeReviewAccess(
       WHERE r.id = $1
         AND (
           ($2 = 'owner' AND r.user_id = $3)
-          OR ($2 = 'share' AND EXISTS (
-            SELECT 1 FROM report_shares s
-             WHERE s.id = $3 AND s.report_id = r.id
-               AND s.access_epoch = $4 AND s.disabled_at IS NULL
-               AND (s.expires_at IS NULL OR s.expires_at > NOW())
-          ))
-          OR ($2 = 'board' AND EXISTS (
-            SELECT 1 FROM share_board_items i
-            JOIN share_boards b ON b.id = i.board_id
-             WHERE i.access_id = $3 AND i.report_id = r.id
-               AND b.access_epoch = $4 AND b.disabled_at IS NULL
-               AND (b.expires_at IS NULL OR b.expires_at > NOW())
-          ))
-        )
-      LIMIT 1`,
+          OR ${ACTIVE_SOURCE_SQL}) LIMIT 1`,
     [
       grant.reportId,
       grant.source.kind,
@@ -229,9 +207,7 @@ export async function authorizeReviewAccess(
   const rawName = resolveCustomDisplayName(row.owner_name);
   const emailPrefix = row.owner_email.split("@")[0]?.trim();
   const ownerDisplayName =
-    rawName && rawName !== row.owner_email
-      ? rawName.slice(0, 40)
-      : (emailPrefix || "作者").slice(0, 40);
+    rawName && rawName !== row.owner_email ? rawName.slice(0, 40) : (emailPrefix || "作者").slice(0, 40);
 
   return {
     reportId: row.id,
@@ -255,10 +231,7 @@ export function reviewUnlockCookieName(code: string): string {
 }
 
 /** 派生单条审阅记录的解锁证明；修改或取消密码后 access_epoch 递增，旧证明立即失效。 */
-export function reviewUnlockProof(
-  reviewId: string,
-  accessEpoch: number,
-): string {
+export function reviewUnlockProof(reviewId: string, accessEpoch: number): string {
   return createHmac("sha256", unlockKey())
     .update(`review-unlock:${reviewId}:${accessEpoch}`)
     .digest("hex");
@@ -293,11 +266,7 @@ export async function verifyReviewPasscodeAttempt(input: {
   passwordHash: string;
 }): Promise<void> {
   const subject = `${input.reviewId}:${input.ip}`;
-  const pre = await isSecurityRateLimited(
-    "review-unlock",
-    subject,
-    UNLOCK_MAX_FAILURES,
-  );
+  const pre = await isSecurityRateLimited("review-unlock", subject, UNLOCK_MAX_FAILURES);
   if (pre.limited) {
     throw new ReviewError("REVIEW_UNLOCK_RATE_LIMITED", {
       retryAfter: pre.retryAfter,
@@ -305,9 +274,7 @@ export async function verifyReviewPasscodeAttempt(input: {
   }
 
   const normalized = normalizeReviewPasscode(input.passcode);
-  const ok =
-    normalized !== null &&
-    (await verifySharePassword(normalized, input.passwordHash));
+  const ok = normalized !== null && (await verifySharePassword(normalized, input.passwordHash));
 
   if (!ok) {
     const fail = await recordSecurityFailure(

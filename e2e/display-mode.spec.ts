@@ -139,7 +139,7 @@ test("网页上传、新标签页、密码门和面板权限完整复用", async
   // 普通汇报仍默认在当前标签页打开，并注入原有系统头。
   const origin = new URL(page.url()).origin;
   const frameUpload = await page.request.post("/api/reports", {
-    headers: { Origin: origin },
+    headers: { ...{ Origin: origin }, "Idempotency-Key": crypto.randomUUID() },
     multipart: { title: "汇报模式验收", date: "2026-09-26", file: { name: "report.html", mimeType: "text/html", buffer: Buffer.from(websiteHtml) } },
   });
   expect(frameUpload.status()).toBe(200);

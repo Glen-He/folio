@@ -25,6 +25,7 @@ vi.mock("@/features/auth/guest/guest-identity", () => ({
 }));
 vi.mock("@/infrastructure/logging/logger", () => ({
   logger: {
+ debug: vi.fn(),
     info: vi.fn(),
     warn: vi.fn(),
     error: vi.fn(),

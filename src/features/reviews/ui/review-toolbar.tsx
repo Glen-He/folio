@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import {
   type ReviewDrawTool,
   type ReviewMarkColor,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import {
   IconArrowUpRight,
   IconBookmark,

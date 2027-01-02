@@ -6,7 +6,7 @@ import {
   REVIEW_DISPLAY_COLORS,
   type ProposedReviewAnchor,
   type ReviewSectionOutline,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import {
   COPY_FEEDBACK_MS,
   CopyPillButton,
@@ -1343,7 +1343,7 @@ export function ReviewDetailPanel({
                     <div className="flex shrink-0 items-center gap-1">
                       {isOrphaned &&
                         canEdit &&
-                        item.anchorType !== "document" && (
+                        (
                           <button
                             type="button"
                             onClick={() => onStartReanchor(item)}
@@ -1488,7 +1488,7 @@ export function ReviewDetailPanel({
                             <>
                               {!bare &&
                                 !isOrphaned &&
-                                item.anchorType !== "document" && (
+                                (
                                   <ActionItem
                                     className="action-menu-item"
                                     onClick={() => {

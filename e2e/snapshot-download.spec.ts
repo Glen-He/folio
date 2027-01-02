@@ -130,7 +130,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
 
   // 1. 拒绝含已下线 /platform/ 引用的上传
   const badRes = await page.request.post("/api/reports", {
-    headers: sameOrigin,
+    headers: { ...sameOrigin, "Idempotency-Key": crypto.randomUUID() },
     multipart: {
       title: "旧平台脚本测试",
       date: "2026-12-06",
@@ -156,7 +156,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
 
   // 2. POST 上传 v1
   const postRes = await page.request.post("/api/reports", {
-    headers: sameOrigin,
+    headers: { ...sameOrigin, "Idempotency-Key": crypto.randomUUID() },
     multipart: {
       title: "初版标题测试",
       date: "2026-12-06",
@@ -190,7 +190,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
     [fixture.userId, v1.slug],
   );
   const legacyImport = await page.request.patch(`/api/reports/${v1.slug}`, {
-    headers: sameOrigin,
+    headers: { ...sameOrigin, "Idempotency-Key": crypto.randomUUID(), "If-Match": '"1"' },
     multipart: {
       title: "初版标题测试",
       date: "2026-12-06",
@@ -213,7 +213,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
 
   // 3. PATCH 替换文件 → v2 且 snapshotId / contentSha256 轮换
   const patchFileRes = await page.request.patch(`/api/reports/${v1.slug}`, {
-    headers: sameOrigin,
+    headers: { ...sameOrigin, "Idempotency-Key": crypto.randomUUID(), "If-Match": '"2"' },
     multipart: {
       title: "初版标题测试",
       date: "2026-12-06",
@@ -244,7 +244,7 @@ test("快照版本 ID、分享专用流式 ZIP 下载与 file:// 离线打开全
   // 4. PATCH 仅改标题 → 版本号仍为 v2、snapshotId 不变，但下载名实时跟进新标题
   const finalTitle = "ActRIIB 首尾环肽两轮筛选结果";
   const patchMetaRes = await page.request.patch(`/api/reports/${v1.slug}`, {
-    headers: sameOrigin,
+    headers: { ...sameOrigin, "Idempotency-Key": crypto.randomUUID(), "If-Match": '"3"' },
     multipart: {
       title: finalTitle,
       date: "2026-12-06",

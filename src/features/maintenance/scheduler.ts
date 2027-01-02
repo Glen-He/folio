@@ -2,113 +2,93 @@ import {
   purgeExpiredDeletions,
   purgeExpiredPersonalSecurityData,
 } from "@/features/account/account-deletion";
-import {
-  consumeSharedRateLimit,
-  purgeExpiredSecurityRateLimits,
-} from "@/infrastructure/database/rate-limit";
+import { purgeExpiredSecurityRateLimits } from "@/infrastructure/database/rate-limit";
 import { purgeStaleGuests } from "@/features/guest/guest-sandbox";
 import { logger } from "@/infrastructure/logging/logger";
-import {
-  purgeOrphanedReportStorage,
-  purgeTrash,
-} from "@/features/reports/storage/report-storage";
+import { purgeOrphanedReportStorage, purgeTrash } from "@/features/reports/storage/report-storage";
 import { db } from "@/infrastructure/database/client";
 
-import { MAINTENANCE_INTERVAL_MS } from "./maintenance-health";
-const GUEST_EXPIRY_INTERVAL_MS = 60 * 1000;
-let running = false;
-let guestExpiryRunning = false;
-let timer: NodeJS.Timeout | null = null;
-let guestExpiryTimer: NodeJS.Timeout | null = null;
+import { randomUUID } from "node:crypto";
+import { withTaskLock } from "@/infrastructure/database/task-lock";
+import { withExecution } from "@/infrastructure/logging/context";
+import { purgeReportOperations } from "@/features/reports/upload/report-operation";
+import { purgeReviewOperations } from "@/features/reviews/review-operation";
+import { MAINTENANCE_INTERVAL_MS, GUEST_EXPIRY_INTERVAL_MS } from "./maintenance-health";
 
-async function runGuestExpiryMaintenance(): Promise<void> {
-  if (guestExpiryRunning) return;
-  guestExpiryRunning = true;
-  try {
-    // 每个数据库只由一个实例执行分钟级扫描。页面/API 的 DAL 检查仍然精确；
-    // 这里把闲置浏览器与已关标签页的清理误差收敛到绝对 60 分钟死线后
-    // 至多一个调度周期。
-    const lease = await consumeSharedRateLimit(
-      "guest-expiry-maintenance",
-      "global",
-      1,
-      GUEST_EXPIRY_INTERVAL_MS / 1000,
-    );
-    if (lease.allowed) await purgeStaleGuests();
-  } catch (error) {
-    logger.error("guest-cleanup", "guest expiry sweep failed", error as Error);
-  } finally {
-    guestExpiryRunning = false;
-  }
-}
-
+const fullTasks: [string, () => Promise<unknown>][] = [
+  ["security-rate-limit-purge", purgeExpiredSecurityRateLimits],
+  ["personal-security-data-purge", purgeExpiredPersonalSecurityData],
+  ["expired-account-purge", purgeExpiredDeletions],
+  ["trash-recovery", purgeTrash],
+  ["orphaned-storage-purge", purgeOrphanedReportStorage],
+  ["report-operation-purge", purgeReportOperations],
+  ["review-operation-purge", purgeReviewOperations],
+];
 type MaintenanceResult = "ok" | "busy" | "failed";
 
-export async function runMaintenance(): Promise<MaintenanceResult> {
-  if (running) return "busy";
-  running = true;
-  try {
-    // 数据库背书的租约协调多实例，且不在维护函数各自发起查询时占用
-    // 池连接；DB_POOL_MAX=1 时同样可用。
-    const lease = await consumeSharedRateLimit(
-      "maintenance",
-      "global",
-      1,
-      MAINTENANCE_INTERVAL_MS / 1000,
-    );
-    if (!lease.allowed) return "busy";
-    await db.query(
-      `INSERT INTO maintenance_state (name, last_started_at, last_error)
-       VALUES ('full', NOW(), NULL)
-       ON CONFLICT (name) DO UPDATE SET last_started_at = NOW(), updated_at = NOW()`,
-    );
-    const tasks: Array<[string, () => Promise<unknown>]> = [
-      ["security-rate-limit-purge", purgeExpiredSecurityRateLimits],
-      ["personal-security-data-purge", purgeExpiredPersonalSecurityData],
-      ["expired-account-purge", purgeExpiredDeletions],
-      ["trash-recovery", purgeTrash],
-      ["orphaned-storage-purge", purgeOrphanedReportStorage],
-    ];
-    const failures: string[] = [];
-    for (const [name, task] of tasks) {
-      await task().catch((error) => {
-        failures.push(name);
-        logger.error("maintenance", "task failed; continuing with others", error as Error, {
-          task: name,
-        });
+async function run(
+  name: "full" | "guest",
+  interval: number,
+  tasks: typeof fullTasks,
+): Promise<MaintenanceResult> {
+  return withExecution({ runId: randomUUID(), task: name }, async () => {
+    try {
+      return await withTaskLock<MaintenanceResult>("maintenance:" + name, async (signal) => {
+        // 调度频率与互斥分开。计时器可能早几十毫秒到达，按当前调度周期去重。
+        const claimed = await db.query(
+          `INSERT INTO maintenance_state(name,last_started_at) VALUES ($1, NOW())
+           ON CONFLICT(name) DO UPDATE SET last_started_at=NOW(),updated_at=NOW()
+           WHERE maintenance_state.last_started_at IS NULL OR
+             date_bin($2 * interval '1 millisecond',maintenance_state.last_started_at,timestamptz 'epoch')
+              < date_bin($2 * interval '1 millisecond',NOW(),timestamptz 'epoch')`,
+          [name, interval],
+        );
+        if (!claimed.rowCount) return "busy";
+        const failures: string[] = [];
+        for (const [task, action] of tasks) {
+          signal.throwIfAborted();
+          const start = performance.now();
+          await withExecution({ task }, async () => {
+            try {
+              await action();
+              logger.info("maintenance", "task completed", {
+                durationMs: Math.round(performance.now() - start),
+              });
+            } catch (error) {
+              failures.push(task);
+              logger.error("maintenance", "task failed", error as Error, {
+                durationMs: Math.round(performance.now() - start),
+              });
+            }
+          });
+        }
+        signal.throwIfAborted();
+        await db.query(
+          `UPDATE maintenance_state SET last_error=$2,updated_at=NOW(),
+             last_succeeded_at=CASE WHEN $2::text IS NULL THEN NOW() ELSE last_succeeded_at END
+            WHERE name=$1`,
+          [name, failures.join(", ") || null],
+        );
+        return failures.length ? "failed" : "ok";
       });
-    }
-    if (failures.length > 0) {
-      await db.query(
-        `UPDATE maintenance_state SET last_error = $2, updated_at = NOW() WHERE name = $1`,
-        ["full", failures.join(", ")],
-      );
+    } catch (error) {
+      logger.error("maintenance", "maintenance run failed", error as Error);
       return "failed";
     }
-    await db.query(
-      `UPDATE maintenance_state
-       SET last_succeeded_at = NOW(), last_error = NULL, updated_at = NOW()
-       WHERE name = 'full'`,
-    );
-    return "ok";
-  } catch (error) {
-    logger.error("maintenance", "background maintenance run failed", error as Error);
-    return "failed";
-  } finally {
-    running = false;
-  }
+  });
 }
 
-/** 每个 Node.js 服务进程启动一个非阻塞的维护循环 */
-export function startMaintenanceScheduler(): void {
-  if (timer || guestExpiryTimer) return;
+export function runMaintenance() {
+  return run("full", MAINTENANCE_INTERVAL_MS, fullTasks);
+}
+
+let started = false;
+export function startMaintenanceScheduler() {
+  if (started) return;
+  started = true;
+  const guests = () => run("guest", GUEST_EXPIRY_INTERVAL_MS, [["guest-expiry", purgeStaleGuests]]);
   void runMaintenance();
-  void runGuestExpiryMaintenance();
-  timer = setInterval(() => void runMaintenance(), MAINTENANCE_INTERVAL_MS);
-  guestExpiryTimer = setInterval(
-    () => void runGuestExpiryMaintenance(),
-    GUEST_EXPIRY_INTERVAL_MS,
-  );
-  timer.unref();
-  guestExpiryTimer.unref();
+  void guests();
+  setInterval(runMaintenance, MAINTENANCE_INTERVAL_MS).unref();
+  setInterval(guests, GUEST_EXPIRY_INTERVAL_MS).unref();
 }

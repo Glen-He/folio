@@ -2,7 +2,7 @@ import type {
   AnnotationShapePayload,
   SectionAnchorPayload,
   TextQuotePayload,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import { describeItemAnchor } from "./review-export";
 import type { ReviewItemView, ReviewResolution } from "./review-types";
 

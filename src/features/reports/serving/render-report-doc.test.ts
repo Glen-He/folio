@@ -1,5 +1,5 @@
 import { Script } from "node:vm";
-import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
+import { REPORT_MESSAGE } from "@/features/report-protocol/report-bridge-protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportDocCsp, renderReportDoc } from "@/features/reports/serving/render-report-doc";
 import {
@@ -20,23 +20,14 @@ import { createHmac, hkdfSync } from "crypto";
 
 describe("reportDocCsp", () => {
   it("包含沙箱且只允许 capability 资源、数据、媒体与 Worker", () => {
-    const csp = reportDocCsp(
-      "https://reports.example/report/CAP123",
-      "https://app.example",
-    );
+    const csp = reportDocCsp("https://reports.example/report/CAP123", "https://app.example");
     expect(csp).toContain(
       "sandbox allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals",
     );
-    expect(csp).toContain(
-      "connect-src https://reports.example/report/CAP123/",
-    );
-    expect(csp).toContain(
-      "media-src https://reports.example/report/CAP123/ data: blob:",
-    );
+    expect(csp).toContain("connect-src https://reports.example/report/CAP123/");
+    expect(csp).toContain("media-src https://reports.example/report/CAP123/ data: blob:");
     expect(csp).toContain("base-uri 'none'");
-    expect(csp).toContain(
-      "worker-src https://reports.example/report/CAP123/ blob:",
-    );
+    expect(csp).toContain("worker-src https://reports.example/report/CAP123/ blob:");
     expect(csp).toContain(
       "script-src 'unsafe-inline' 'unsafe-eval' https://reports.example/report/CAP123/;",
     );
@@ -59,7 +50,11 @@ describe("报告内容域", () => {
 
   it("优先可信 Host + proto，并忽略 X-Forwarded-Host", () => {
     const req = new Request("http://x/", {
-      headers: { "host": "app.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+      headers: {
+        host: "app.example",
+        "x-forwarded-host": "evil.example",
+        "x-forwarded-proto": "https",
+      },
     });
     expect(requestOrigin(req)).toBe("https://app.example");
   });
@@ -74,9 +69,7 @@ describe("报告内容域", () => {
     vi.stubEnv("REPORTS_ORIGIN", "https://reports.example");
     expect(applicationOrigin()).toBe("https://app.example");
     expect(reportsOrigin()).toBe("https://reports.example");
-    expect(reportDocumentUrl("CAP.123")).toBe(
-      "https://reports.example/report/CAP.123/report.html",
-    );
+    expect(reportDocumentUrl("CAP.123")).toBe("https://reports.example/report/CAP.123/report.html");
     expect(reportSnapshotDownloadUrl("CAP.123")).toBe(
       "https://reports.example/report/CAP.123/download",
     );
@@ -98,11 +91,25 @@ describe("report capability", () => {
     expect(verifyCapability(cap)?.source).toEqual(source);
     const [encoded, signature] = cap.split(".");
     const payload = Buffer.from(encoded, "base64url").toString("utf8");
-    const forged = Buffer.from(payload.replace("share.share-id.2", "owner.-.0")).toString("base64url") + "." + signature;
+    const forged =
+      Buffer.from(payload.replace("share.share-id.2", "owner.-.0")).toString("base64url") +
+      "." +
+      signature;
     expect(verifyCapability(forged)).toBeNull();
     const old = "v1.read.r-123.rev-abc.0.9999999999";
-    const key = Buffer.from(hkdfSync("sha256", process.env.BETTER_AUTH_SECRET!, "application-keys", "report-capability:v3", 32));
-    const oldCap = Buffer.from(old).toString("base64url") + "." + createHmac("sha256", key).update(old).digest("base64url");
+    const key = Buffer.from(
+      hkdfSync(
+        "sha256",
+        process.env.BETTER_AUTH_SECRET!,
+        "application-keys",
+        "report-capability:v3",
+        32,
+      ),
+    );
+    const oldCap =
+      Buffer.from(old).toString("base64url") +
+      "." +
+      createHmac("sha256", key).update(old).digest("base64url");
     expect(verifyCapability(oldCap)).toBeNull();
   });
 
@@ -172,8 +179,7 @@ describe("report capability", () => {
       "v3.read.r-456.rev-abc.5.9999999999.owner.-.0",
       "v3.read.r-123.rev-abc.6.9999999999.owner.-.0",
     ]) {
-      const forged =
-        Buffer.from(payload).toString("base64url") + cap.slice(dot);
+      const forged = Buffer.from(payload).toString("base64url") + cap.slice(dot);
       expect(verifyCapability(forged)).toBeNull();
     }
   });
@@ -181,10 +187,7 @@ describe("report capability", () => {
   it("密钥隔离：派生密钥不同于主密钥直接签名", () => {
     const cap = issueCapability("r-123", "rev-abc", 0, { kind: "owner" });
     const payload = Buffer.from(cap.split(".")[0], "base64url").toString("utf8");
-    const directSig = createHmac(
-      "sha256",
-      process.env.BETTER_AUTH_SECRET!,
-    )
+    const directSig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
       .update(payload)
       .digest("base64url");
     expect(cap.endsWith(directSig)).toBe(false);
@@ -212,8 +215,7 @@ describe("报告资源私有缓存", () => {
 describe("renderReportDoc", () => {
   const bridgeToken = "A".repeat(43);
   const base = `<!DOCTYPE html><html><head><title>t</title></head><body><header class="rpt-head"><h1>标题</h1></header>%s</body></html>`;
-  const run = (inner: string) =>
-    renderReportDoc(base.replace("%s", inner), bridgeToken);
+  const run = (inner: string) => renderReportDoc(base.replace("%s", inner), bridgeToken);
 
   it("其余相对引用原样保留（浏览器原生解析）", () => {
     const out = run(
@@ -225,8 +227,31 @@ describe("renderReportDoc", () => {
   });
 
   it("网页发布完整保留原始 HTML，不注入系统头、样式或 PDF 桥接", () => {
-    const html = base.replace("%s", '<style>body{margin:0}</style><script>window.site=true</script>');
+    const html = base.replace("%s", "<style>body{margin:0}</style><script>window.site=true</script>");
     expect(renderReportDoc(html, bridgeToken, "bare")).toBe(html);
+  });
+
+  it("按真实标签定位，脚本、注释、模板、属性与相似类名保持原样", () => {
+    const comment = "<!-- <head><body> -->";
+    const script = `<script>const sample = '<body><header class="rpt-head">片段</header>'</script>`;
+    const body = `<body data-note="1 > 0">`;
+    const preserved = `<header class="rpt-head-extra">正文</header><template><header class="rpt-head">模板</header></template>`;
+    const out = renderReportDoc(
+      `<!doctype html>${comment}<html><head>${script}</head>${body}<header class='a rpt-head b'>移除</header>${preserved}</body></html>`,
+      bridgeToken,
+    );
+    expect(out.startsWith(`<!doctype html>${comment}<html><head><style>`)).toBe(true);
+    expect(out.includes(`${script}</head>${body}<div data-viewer-header`)).toBe(true);
+    expect(out.includes(preserved)).toBe(true);
+    expect(out.includes(">移除</header>")).toBe(false);
+  });
+
+  it("省略文档标签时保留标准模式，先初始化桥接，再挂载系统头", () => {
+    const out = renderReportDoc("<!doctype html><title>标题</title><main>正文</main>", bridgeToken);
+    expect(out.startsWith("<!doctype html><style>")).toBe(true);
+    expect(out.indexOf(REPORT_MESSAGE.pdf)).toBeLessThan(out.indexOf("<title>"));
+    expect(out.includes("<title>标题</title><div data-viewer-header")).toBe(true);
+    expect(out.endsWith("<main>正文</main>")).toBe(true);
   });
 
   it("剥离 rpt-head 头部", () => {
@@ -241,27 +266,25 @@ describe("renderReportDoc", () => {
     const stylePos = out.indexOf("scrollbar-width:none");
     expect(stylePos).toBeGreaterThan(headPos);
     expect(stylePos).toBeLessThan(out.indexOf("</head>"));
-    expect(out).toContain("*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}");
+    expect(out).toContain(
+      "*{scrollbar-width:none!important;scrollbar-gutter:auto!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}img{-webkit-user-drag:none;user-select:none}",
+    );
     expect(out).not.toContain("data-viewer-restoring");
     expect(out).not.toContain("window.name");
     expect(out).not.toContain("__reportV1Height");
     expect(out).toContain("data-viewer-header");
-    const headerScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes(REPORT_MESSAGE.headerReady));
+    const headerScript = Array.from(
+      out.matchAll(/<script>([\s\S]*?)<\/script>/g),
+      ([, body]) => body,
+    ).find((body) => body.includes("data-viewer-header"));
     expect(headerScript).toBeDefined();
     expect(() => new Script(headerScript!)).not.toThrow();
     expect(out).toContain(REPORT_MESSAGE.headerAction);
     expect(out).toContain("event.isTrusted");
     expect(out).toContain("document.currentScript");
-    expect(out).toContain("bridgeToken:bridgeToken");
-    expect(out).toContain('action("download","下载",downloadTitle)');
-
-    const reviewScript = Array.from(out.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
-      .find((body) => body.includes(REPORT_MESSAGE.reviewEvent));
-    expect(reviewScript).toBeDefined();
-    expect(() => new Script(reviewScript!)).not.toThrow();
-    expect(out).toContain("data-viewer-review-layer");
-    expect(out).toContain('cmd.type==="scroll-top"');
+    expect(headerScript).toContain(REPORT_MESSAGE.reviewEvent);
+    expect(headerScript).toContain("data-viewer-review-layer");
+    expect(headerScript).toContain('"scroll-top"');
     expect(headerScript).toContain(REPORT_MESSAGE.documentReady);
   });
 
@@ -275,13 +298,11 @@ describe("renderReportDoc", () => {
     expect(out).toContain('link.relList.add("noopener")');
     expect(out).toContain('link.relList.add("noreferrer")');
     expect(out).toContain("target instanceof HTMLIFrameElement");
-    expect(out).toContain('frame.setAttribute("src","about:blank")');
+    expect(out).toContain('frame.setAttribute("src", "about:blank")');
   });
 
   it("拒绝把非服务端派生值注入桥接脚本", () => {
-    expect(() => renderReportDoc(base, "unsafe</script>")).toThrow(
-      "report bridge token is invalid",
-    );
+    expect(() => renderReportDoc(base, "unsafe</script>")).toThrow("report bridge token is invalid");
   });
 });
 

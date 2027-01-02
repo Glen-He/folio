@@ -1,3 +1,6 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { otpInput } from "@/features/account/account-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { accountVerificationErrorResponse } from "@/features/account/account-verification-errors";
 import { getApiSession } from "@/features/session/api-session";
 import { createChangeToken, getUserVersion } from "@/features/account/change-tokens";
@@ -7,19 +10,17 @@ import { isOtpCode } from "@/shared/otp-code";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
 // 验证当前邮箱验证码 → 服务器签发一次性 email_change_token
-export async function POST(req: Request) {
+export const POST = traceRoute("POST /api/account/email/verify-old", async function POST(req: Request) {
   const session = await getApiSession();
   if (!session) {
     return Response.json({ error: "未登录" }, { status: 401 });
   }
-  const body = await req.json().catch(() => null);
-  const otp = typeof body?.otp === "string" ? body.otp : "";
+  const body = await readJsonObject(req, otpInput);
+  if (body instanceof Response) return body;
+  const otp = body.otp;
 
   if (!isOtpCode(otp)) {
-    return Response.json(
-        { error: OTP_CODE_FORMAT_ERROR },
-      { status: 400 },
-    );
+    return Response.json({ error: OTP_CODE_FORMAT_ERROR }, { status: 400 });
   }
 
   const email = session.user.email;
@@ -50,4 +51,4 @@ export async function POST(req: Request) {
   });
 
   return Response.json({ success: true, emailChangeToken: token });
-}
+});

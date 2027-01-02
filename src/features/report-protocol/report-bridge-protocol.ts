@@ -6,6 +6,6 @@ export const REPORT_MESSAGE = {
   headerConfig: "__reportV1HeaderConfig",
   headerAction: "__reportV1HeaderAction",
   pdf: "__reportV1Pdf",
-  reviewEvent: "__reportV2ReviewEvent",
-  reviewCommand: "__reportV2ReviewCmd",
+  reviewEvent: "__reportV3ReviewEvent",
+  reviewCommand: "__reportV3ReviewCmd",
 } as const;

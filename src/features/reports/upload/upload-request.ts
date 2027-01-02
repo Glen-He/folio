@@ -93,6 +93,10 @@ export async function readUploadForm(req: Request): Promise<UploadParseResult> {
         parseError ??= new UploadError("FORM_FIELD_TOO_LONG");
         return;
       }
+      if (form.has(name)) {
+        parseError ??= new UploadError("FORM_INVALID");
+        return;
+      }
       form.set(name, value);
     });
 

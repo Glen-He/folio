@@ -13,7 +13,7 @@ import { IconChevronLeft, IconClose } from "@/shared/ui/icons";
 import { SearchField } from "@/shared/ui/search-field";
 import { SelectMenu } from "@/shared/ui/select-menu";
 import { describeItemAnchor } from "../review-export";
-import type { ReviewDetailView, ReviewItemView } from "../review-types";
+import type { PendingReview, ReviewItemView } from "../review-types";
 import { toast } from "sonner";
 
 export function ReviewQueue({
@@ -34,7 +34,7 @@ export function ReviewQueue({
   retry,
   failed,
 }: {
-  reviews: ReviewDetailView[];
+  reviews: PendingReview[];
   items: ReviewItemView[];
   section: string;
   search: string;

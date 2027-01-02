@@ -1,3 +1,6 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { verifyInput } from "@/features/account/account-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { getApiSession } from "@/features/session/api-session";
 import { verifyPasswordChange } from "@/features/account/verify-password-change";
 import {
@@ -5,18 +8,19 @@ import {
   accountVerificationErrorResponse,
 } from "@/features/account/account-verification-errors";
 
-export async function POST(req: Request) {
+export const POST = traceRoute("POST /api/account/password/verify", async function POST(req: Request) {
   const session = await getApiSession();
   if (!session) return Response.json({ error: "未登录" }, { status: 401 });
-  const body = await req.json().catch(() => null);
+  const body = await readJsonObject(req, verifyInput);
+  if (body instanceof Response) return body;
   try {
     const token = await verifyPasswordChange({
       userId: session.user.id,
       email: session.user.email,
       headers: req.headers,
-      method: body?.method === "otp" ? "otp" : "password",
-      password: String(body?.password ?? ""),
-      otp: String(body?.otp ?? ""),
+      method: body.method,
+      password: body.method === "password" ? body.password : "",
+      otp: body.method === "otp" ? body.otp : "",
     });
     return Response.json({ success: true, passwordChangeToken: token });
   } catch (error) {
@@ -25,4 +29,4 @@ export async function POST(req: Request) {
     }
     throw error;
   }
-}
+});

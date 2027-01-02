@@ -4,10 +4,9 @@ import { randomBytes } from "node:crypto";
 import { db } from "@/infrastructure/database/client";
 import {
   sanitizeReviewAnchor,
-  sanitizeReviewColor,
   type ReviewAnchorPayload,
   type ReviewAnchorType,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import { resolveCustomDisplayName } from "@/features/identity/display-name";
 import { generateShareToken, hashSharePassword } from "@/features/sharing/report-share";
 import {
@@ -17,8 +16,10 @@ import {
   verifyReviewUnlockProof,
   type AuthorizedReviewContext,
 } from "./review-access";
+import { reviewOperation } from "./review-operation";
 import { ReviewError } from "./review-errors";
 import type {
+  PendingReview,
   ReviewChange,
   ReviewAuthorRole,
   ReviewCategory,
@@ -35,25 +36,11 @@ const MAX_REVIEWS_PER_REPORT = 30;
 const MAX_ITEMS_PER_REVIEW = 100;
 export const MAX_REPLIES_PER_ITEM = 50;
 
-const VALID_CATEGORIES = new Set<ReviewCategory>([
-  "question",
-  "suggestion",
-  "decision",
-  "note",
-]);
+const VALID_CATEGORIES = new Set<ReviewCategory>(["question", "suggestion", "decision", "note"]);
 
-const VALID_RESOLUTIONS = new Set<ReviewResolution>([
-  "open",
-  "resolved",
-  "wontfix",
-]);
+const VALID_RESOLUTIONS = new Set<ReviewResolution>(["open", "resolved", "wontfix"]);
 
-const VALID_VERDICTS = new Set<ReviewVerdict>([
-  "none",
-  "approved",
-  "changes_requested",
-  "commented",
-]);
+const VALID_VERDICTS = new Set<ReviewVerdict>(["none", "approved", "changes_requested", "commented"]);
 
 type CookieLookup = (name: string) => string | undefined;
 
@@ -100,7 +87,7 @@ type ItemDbRow = {
   category: ReviewCategory;
   body: string;
   resolution: ReviewResolution;
-  changes: ReviewChange[];
+  changes?: ReviewChange[];
   resolved_at: Date | null;
   version_number: number;
   snapshot_id: string;
@@ -129,10 +116,7 @@ function cleanText(value: unknown): string {
 }
 
 function isUnlockedForRow(
-  row: Pick<
-    ReviewDbRow,
-    "id" | "review_code" | "password_hash" | "access_epoch"
-  >,
+  row: Pick<ReviewDbRow, "id" | "review_code" | "password_hash" | "access_epoch">,
   isOwner: boolean,
   getCookie: CookieLookup,
 ): boolean {
@@ -141,10 +125,7 @@ function isUnlockedForRow(
   return verifyReviewUnlockProof(row.id, row.access_epoch, proof);
 }
 
-function toSummaryView(
-  row: ReviewDbRow,
-  unlocked: boolean,
-): ReviewSummaryView {
+function toSummaryView(row: ReviewDbRow, unlocked: boolean): ReviewSummaryView {
   return {
     id: row.id,
     code: row.review_code,
@@ -171,8 +152,8 @@ function toReplyView(row: ReplyDbRow): ReviewReplyView {
     id: row.id,
     itemId: row.item_id,
     authorRole: row.author_role,
-    authorName: resolveCustomDisplayName(row.author_name) ??
-      (row.author_role === "owner" ? "作者" : "审阅人"),
+    authorName:
+      resolveCustomDisplayName(row.author_name) ?? (row.author_role === "owner" ? "作者" : "审阅人"),
     body: row.body,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -185,17 +166,14 @@ function toItemView(
   fallbackName: string,
 ): ReviewItemView {
   const { thumbnail, thumbnailVersion, ...anchorPayload } = row.anchor_payload;
-  delete anchorPayload.previousAnchor;
-  if ("color" in anchorPayload) {
-    anchorPayload.color = sanitizeReviewColor(anchorPayload.color);
-  }
+  const anchor = sanitizeReviewAnchor(row.anchor_type, anchorPayload);
+  if (!anchor) throw new Error("invalid stored review anchor");
   return {
     id: row.id,
     reviewId: row.review_id,
     pinNumber: row.pin_number,
     changes: row.changes,
-    anchorType: row.anchor_type,
-    anchorPayload,
+    ...anchor,
     ...(thumbnail
       ? {
           preview: {
@@ -211,7 +189,8 @@ function toItemView(
     versionNumber: row.version_number,
     snapshotId: row.snapshot_id,
     createdByRole: row.created_by_role,
-    createdByName: resolveCustomDisplayName(row.created_by_name) ??
+    createdByName:
+      resolveCustomDisplayName(row.created_by_name) ??
       (fallbackName || (row.created_by_role === "owner" ? "作者" : "审阅人")),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -241,21 +220,14 @@ async function loadRepliesForItems(
 }
 
 function validateCategory(value: unknown): ReviewCategory {
-  if (value === undefined || value === null || value === "")
-    return "suggestion";
-  if (
-    typeof value === "string" &&
-    VALID_CATEGORIES.has(value as ReviewCategory)
-  ) {
+  if (value === undefined || value === null || value === "") return "suggestion";
+  if (typeof value === "string" && VALID_CATEGORIES.has(value as ReviewCategory)) {
     return value as ReviewCategory;
   }
   throw new ReviewError("INVALID_CATEGORY");
 }
 
-function validateBodyForAnchor(
-  anchorType: ReviewAnchorType,
-  rawBody: unknown,
-): string {
+function validateBodyForAnchor(anchorType: ReviewAnchorType, rawBody: unknown): string {
   const body = cleanText(rawBody);
   if (body.length > 2000) {
     throw new ReviewError("INVALID_BODY");
@@ -288,10 +260,57 @@ export async function listReportReviews(
   return res.rows.map((row) => toSummaryView(row, isUnlockedForRow(row, ctx.isOwner, getCookie)));
 }
 
+/** 按固定顺序锁定可见记录，再核对解锁凭据。只读取待处理项，回复供全文过滤使用。 */
+export async function listPendingReviews(ctx: AuthorizedReviewContext, getCookie: CookieLookup) {
+  return withTransaction(async (client) => {
+    await lockReport(client, ctx);
+    const { rows } = await client.query<
+      Pick<
+        ReviewDbRow,
+        "id" | "review_code" | "title" | "password_hash" | "access_epoch" | "locked_at" | "created_at"
+      >
+    >(
+      `SELECT id,review_code,title,password_hash,access_epoch,locked_at,created_at
+         FROM report_reviews WHERE report_id=$1 AND ($2 OR NOT owner_only)
+         ORDER BY updated_at DESC, created_at DESC, id FOR SHARE`,
+      [ctx.reportId, ctx.isOwner],
+    );
+    const visible = rows.filter((row) => isUnlockedForRow(row, ctx.isOwner, getCookie));
+    if (!visible.length) return [];
+    const { rows: items } = await client.query<ItemDbRow>(
+      `SELECT id, review_id, pin_number, anchor_type,
+              anchor_payload - 'thumbnail' - 'thumbnailVersion' - 'previousAnchor' AS anchor_payload,
+              category, body, resolution, resolved_at, version_number, snapshot_id,
+              created_by_role, created_by_name, created_at, updated_at
+         FROM report_review_items WHERE review_id=ANY($1::text[]) AND resolution='open'
+         ORDER BY pin_number`,
+      [visible.map((row) => row.id)],
+    );
+    const replies = await loadRepliesForItems(
+      client,
+      items.map((item) => item.id),
+    );
+    const grouped = Map.groupBy(items, (item) => item.review_id);
+    return visible.flatMap<PendingReview>((row) => {
+      const open = grouped.get(row.id);
+      if (!open) return [];
+      return [
+        {
+          id: row.id,
+          code: row.review_code,
+          title: row.title,
+          createdAt: row.created_at.toISOString(),
+          locked: !!row.locked_at,
+          reportVersionNumber: ctx.versionNumber,
+          items: open.map((item) => toItemView(item, replies, row.title)),
+        },
+      ];
+    });
+  });
+}
+
 /** 供工作台卡片展示每份汇报待处理批注数（按用户聚合单次查询）。 */
-export async function getOpenReviewCountsByUser(
-  userId: string,
-): Promise<Map<string, number>> {
+export async function getOpenReviewCountsByUser(userId: string): Promise<Map<string, number>> {
   const res = await db.query<{ slug: string; open_count: string }>(
     `SELECT rep.slug, COUNT(i.id)::text AS open_count
        FROM reports rep
@@ -393,14 +412,15 @@ export async function getReviewDetail(
   code: string,
   getCookie: CookieLookup,
 ): Promise<
-  | { status: "ok"; review: ReviewDetailView }
-  | { status: "locked"; review: ReviewSummaryView }
+  { status: "ok"; review: ReviewDetailView } | { status: "locked"; review: ReviewSummaryView }
 > {
   return withTransaction(async (client) => {
     await lockReport(client, ctx);
     const row = await findReviewRowByCode(ctx, code, client, "FOR SHARE");
     if (!isUnlockedForRow(row, ctx.isOwner, getCookie)) {
-      const counts = await client.query<Pick<ReviewDbRow, "item_count" | "open_count" | "resolved_count">>(
+      const counts = await client.query<
+        Pick<ReviewDbRow, "item_count" | "open_count" | "resolved_count">
+      >(
         `SELECT COUNT(*)::int AS item_count,
                 COUNT(*) FILTER (WHERE resolution = 'open')::int AS open_count,
                 COUNT(*) FILTER (WHERE resolution = 'resolved')::int AS resolved_count
@@ -413,7 +433,11 @@ export async function getReviewDetail(
   });
 }
 
-function toDetail(ctx: AuthorizedReviewContext, row: ReviewDbRow, items: ReviewItemView[]): ReviewDetailView {
+function toDetail(
+  ctx: AuthorizedReviewContext,
+  row: ReviewDbRow,
+  items: ReviewItemView[],
+): ReviewDetailView {
   return {
     ...toSummaryView(row, true),
     itemCount: items.length,
@@ -430,8 +454,15 @@ async function loadDetail(client: PoolClient, ctx: AuthorizedReviewContext, row:
     "SELECT * FROM report_review_items WHERE review_id = $1 ORDER BY pin_number ASC",
     [row.id],
   );
-  const replies = await loadRepliesForItems(client, items.rows.map((item) => item.id));
-  return toDetail(ctx, row, items.rows.map((item) => toItemView(item, replies, row.title)));
+  const replies = await loadRepliesForItems(
+    client,
+    items.rows.map((item) => item.id),
+  );
+  return toDetail(
+    ctx,
+    row,
+    items.rows.map((item) => toItemView(item, replies, row.title)),
+  );
 }
 
 type ItemInput = {
@@ -470,9 +501,17 @@ async function insertItem(
        $10, $11
      ) RETURNING *`,
     [
-      newId(), review.id, pin, anchor.anchorType, JSON.stringify(anchor.anchorPayload),
-      category, body, ctx.versionNumber, ctx.snapshotId,
-      ctx.isOwner ? "owner" : "reviewer", review.title,
+      newId(),
+      review.id,
+      pin,
+      anchor.anchorType,
+      JSON.stringify(anchor.anchorPayload),
+      category,
+      body,
+      ctx.versionNumber,
+      ctx.snapshotId,
+      ctx.isOwner ? "owner" : "reviewer",
+      review.title,
     ],
   );
   return toItemView(rows[0], new Map(), review.title);
@@ -481,7 +520,7 @@ async function insertItem(
 type CreateReviewInput = {
   title?: unknown;
   passcode?: unknown;
-  ownerOnly?: unknown;
+  ownerOnly?: boolean;
   summary?: unknown;
   verdict?: unknown;
   initialItem?: ItemInput;
@@ -491,27 +530,23 @@ type CreateReviewInput = {
 export async function createReview(
   ctx: AuthorizedReviewContext,
   input: CreateReviewInput,
+  operationId: string,
 ): Promise<{
   review: ReviewDetailView;
   accessEpoch: number;
   hasPassword: boolean;
 }> {
-  const ownerOnly = Boolean(input.ownerOnly);
+  const ownerOnly = input.ownerOnly ?? false;
   if (ownerOnly && !ctx.isOwner) {
     throw new ReviewError("OWNER_ONLY_FORBIDDEN");
   }
 
-  let passwordHash: string | null = null;
-  if (
-    input.passcode !== undefined &&
-    input.passcode !== null &&
-    input.passcode !== ""
-  ) {
-    const normalized = normalizeReviewPasscode(input.passcode);
-    if (!normalized) {
-      throw new ReviewError("INVALID_PASSCODE_FORMAT");
-    }
-    passwordHash = await hashSharePassword(normalized);
+  const title = cleanText(input.title);
+  if (!title || title.length > 40) throw new ReviewError("INVALID_TITLE");
+  let passcode: string | null = null;
+  if (input.passcode !== undefined && input.passcode !== null && input.passcode !== "") {
+    passcode = normalizeReviewPasscode(input.passcode);
+    if (!passcode) throw new ReviewError("INVALID_PASSCODE_FORMAT");
   }
 
   const summary = cleanText(input.summary);
@@ -520,9 +555,7 @@ export async function createReview(
   }
 
   const verdict: ReviewVerdict =
-    input.verdict === undefined ||
-    input.verdict === null ||
-    input.verdict === ""
+    input.verdict === undefined || input.verdict === null || input.verdict === ""
       ? "none"
       : VALID_VERDICTS.has(input.verdict as ReviewVerdict)
         ? (input.verdict as ReviewVerdict)
@@ -531,9 +564,35 @@ export async function createReview(
           })();
 
   const parsedInitial = input.initialItem ? parseItem(input.initialItem) : null;
+  const passwordHash = passcode ? await hashSharePassword(passcode) : null;
 
   return withTransaction(async (client) => {
     await lockReport(client, ctx, true);
+    const op = await reviewOperation(client, ctx, operationId, ["review"], {
+      title,
+      summary,
+      ownerOnly,
+      verdict,
+      passcode,
+      initialItem: parsedInitial,
+    });
+    if (op.previous) {
+      // 短码可以在删除后重新分配。回执必须始终绑定原审阅的不可变主键。
+      const {
+        rows: [row],
+      } = await client.query<ReviewDbRow>(
+        `SELECT * FROM report_reviews WHERE report_id = $1 AND id = $2
+          AND ($3::boolean OR NOT owner_only) FOR SHARE`,
+        [ctx.reportId, op.previous, ctx.isOwner],
+      );
+      if (!row) throw new ReviewError("REVIEW_NOT_FOUND");
+      if (row.access_epoch !== 0) throw new ReviewError("OPERATION_CONFLICT");
+      return {
+        review: await loadDetail(client, ctx, row),
+        accessEpoch: row.access_epoch,
+        hasPassword: !!row.password_hash,
+      };
+    }
     const countRes = await client.query<{ total: string }>(
       "SELECT COUNT(*)::text AS total FROM report_reviews WHERE report_id = $1",
       [ctx.reportId],
@@ -543,11 +602,6 @@ export async function createReview(
       throw new ReviewError("REVIEW_LIMIT_REACHED", {
         max: MAX_REVIEWS_PER_REPORT,
       });
-    }
-
-    const title = cleanText(input.title);
-    if (title.length < 1 || title.length > 40) {
-      throw new ReviewError("INVALID_TITLE");
     }
 
     let reviewRow: ReviewDbRow | null = null;
@@ -592,6 +646,7 @@ export async function createReview(
     if (!reviewRow) throw new Error("review code generation exhausted");
 
     const row = reviewRow;
+    await op.record(row.id);
     const items = parsedInitial ? [await insertItem(client, ctx, row, 1, parsedInitial)] : [];
     return {
       review: toDetail(ctx, row, items),
@@ -607,8 +662,8 @@ type UpdateReviewInput = {
   verdict?: unknown;
   /** null 表示移除密码；4 位字母数字表示开启或更换密码；undefined 表示不修改密码。 */
   passcode?: string | null;
-  locked?: unknown;
-  ownerOnly?: unknown;
+  locked?: boolean;
+  ownerOnly?: boolean;
 };
 
 /** 更新审阅记录的标题、总评、结论、4 位密码保护或归档锁定状态。 */
@@ -645,10 +700,7 @@ export async function updateReview(
     add("summary", summary);
   }
   if (input.verdict !== undefined) {
-    if (
-      typeof input.verdict !== "string" ||
-      !VALID_VERDICTS.has(input.verdict as ReviewVerdict)
-    ) {
+    if (typeof input.verdict !== "string" || !VALID_VERDICTS.has(input.verdict as ReviewVerdict)) {
       throw new ReviewError("INVALID_VERDICT");
     }
     add("verdict", input.verdict);
@@ -660,7 +712,7 @@ export async function updateReview(
     if (!ctx.isOwner) {
       throw new ReviewError("OWNER_ONLY_FORBIDDEN");
     }
-    add("owner_only", Boolean(input.ownerOnly));
+    add("owner_only", input.ownerOnly ?? false);
   }
 
   const passcodeChanged = input.passcode !== undefined;
@@ -712,9 +764,21 @@ export async function createReviewItem(
   code: string,
   input: ItemInput,
   getCookie: CookieLookup,
+  operationId: string,
 ): Promise<ReviewItemView> {
   const item = parseItem(input);
   return withReviewWrite(ctx, code, getCookie, async (client, review) => {
+    const op = await reviewOperation(client, ctx, operationId, ["item", review.id], item);
+    if (op.previous) {
+      const {
+        rows: [row],
+      } = await client.query<ItemDbRow>(
+        "SELECT * FROM report_review_items WHERE id=$1 AND review_id=$2",
+        [op.previous, review.id],
+      );
+      if (!row) throw new ReviewError("ITEM_NOT_FOUND");
+      return toItemView(row, await loadRepliesForItems(client, [row.id]), review.title);
+    }
     if (review.locked_at) throw new ReviewError("REVIEW_LOCKED");
 
     const cnt = await client.query<{ total: string }>(
@@ -736,6 +800,7 @@ export async function createReviewItem(
       [review.id, pinNumber + 1],
     );
 
+    await op.record(inserted.id);
     return inserted;
   });
 }
@@ -753,7 +818,7 @@ export async function updateReviewItem(
     anchorPayload?: unknown;
     reanchor?: unknown;
     undoReanchor?: unknown;
-    expectedUpdate?: unknown;
+    expectedUpdate: string;
   },
   getCookie: CookieLookup,
 ): Promise<ReviewItemView> {
@@ -777,10 +842,7 @@ export async function updateReviewItem(
       throw new ReviewError("REVIEW_LOCKED");
     }
 
-    if (
-      input.expectedUpdate !== undefined &&
-      input.expectedUpdate !== existing.updated_at.toISOString()
-    ) {
+    if (input.expectedUpdate !== existing.updated_at.toISOString()) {
       throw new ReviewError("ITEM_CHANGED");
     }
     const sets: string[] = [];
@@ -803,8 +865,7 @@ export async function updateReviewItem(
     const attachment = existing.anchor_payload.thumbnail
       ? {
           thumbnail: existing.anchor_payload.thumbnail,
-          thumbnailVersion:
-            existing.anchor_payload.thumbnailVersion ?? existing.version_number,
+          thumbnailVersion: existing.anchor_payload.thumbnailVersion ?? existing.version_number,
         }
       : {};
     if (input.undoReanchor === true) {
@@ -815,15 +876,11 @@ export async function updateReviewItem(
       actions.push("undo");
       finalType = previous.type;
       add("anchor_type", finalType);
-      add(
-        "anchor_payload",
-        JSON.stringify({ ...previous.payload, ...attachment }),
-      );
+      add("anchor_payload", JSON.stringify({ ...previous.payload, ...attachment }));
       add("snapshot_id", previous.snapshot);
       add("version_number", previous.version);
     } else if (input.anchorPayload !== undefined) {
-      const nextType =
-        input.anchorType !== undefined ? input.anchorType : existing.anchor_type;
+      const nextType = input.anchorType !== undefined ? input.anchorType : existing.anchor_type;
       const cleanAnchor = sanitizeReviewAnchor(nextType, input.anchorPayload);
       if (!cleanAnchor) throw new ReviewError("INVALID_ANCHOR");
       finalType = cleanAnchor.anchorType;
@@ -857,7 +914,8 @@ export async function updateReviewItem(
     // 纯图形允许空正文。重标或撤销时即使未传正文，也须校验最终组合。
     if (input.body !== undefined || finalType !== existing.anchor_type) {
       const body = validateBodyForAnchor(
-        finalType, input.body === undefined ? existing.body : input.body,
+        finalType,
+        input.body === undefined ? existing.body : input.body,
       );
       if (body !== existing.body) {
         add("body", body);
@@ -880,9 +938,7 @@ export async function updateReviewItem(
 
     if (sets.length > 0) {
       // 变更与写入共用并发校验，只记动作，不保留旧正文、截图或定位数据。
-      params.push(
-        JSON.stringify({ role: ctx.isOwner ? "owner" : "reviewer", actions }),
-      );
+      params.push(JSON.stringify({ role: ctx.isOwner ? "owner" : "reviewer", actions }));
       sets.push(
         `changes = changes || jsonb_build_array($${params.length}::jsonb || jsonb_build_object('at', NOW()))`,
       );
@@ -893,11 +949,14 @@ export async function updateReviewItem(
         params,
       );
       if (!updated.rows.length) throw new ReviewError("ITEM_CHANGED");
-      await client.query(
-        "UPDATE report_reviews SET updated_at = clock_timestamp() WHERE id = $1",
-        [review.id],
+      await client.query("UPDATE report_reviews SET updated_at = clock_timestamp() WHERE id = $1", [
+        review.id,
+      ]);
+      return toItemView(
+        updated.rows[0],
+        await loadRepliesForItems(client, [existing.id]),
+        review.title,
       );
-      return toItemView(updated.rows[0], await loadRepliesForItems(client, [existing.id]), review.title);
     }
     return toItemView(existing, await loadRepliesForItems(client, [existing.id]), review.title);
   });
@@ -914,10 +973,10 @@ export async function deleteReviewItem(
     if (review.locked_at && !ctx.isOwner) {
       throw new ReviewError("REVIEW_LOCKED");
     }
-    const del = await client.query(
-      "DELETE FROM report_review_items WHERE id = $1 AND review_id = $2",
-      [itemId, review.id],
-    );
+    const del = await client.query("DELETE FROM report_review_items WHERE id = $1 AND review_id = $2", [
+      itemId,
+      review.id,
+    ]);
     if (del.rowCount === 0) {
       throw new ReviewError("ITEM_NOT_FOUND");
     }
@@ -934,6 +993,7 @@ export async function createReviewReply(
   itemId: string,
   input: { body: unknown; authorName?: unknown },
   getCookie: CookieLookup,
+  operationId: string,
 ): Promise<ReviewReplyView> {
   const body = cleanText(input.body);
   if (body.length === 0) throw new ReviewError("BODY_REQUIRED");
@@ -944,6 +1004,21 @@ export async function createReviewReply(
       throw new ReviewError("REVIEW_LOCKED");
     }
 
+    const rawAuthor = ctx.isOwner ? "" : cleanText(input.authorName).slice(0, 40);
+    const op = await reviewOperation(client, ctx, operationId, ["reply", review.id, itemId], {
+      body,
+      rawAuthor,
+    });
+    if (op.previous) {
+      const {
+        rows: [row],
+      } = await client.query<ReplyDbRow>(
+        "SELECT * FROM report_review_replies WHERE id=$1 AND item_id=$2",
+        [op.previous, itemId],
+      );
+      if (!row) throw new ReviewError("REPLY_NOT_FOUND");
+      return toReplyView(row);
+    }
     const itemCheck = await client.query<{ id: string }>(
       "SELECT id FROM report_review_items WHERE id = $1 AND review_id = $2 LIMIT 1",
       [itemId, review.id],
@@ -962,10 +1037,7 @@ export async function createReviewReply(
       });
     }
 
-    const rawAuthor = cleanText(input.authorName);
-    const authorName = ctx.isOwner
-      ? ctx.ownerDisplayName
-      : (rawAuthor || review.title).slice(0, 40);
+    const authorName = ctx.isOwner ? ctx.ownerDisplayName : (rawAuthor || review.title).slice(0, 40);
 
     const ins = await client.query<ReplyDbRow>(
       `INSERT INTO report_review_replies (id, item_id, author_role, author_name, body)
@@ -976,7 +1048,8 @@ export async function createReviewReply(
     await client.query("UPDATE report_reviews SET updated_at = clock_timestamp() WHERE id = $1", [
       review.id,
     ]);
-    return toReplyView(ins.rows[0]!);
+    await op.record(ins.rows[0].id);
+    return toReplyView(ins.rows[0]);
   });
 }
 

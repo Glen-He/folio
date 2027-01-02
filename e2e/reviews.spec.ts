@@ -1,6 +1,6 @@
 import { beforeHydration, checkFirstLayout, trackBounds } from "./support/layout";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { REPORT_MESSAGE } from "@/features/reports/viewer/report-bridge-protocol";
+import { REPORT_MESSAGE } from "@/features/report-protocol/report-bridge-protocol";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import {
@@ -71,7 +71,7 @@ async function uploadReviewReport(
 ) {
   const html = `<!doctype html><html><head></head><body style="margin:0"><main class="page" style="width:1280px;margin:auto"><section class="card"><h2>测试章节</h2>${content}</section></main></body></html>`;
   const upload = await page.request.post("/api/reports", {
-    headers: { Origin: new URL(page.url()).origin },
+    headers: { ...{ Origin: new URL(page.url()).origin }, "Idempotency-Key": crypto.randomUUID() },
     multipart: {
       title: "审阅验收",
       date: "2026-12-25",
@@ -343,7 +343,7 @@ test("网页连续批注、回复和编辑保护、返回列表撤销、旧页�
   await expect(page.getByText("第一条", { exact: true })).toBeVisible();
 
   const replace = await page.request.patch(`/api/reports/${slug}`, {
-    headers: { Origin: new URL(page.url()).origin },
+    headers: { ...{ Origin: new URL(page.url()).origin }, "Idempotency-Key": crypto.randomUUID(), "If-Match": '"1"' },
     multipart: {
       title: "审阅验收",
       date: "2026-12-25",
@@ -952,7 +952,7 @@ test("更新汇报版本后不沿用旧进度", async ({ page }) => {
   await button(page, "阅读目录").click();
   await expect(button(page, "继续上次阅读")).toBeVisible();
   const response = await page.request.patch("/api/reports/" + slug, {
-    headers: { Origin: new URL(page.url()).origin },
+    headers: { ...{ Origin: new URL(page.url()).origin }, "Idempotency-Key": crypto.randomUUID(), "If-Match": '"1"' },
     multipart: {
       title: "审阅验收",
       date: "2026-12-25",
@@ -1984,7 +1984,7 @@ test("同项目导航只列出当前入口能访问的同标签汇报", async ({
   const slugs: string[] = [];
   for (const title of ["起始汇报", "进展汇报", "内部汇报", "其他项目"]) {
     const upload = await page.request.post("/api/reports", {
-      headers: { Origin: origin },
+      headers: { ...{ Origin: origin }, "Idempotency-Key": crypto.randomUUID() },
       multipart: {
         title,
         tag: title === "其他项目" ? "另一个项目" : "导航验证",
@@ -3520,7 +3520,7 @@ test("草稿初始化完成前不接受随后会被覆盖的编辑", async ({ pa
   const title = page.locator("#np-title");
   await title.fill("本地草稿");
   await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage)
-    .some((key) => key.endsWith(":/new-report") && sessionStorage[key].includes("本地草稿")))).toBe(true);
+    .some((key) => key.endsWith(":/new-report:new") && sessionStorage[key].includes("本地草稿")))).toBe(true);
   await beforeHydration(page, "/new-report", async () => {
     await expect(title).toBeVisible();
     expect(await title.isEditable()).toBe(false);
@@ -3624,4 +3624,47 @@ test("工作台、表单、指南和账户页首屏在脚本接管前后保持�
       expect(new URL(page.url()).pathname).toBe(path);
     });
   }
+});
+
+test("创建成功但响应丢失后刷新，沿用原操作且只创建一份汇报",async({page})=>{
+  await page.goto("/new-report");
+  // 浏览器照常编码并上传 multipart，服务端已返回成功后才模拟断线。
+  await page.evaluate(()=>{
+    const send=window.fetch.bind(window);
+    window.fetch=async(input,init)=>{
+      const response=await send(input,init);
+      if(new URL(response.url).pathname==="/api/reports"&&init?.method==="POST"&&response.ok){
+        await response.arrayBuffer();
+        throw new TypeError("response lost");
+      }
+      return response;
+    };
+  });
+  const submitted=()=>page.waitForResponse(res=>res.url().endsWith("/api/reports")&&res.request().method()==="POST");
+  const title=page.locator("#np-title");
+  await title.fill("重试验证");
+  const choose=()=>page.locator("input[type=file]").setInputFiles({
+    name:"report.html",mimeType:"text/html",buffer:Buffer.from(`<!doctype html><html><head><script>window.sample = '<body><header class="rpt-head">示例</header>'</script></head>
+    <body data-note="a > b"><header class='rpt-head'>原始标题</header><main id="verified">重试验证</main></body></html>`)
+  });
+  await choose();
+  const [first]=await Promise.all([submitted(),button(page,"创建汇报").click()]);
+  expect(first.ok()).toBe(true);
+  const original=await first.json();
+  const id=await first.request().headerValue("idempotency-key");
+  await expect(page.getByText(/暂时无法确认保存结果/)).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue("重试验证");
+  await choose();
+  const [second]=await Promise.all([submitted(),button(page,"创建汇报").click()]);
+  expect(second.ok()).toBe(true);
+  expect(id).toBeTruthy();
+  expect(await second.request().headerValue("idempotency-key")).toBe(id);
+  expect(await second.json()).toEqual(original);
+  await expect(page).toHaveURL(new RegExp("/view/"+original.slug+"$"));
+  const frame=page.frameLocator("iframe.report-frame");
+  await expect(frame.locator("[data-viewer-header] h1")).toHaveText("重试验证");
+  await expect(frame.locator("#verified")).toHaveText("重试验证");
+  await expect(frame.locator(".rpt-head")).toHaveCount(0);
+  expect(await frame.locator("#verified").evaluate(el=>Reflect.get(el.ownerDocument.defaultView!,"sample"))).toContain("示例");
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ProjectForm,
@@ -11,18 +12,21 @@ import { updateReport } from "@/features/reports/upload/report-client";
 export function EditReportForm({
   account,
   slug,
+  version,
   initial,
   impact,
 }: {
   account: string;
   slug: string;
+  version: number;
   initial: ProjectFormValues;
   impact: { links: number; boards: number; open: number };
 }) {
+  const [baseline] = useState(version);
   const router = useRouter();
 
-  async function submit(values: ProjectFormValues, file: File | null) {
-    const result = await updateReport(slug, values, file);
+  async function submit(values: ProjectFormValues, file: File | null, id: string) {
+    const result = await updateReport(slug, values, file, id, baseline);
     if (!result.ok) return result.message;
     router.replace("/view/" + result.slug);
     return null;
@@ -30,6 +34,7 @@ export function EditReportForm({
 
   return (
     <ProjectForm
+      version={baseline}
       impact={impact}
       account={account}
       heading="编辑汇报"

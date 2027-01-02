@@ -1,3 +1,6 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { emailInput } from "@/features/account/account-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { getApiSession } from "@/features/session/api-session";
 import {
   AccountVerificationError,
@@ -5,27 +8,24 @@ import {
 } from "@/features/account/account-verification-errors";
 import { sendNewEmailOtp } from "@/features/account/send-account-otp";
 
-export async function POST(request: Request) {
-  const session = await getApiSession();
-  if (!session) return Response.json({ error: "未登录" }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as {
-    emailChangeToken?: unknown;
-    newEmail?: unknown;
-  } | null;
-  try {
-    const result = await sendNewEmailOtp({
-      userId: session.user.id,
-      originalEmail: session.user.email,
-      changeToken:
-        typeof body?.emailChangeToken === "string" ? body.emailChangeToken : "",
-      newEmail:
-        typeof body?.newEmail === "string"
-          ? body.newEmail.trim().toLowerCase()
-          : "",
-    });
-    return Response.json(result);
-  } catch (error) {
-    if (error instanceof AccountVerificationError) return accountVerificationErrorResponse(error);
-    throw error;
-  }
-}
+export const POST = traceRoute(
+  "POST /api/account/email/send-new-otp",
+  async function POST(request: Request) {
+    const session = await getApiSession();
+    if (!session) return Response.json({ error: "未登录" }, { status: 401 });
+    const body = await readJsonObject(request, emailInput);
+    if (body instanceof Response) return body;
+    try {
+      const result = await sendNewEmailOtp({
+        userId: session.user.id,
+        originalEmail: session.user.email,
+        changeToken: body.emailChangeToken,
+        newEmail: body.newEmail.trim().toLowerCase(),
+      });
+      return Response.json(result);
+    } catch (error) {
+      if (error instanceof AccountVerificationError) return accountVerificationErrorResponse(error);
+      throw error;
+    }
+  },
+);

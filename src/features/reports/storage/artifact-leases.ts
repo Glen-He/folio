@@ -9,8 +9,13 @@ import { logger } from "@/infrastructure/logging/logger";
 // 最后一个读者结束或断开连接时自动立即清理；若进程意外重启，后台
 // purgeOrphanedReportStorage 会在宽限期后兜底回收。
 
-const activeReaders = new Map<string, number>();
-const pendingRemovals = new Set<string>();
+// 各入口由框架分别打包，同一进程的资源路由、写入和维护必须共享登记表。
+const runtime = globalThis as typeof globalThis & {
+  reportLeases?: { activeReaders: Map<string, number>; pendingRemovals: Set<string> };
+};
+const { activeReaders, pendingRemovals } = runtime.reportLeases ??= {
+  activeReaders: new Map<string, number>(), pendingRemovals: new Set<string>(),
+};
 
 function normalizeDir(dirPath: string): string {
   return path.resolve(dirPath);

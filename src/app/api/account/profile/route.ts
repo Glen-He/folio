@@ -1,28 +1,19 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { profileInput } from "@/features/account/account-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { ProfileError, profileErrorResponse } from "@/features/account/profile-errors";
 import { getApiSession } from "@/features/session/api-session";
 import { clientIp } from "@/infrastructure/security/client-ip";
-import {
-  updateAccountDisplayName,
-} from "@/features/account/manage-profile";
+import { updateAccountDisplayName } from "@/features/account/manage-profile";
 
-export async function PATCH(request: Request) {
+export const PATCH = traceRoute("PATCH /api/account/profile", async function PATCH(request: Request) {
   const session = await getApiSession();
   if (!session) {
-    return Response.json(
-      { error: "未登录" },
-      { status: 401, headers: { "Cache-Control": "no-store" } },
-    );
+    return Response.json({ error: "未登录" }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  const body = (await request.json().catch(() => null)) as
-    | { name?: unknown }
-    | null;
-  if (!body || typeof body.name !== "string") {
-    return Response.json(
-      { error: "请输入有效的昵称" },
-      { status: 400, headers: { "Cache-Control": "no-store" } },
-    );
-  }
+  const body = await readJsonObject(request, profileInput);
+  if (body instanceof Response) return body;
 
   try {
     const result = await updateAccountDisplayName({
@@ -38,4 +29,4 @@ export async function PATCH(request: Request) {
     if (error instanceof ProfileError) return profileErrorResponse(error.code);
     throw error;
   }
-}
+});

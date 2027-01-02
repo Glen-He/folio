@@ -1,4 +1,4 @@
-import type { ReviewMarkColor } from "@/features/reports/viewer/report-review-protocol";
+import type { ReviewMarkColor } from "@/features/report-protocol/report-review-protocol";
 import type { ReviewCategory, ReviewItemView } from "../review-types";
 
 const categoryColors: Record<ReviewCategory, ReviewMarkColor> = {

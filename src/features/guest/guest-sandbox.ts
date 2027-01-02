@@ -1,11 +1,9 @@
 import { withTransaction } from "@/infrastructure/database/transaction";
-import { randomUUID } from "crypto";
+import {insertDemoReports,type DemoTemplate} from "@/features/reports/data/demo-reports";
 import { promises as fs } from "fs";
 import { db } from "@/infrastructure/database/client";
-import { newRevisionId } from "@/features/reports/report-capability";
 import {
   demoTemplateDir,
-  type DemoTemplateKey,
 } from "@/features/reports/storage/report-storage";
 import { deleteUserPermanently } from "@/features/account/account-deletion";
 import { logger } from "@/infrastructure/logging/logger";
@@ -13,16 +11,6 @@ import {
   GUEST_TTL_MINUTES,
   isGuestEmail,
 } from "@/features/auth/guest/guest-identity";
-
-interface DemoTemplate {
-  tplDir: DemoTemplateKey; // 服务端掌管的模板白名单 key
-  title: string;
-  date: string; // YYYY-MM-DD
-  tag: string;
-  tagColor: string; // features/reports/tag-colors.ts 7 色板之一
-  description: string;
-  keywords: string;
-}
 
 // 全部为同一个互联网技术人视角：陈默 · 高级后端工程师 · 平台架构组
 // 日期：2026-08-14 (周五) 3 张，2026-08-07 (周五) 2 张
@@ -125,32 +113,7 @@ export async function initializeGuestSandbox(
       return existing.rows[0].expires_at;
     }
 
-    const values: unknown[] = [];
-    const rows = ordered.map(({ template }, sortOrder) => {
-      const offset = values.length;
-      values.push(
-        randomUUID(),
-        userId,
-        `demo_${randomUUID().slice(0, 8)}`,
-        newRevisionId(),
-        template.title,
-        template.date,
-        template.tag,
-        template.tagColor,
-        template.description,
-        template.keywords,
-        sortOrder,
-        template.tplDir,
-      );
-      return `(${Array.from({ length: 12 }, (_, i) => `$${offset + i + 1}`).join(", ")})`;
-    });
-    await client.query(
-      `INSERT INTO reports
-         (id, user_id, slug, revision_id, title, date, tag, tag_color,
-          description, keywords, sort_order, template_key)
-       VALUES ${rows.join(", ")}`,
-      values,
-    );
+    await insertDemoReports(client,userId,ordered.map(item=>item.template));
     return expiresAt;
   });
 }

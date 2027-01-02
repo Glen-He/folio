@@ -1,13 +1,9 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
 import { NextResponse } from "next/server";
-import {
-  GuestLoginError,
-  guestLoginErrorResponse,
-} from "@/features/auth/guest/guest-login-errors";
-import {
-  startGuestSession,
-} from "@/features/session/start-guest-session";
+import { GuestLoginError, guestLoginErrorResponse } from "@/features/auth/guest/guest-login-errors";
+import { startGuestSession } from "@/features/session/start-guest-session";
 
-export async function POST(req: Request) {
+export const POST = traceRoute("POST /api/auth/guest-login", async function POST(req: Request) {
   try {
     const result = await startGuestSession({
       requestUrl: req.url,
@@ -27,4 +23,4 @@ export async function POST(req: Request) {
     if (error instanceof GuestLoginError) return guestLoginErrorResponse(error);
     throw error;
   }
-}
+});

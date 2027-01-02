@@ -5,8 +5,8 @@ import path from "path";
 
 const mocked = vi.hoisted(() => ({ reportRoot: "", displayMode: "frame", epoch: 0 }));
 
-vi.mock("@/infrastructure/database/client", () => ({
-  db: {
+vi.mock("@/infrastructure/database/transaction", () => ({
+  withTransaction: (run: (client:unknown)=>unknown) => run({
     query: vi.fn(async () => ({
       rows: [
         {
@@ -20,7 +20,7 @@ vi.mock("@/infrastructure/database/client", () => ({
         },
       ],
     })),
-  },
+  }),
 }));
 
 vi.mock("@/features/reports/storage/report-storage", () => ({

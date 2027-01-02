@@ -47,7 +47,9 @@ access_log /var/log/nginx/folio-access.log folio_safe;
 
 应用启动后会自动运行维护调度器。需要从服务器定时任务主动触发时，可向 `POST /api/internal/maintenance` 发送请求，在 `Authorization: Bearer` 中提供 `MAINTENANCE_SECRET`。凭证由受限配置文件或服务管理器注入，不能写进 URL 或公开日志。该任务清理过期安全数据、过期账号和残留存储文件；游客沙箱由进程内每 60 秒的独立调度器清理，不由外部维护接口触发。多实例共用数据库锁协调执行；本轮租约已被其他实例持有时接口返回 `{ok:true,skipped:true}`，不视为失败。不使用 GitHub Actions。
 
-`GET /api/health` 可用于健康探测，公开整体状态、最近维护成功时间和存储可用性。维护失败、失联超过两个调度周期，或报告目录不可读写、剩余空间低于 `STORAGE_MIN_FREE_BYTES` 时返回 503；新实例启动后 45 分钟内，即使尚未完成首次维护也不报错。失败原因会写入服务端日志，响应体不暴露细节。
+`GET /api/health` 分别检查常规维护和游客清理，周期为 15 分钟和 1 分钟。任务失败立即降级，首次启动或上次成功后超过各自三个周期仍未成功也返回 503。报告目录不可读写或可用空间不足时同样降级。排查请求时用 `X-Request-Id` 对应服务端 `requestId`，用 `runId` 关联同轮维护。
+
+文件读取租约由单个应用进程共享。共用同一报告目录时保持单应用进程，停旧进程前排空在途下载。任务层的数据库互斥不覆盖跨进程文件回收。
 
 ## 升级与验证
 
@@ -56,3 +58,5 @@ access_log /var/log/nginx/folio-access.log folio_safe;
 升级前备份 PostgreSQL、报告数据和加密密钥。分享与邀请码密文依赖对应密钥，不能只恢复数据库而丢弃密钥。迁移由应用的数据库初始化流程执行，部署新版本时检查迁移和健康日志。当前版本要求迁移记录已有校验和。遇到校验和缺失或不一致时停止部署，核对历史版本与备份，不自动补写。
 
 本地验证使用独立临时数据库、临时报告目录和测试密钥，不连接生产数据，也不把 `workshop/` 当作运行目录。按改动运行 lint、`pnpm typecheck`、单元测试；结构变化还需运行 `pnpm check:imports` 与 `pnpm check:architecture`。数据库变更通过 `TEST_DATABASE_URL` 指定隔离库运行集成测试，最终验证生产构建；浏览器测试需要显式提供 `E2E_DATABASE_URL` 和 `E2E_REPORTS_DATA_DIR` 指向隔离库和临时目录（命令会先执行构建），结束后关闭临时服务并清理数据。
+
+`pnpm verify:full` 使用回环地址的 PostgreSQL 18、当前系统用户和三个随机临时库，要求本地具备建库权限、已缓存的锁定依赖、Chromium 和 WebKit。脚本在临时副本执行 `pnpm verify` 和浏览器回归，退出时删除本次创建的库与目录。工作区的环境契约和汇报设计检查另行运行。

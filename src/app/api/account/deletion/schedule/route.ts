@@ -1,3 +1,6 @@
+import { traceRoute } from "@/infrastructure/logging/trace-route";
+import { deletionInput } from "@/features/account/account-input";
+import { readJsonObject } from "@/app/api/json-object";
 import { accountVerificationErrorResponse } from "@/features/account/account-verification-errors";
 import { getApiSession } from "@/features/session/api-session";
 import { scheduleDeletion } from "@/features/account/account-deletion";
@@ -10,19 +13,17 @@ import { isOtpCode } from "@/shared/otp-code";
 import { OTP_CODE_FORMAT_ERROR } from "@/features/auth/auth-errors";
 
 // 申请删除账号：必须先通过邮箱验证码，成功后进入 15 天冷却期（期内可取消）
-export async function POST(req: Request) {
+export const POST = traceRoute("POST /api/account/deletion/schedule", async function POST(req: Request) {
   const session = await getApiSession();
   if (!session) {
     return Response.json({ error: "未登录" }, { status: 401 });
   }
 
-  const body = await req.json().catch(() => null);
-  const code = typeof body?.code === "string" ? body.code.trim() : "";
+  const body = await readJsonObject(req, deletionInput);
+  if (body instanceof Response) return body;
+  const code = body.code.trim();
   if (!isOtpCode(code)) {
-    return Response.json(
-      { error: OTP_CODE_FORMAT_ERROR },
-      { status: 400 },
-    );
+    return Response.json({ error: OTP_CODE_FORMAT_ERROR }, { status: 400 });
   }
 
   const v = await verifyStoredOtp({
@@ -56,4 +57,4 @@ export async function POST(req: Request) {
     action: "deletion_scheduled",
   });
   return Response.json({ ok: true });
-}
+});

@@ -4,6 +4,7 @@
  */
 
 type ReviewErrorParams = {
+  OPERATION_CONFLICT: undefined;
   ACCESS_DENIED: undefined;
   REPORT_CHANGED: undefined;
   REVIEW_NOT_FOUND: undefined;
@@ -55,6 +56,8 @@ export function reviewErrorResponse<C extends ReviewErrorCode>(
   params: ReviewErrorParams[C],
 ): { status: number; message: string; retryAfter?: number } {
   switch (code) {
+    case "OPERATION_CONFLICT":
+      return { status: 409, message: "该操作已提交，请刷新核对当前记录" };
     case "REPORT_CHANGED":
       return {
         status: 409,
@@ -141,6 +144,7 @@ export function reviewErrorResponse<C extends ReviewErrorCode>(
 
 /** 客户端在网络异常或响应不可解析时的统一兜底中文文案。 */
 export const REVIEW_CLIENT_FALLBACK_COPY = {
+  unknownResult: "暂时无法确认提交结果，请用相同内容重试或刷新核对",
   networkError: "网络异常，请稍后重试",
   loadFailed: "审阅记录加载失败，请重试",
   saveFailed: "保存失败，请稍后重试",

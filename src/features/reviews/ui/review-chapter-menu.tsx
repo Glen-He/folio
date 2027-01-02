@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import type {
   ReviewParentCommand,
   ReviewSectionOutline,
-} from "@/features/reports/viewer/report-review-protocol";
+} from "@/features/report-protocol/report-review-protocol";
 import {
   IconChevronLeft,
   IconChevronRight,

@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   // 转成 Brotli，导致 SSR HTML 拿不到 br（实测首页 gzip 4118B vs br 3328B）。
   compress: false,
 
+  turbopack: {
+    rules: {
+      "*.runtime": { loaders: ["./scripts/report-runtime-loader.cjs"], as: "*.js" },
+    },
+  },
+
   experimental: {
     // proxy.ts 会克隆请求体，Next.js 默认只保留前 10MB。上传接口允许
     // 50MB 文件，因此为 multipart 边界和元数据额外预留 1MB。

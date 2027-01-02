@@ -27,15 +27,24 @@ export default async function ApiUsagePage() {
     if (host) origin = `http://${host}`;
   }
 
-  const uploadExample = `curl -X POST ${origin}/api/v1/reports \\
+  const uploadExample = `operation_id=$(uuidgen)
+curl -X POST ${origin}/api/v1/reports \\
   -H "Authorization: Bearer ${API_TOKEN_PREFIX}你的令牌" \\
+  -H "Idempotency-Key: $operation_id" \\
   -F "title=周报 8 月" \\
   -F "date=2026-08-25" \\
   -F "tag=汇报" \\
   -F "file=@report.zip"`;
 
-  const replaceExample = `curl -X PATCH ${origin}/api/v1/reports/r_ab12cd34 \\
+  const replaceExample = `curl --fail-with-body ${origin}/api/v1/reports/r_ab12cd34 \\
+  -H "Authorization: Bearer ${API_TOKEN_PREFIX}你的令牌"
+
+# 核对标题和快照，假设上一步返回 writeVersion 为 3
+operation_id=$(uuidgen)
+curl -X PATCH ${origin}/api/v1/reports/r_ab12cd34 \\
   -H "Authorization: Bearer ${API_TOKEN_PREFIX}你的令牌" \\
+  -H "Idempotency-Key: $operation_id" \\
+  -H 'If-Match: "3"' \\
   -F "title=周报 8 月 v2" \\
   -F "date=2026-08-25" \\
   -F "file=@report-new.zip"`;
@@ -83,7 +92,7 @@ export default async function ApiUsagePage() {
               返回示例
             </p>
             <pre className="mt-1 whitespace-pre-wrap font-mono type-code text-[var(--text-body)]">
-              {JSON.stringify({ ok: true, slug: "r_xxxxxxxx", versionNumber: 1, snapshotId: "a3f9c21d", contentSha256: "..." }, null, 2)}
+              {JSON.stringify({ ok: true, slug: "r_xxxxxxxx", writeVersion: 1, versionNumber: 1, snapshotId: "a3f9c21d", contentSha256: "..." }, null, 2)}
             </pre>
           </div>
 
@@ -91,7 +100,7 @@ export default async function ApiUsagePage() {
             替换已有汇报的文件
           </h3>
           <p className="mt-1.5 type-caption text-[var(--text-secondary)]">
-            slug 为上传接口返回的编号；file 为可选字段，省略时仅更新汇报信息（版本号不变），传入 file 时将递增 versionNumber 并生成新的 snapshotId。
+            先用 GET 获取当前 writeVersion，核对目标后将该值带双引号传给 If-Match。每次保存都会改变编辑版本。仅传元信息时文件版本保持不变，上传文件会更新 versionNumber 和 snapshotId。
           </p>
           <div className="mt-3">
             <CodeBlock label="PATCH /api/v1/reports/<slug>" code={replaceExample} />
@@ -128,6 +137,7 @@ export default async function ApiUsagePage() {
         <section className="doc-section mb-0">
           <SectionTitle>注意事项</SectionTitle>
           <div className="flex flex-col gap-3 type-body text-[var(--text-secondary)]">
+            <p>每次新操作生成一个 UUID。若响应丢失，在 7 天内用相同编号、内容和编辑版本重试，只重发写入命令。收到 409 时检查编号是否重复使用，收到 412 时重新核对并合并修改，收到 428 时补齐编辑版本。</p>
             <p>API 令牌默认掩码显示，点击眼睛图标可查看明文或一键复制；若疑似泄露，点击「更换令牌」即可使旧令牌立即失效。</p>
             <p>配额与网页上传共享：个人总存储 2 GB，全站 20 GB。</p>
             <p>请求频率限制：每分钟最多 30 次；10 分钟内认证失败达 20 次将暂时锁定。</p>
